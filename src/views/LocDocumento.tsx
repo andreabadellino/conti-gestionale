@@ -4,7 +4,7 @@ import { ArrowLeft, FileDown, Printer, RotateCcw, TriangleAlert } from 'lucide-r
 import type { Ctx } from '../App';
 import type { Contratto, ModelloContratto } from '../types';
 import { api } from '../api';
-import { docxContratto, etichetteParti, type DocContratto } from '../docx';
+import { docxContratto, ruoliFirme, type DocContratto } from '../docx';
 import { CAMPI, mancanti, unisci, valoriUnione } from '../documenti';
 import { contesto, etichettaImmobile } from '../locazioni';
 
@@ -195,7 +195,7 @@ export function DocumentoUnione({ ctx, modelli, proposto, valori, campi, parti, 
 
 /** Spazi per le firme delle due parti. */
 function Firme({ doc }: { doc: DocContratto }) {
-  const [primaParte, secondaParte] = etichetteParti(doc);
+  const [primaParte, secondaParte] = ruoliFirme(doc);
   const colonna = (titolo: string, nomi: string[]) => (
     <div>
       <span>{titolo}</span>

@@ -30,7 +30,8 @@ interface FormBase {
 
 /** Un modulo aperto nella pila. */
 export type FormLoc = FormBase & (
-  | { kind: 'proprietario' | 'inquilino'; bozza: Soggetto }
+  | { kind: 'proprietario'; bozza: Soggetto }
+  | { kind: 'inquilino'; bozza: Soggetto }
   | { kind: 'immobile'; bozza: Immobile }
   | { kind: 'contratto'; bozza: Contratto }
   | { kind: 'adempimento'; bozza: Adempimento; contrattoId: string }
@@ -405,11 +406,12 @@ export function LocForms({ ctx, pila, setPila }: { ctx: Ctx; pila: FormLoc[]; se
     const pratiche = [...data.pratiche].sort((x, y) => (x.tipo === 'Locazione' ? 0 : 1) - (y.tipo === 'Locazione' ? 0 : 1) || y.rif.localeCompare(x.rif));
     const anteprima: Contratto = normalizza.contratto({ ...b, inizio: val('inizio') || today });
     const proposti = s.nuovo ? adempimentiIniziali(anteprima, locCfg, today) : [];
-    const registroAuto = registroContratto({ tipo: val('tipo'), registro: undefined }, imm);
+    // registro dedotto dalla sola tipologia del contratto (senza la scelta manuale)
+    const registroAuto = registroContratto({ ...anteprima, tipo: val('tipo'), registro: undefined }, imm);
     const registro = anteprima.registro || registroAuto;
     const valoreRegistro = anteprima.registro ? `${anteprima.registro.tipo}${anteprima.registro.concordato ? '-conc' : ''}` : 'auto';
     const descrRegistro = (r: { tipo: TipoLocazione; concordato: boolean }) => `${TIPI_LOCAZIONE.find(t => t.key === r.tipo)?.label.toLowerCase()}${r.concordato ? ', concordato' : ''}`;
-    const impostaReg = impostaAdempimento(anteprima, { tipo: 'registrazione', scadenza: anteprima.inizio }, imm, data.fisco);
+    const impostaReg = impostaAdempimento(anteprima, nuovoAdempimento({ tipo: 'registrazione', scadenza: anteprima.inizio }), imm, data.fisco);
     corpo = <>
       <div className="field">
         Immobile *

@@ -1,12 +1,14 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import initSqlJs from 'sql.js';
+import type { Database, ParamsObject, SqlJsStatic, SqlValue } from 'sql.js';
 import { PREF_DEFAULT, RIMBORSO_DEFAULT, TIPI, defConfig, normalizzaReport } from '../src/logic';
 import { normalizzaScad, scadDefault } from '../src/scad';
 import { normalizzaProgCfg, normalizzaProgetto, progCfgDefault } from '../src/progetti';
 import { cvCfgDefault, normalizzaCv, normalizzaCvCfg } from '../src/compravendite';
 import { normalizzaParametri, parametriDefault } from '../src/calcoli/parametri';
 import { locCfgDefault, locVuote, normalizzaLoc, normalizzaLocCfg } from '../src/locazioni';
+import type { AppData, Attivita, Compravendita, Locazioni, Parte, Pratica, Prio, Progetto, SottoAttivita, StatoAttivita, TipoPratica, Voce } from '../src/types';
 // Persistenza su file SQLite locale (sql.js, nessuna dipendenza nativa).
 const SCHEMA_VERSION = '1';
 const SCHEMA = `
@@ -49,38 +51,38 @@ CREATE TABLE IF NOT EXISTS progetti (id TEXT PRIMARY KEY, ordine INTEGER NOT NUL
 CREATE TABLE IF NOT EXISTS compravendite (id TEXT PRIMARY KEY, ordine INTEGER NOT NULL, dati TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS locazioni (tipo TEXT NOT NULL, id TEXT NOT NULL, ordine INTEGER NOT NULL, dati TEXT NOT NULL, PRIMARY KEY (tipo, id));
 `;
-let SQL = null;
-export async function loadSqlJs() {
+let SQL: SqlJsStatic | null = null;
+export async function loadSqlJs(): Promise<SqlJsStatic> {
   if (!SQL) {
     const wasm = fs.readFileSync(require.resolve('sql.js/dist/sql-wasm.wasm'));
-    SQL = await (0, initSqlJs)({ wasmBinary: wasm.buffer.slice(wasm.byteOffset, wasm.byteOffset + wasm.byteLength) });
+    SQL = await initSqlJs({ wasmBinary: wasm.buffer.slice(wasm.byteOffset, wasm.byteOffset + wasm.byteLength) });
   }
   return SQL;
 }
-function rows(db, sql, params = []) {
+function rows(db: Database, sql: string, params: SqlValue[] = []): ParamsObject[] {
   const st = db.prepare(sql);
   st.bind(params);
-  const out = [];
+  const out: ParamsObject[] = [];
   while (st.step())
     out.push(st.getAsObject());
   st.free();
   return out;
 }
 /** Legge l'intero archivio da un database aperto. Lancia un errore se lo schema non è valido. */
-export function readAll(db) {
-  const pratiche = rows(db, 'SELECT * FROM pratiche').map(p => ({
-    id: String(p.id), rif: String(p.rif), tipo: p.tipo, immobile: String(p.immobile),
+export function readAll(db: Database): AppData {
+  const pratiche: Pratica[] = rows(db, 'SELECT * FROM pratiche').map(p => ({
+    id: String(p.id), rif: String(p.rif), tipo: p.tipo as TipoPratica, immobile: String(p.immobile),
     agente: String(p.agente), aperta: String(p.aperta), parti: [],
   }));
   const byId = new Map(pratiche.map(p => [p.id, p]));
-  const parti = new Map();
+  const parti = new Map<number, Parte>();
   rows(db, 'SELECT * FROM parti ORDER BY pratica_id, ordine').forEach(r => {
-    const pt = { ruolo: String(r.ruolo), nome: String(r.nome), prov: Number(r.prov), perc: r.perc == null ? null : Number(r.perc), rate: [] };
+    const pt: Parte = { ruolo: String(r.ruolo), nome: String(r.nome), prov: Number(r.prov), perc: r.perc == null ? null : Number(r.perc), rate: [] };
     parti.set(Number(r.id), pt);
     byId.get(String(r.pratica_id))?.parti.push(pt);
   });
   rows(db, 'SELECT * FROM voci ORDER BY parte_id, ordine').forEach(r => {
-    const v = {
+    const v: Voce = {
       id: String(r.id), voce: String(r.voce), descr: String(r.descr ?? ''), importo: Number(r.importo), scadenza: String(r.scadenza),
       fattura: r.fattura_n != null && r.fattura_data != null ? { n: String(r.fattura_n), data: String(r.fattura_data) } : null,
       incasso: r.incasso == null ? null : String(r.incasso),
@@ -127,17 +129,17 @@ export function readAll(db) {
     }
   });
   // Scadenziario (tabelle assenti negli archivi precedenti alla 1.8)
-  let attivita = [];
+  let attivita: Attivita[] = [];
   let scad = scadDefault();
   try {
-    const subs = new Map();
+    const subs = new Map<string, SottoAttivita[]>();
     rows(db, 'SELECT * FROM sottoattivita ORDER BY attivita_id, position').forEach(r => {
       const k = String(r.attivita_id);
       subs.set(k, [...(subs.get(k) || []), { id: String(r.id), text: String(r.text), done: !!r.done }]);
     });
     attivita = rows(db, 'SELECT * FROM attivita ORDER BY ordine').map(r => ({
-      id: String(r.id), title: String(r.title), date: String(r.date), cat: String(r.cat), prio: String(r.prio),
-      status: String(r.status), reminder: String(r.reminder), notes: String(r.notes ?? ''),
+      id: String(r.id), title: String(r.title), date: String(r.date), cat: String(r.cat), prio: String(r.prio) as Prio,
+      status: String(r.status) as StatoAttivita, reminder: String(r.reminder), notes: String(r.notes ?? ''),
       subs: subs.get(String(r.id)) || [], praticaId: String(r.pratica_id ?? ''), progettoId: String(r.progetto_id ?? ''), contrattoId: String(r.contratto_id ?? ''), compravenditaId: String(r.compravendita_id ?? ''), completedAt: r.completed_at == null ? null : String(r.completed_at),
     }));
     const sc = rows(db, "SELECT valore FROM preferenze WHERE chiave = 'scadenziario'")[0];
@@ -148,7 +150,7 @@ export function readAll(db) {
     /* archivio senza scadenziario */
   }
   // Progetti immobiliari (tabella assente negli archivi precedenti alla 2.0)
-  let progetti = [];
+  let progetti: Progetto[] = [];
   try {
     progetti = rows(db, 'SELECT dati FROM progetti ORDER BY ordine').map(r => normalizzaProgetto(JSON.parse(String(r.dati))));
   }
@@ -166,7 +168,7 @@ export function readAll(db) {
   let loc = locVuote();
   let locCfg = locCfgDefault();
   try {
-    const g = { proprietari: [], inquilini: [], immobili: [], contratti: [] };
+    const g: Record<string, unknown[]> = { proprietari: [], inquilini: [], immobili: [], contratti: [] };
     rows(db, 'SELECT tipo, dati FROM locazioni ORDER BY tipo, ordine').forEach(r => g[String(r.tipo)]?.push(JSON.parse(String(r.dati))));
     loc = normalizzaLoc(g);
     const lc = rows(db, "SELECT valore FROM preferenze WHERE chiave = 'locazioni'")[0];
@@ -175,7 +177,7 @@ export function readAll(db) {
   }
   catch { /* archivio senza locazioni */ }
   // Compravendite (tabella assente negli archivi precedenti alla 2.9)
-  let cv = [];
+  let cv: Compravendita[] = [];
   let cvCfg = cvCfgDefault();
   try {
     cv = rows(db, 'SELECT dati FROM compravendite ORDER BY ordine').map(r => normalizzaCv(JSON.parse(String(r.dati))));
@@ -193,7 +195,7 @@ export function readAll(db) {
   catch { /* valori predefiniti */ }
   return { fisco, cv, cvCfg, pratiche, progetti, config, preferenze, attivita, scad, progCfg, loc, locCfg };
 }
-export function writeAll(db, data) {
+export function writeAll(db: Database, data: AppData) {
   db.run('BEGIN');
   try {
     ['voci', 'parti', 'pratiche', 'agenti', 'modalita', 'voci_config', 'preferenze', 'sottoattivita', 'attivita', 'progetti', 'locazioni', 'compravendite'].forEach(t => db.run(`DELETE FROM ${t}`));
@@ -214,7 +216,7 @@ export function writeAll(db, data) {
     db.run('INSERT INTO preferenze VALUES (?,?)', ['fisco', JSON.stringify(normalizzaParametri(data.fisco))]);
     const insL = db.prepare('INSERT INTO locazioni VALUES (?,?,?,?)');
     const loc = data.loc || locVuote();
-    ['proprietari', 'inquilini', 'immobili', 'contratti'].forEach(t => loc[t].forEach((x, i) => insL.run([t, x.id, i, JSON.stringify(x)])));
+    (['proprietari', 'inquilini', 'immobili', 'contratti'] as (keyof Locazioni)[]).forEach(t => (loc[t] as { id: string }[]).forEach((x, i) => insL.run([t, x.id, i, JSON.stringify(x)])));
     insL.free();
     const insP = db.prepare('INSERT INTO pratiche VALUES (?,?,?,?,?,?)');
     const insPt = db.prepare('INSERT INTO parti VALUES (?,?,?,?,?,?,?)');
@@ -235,7 +237,7 @@ export function writeAll(db, data) {
     data.config.modalita.forEach((m, i) => db.run('INSERT INTO modalita VALUES (?,?)', [m, i]));
     TIPI.forEach(t => data.config.voci[t].forEach((v, i) => db.run('INSERT INTO voci_config VALUES (?,?,?)', [t, v, i])));
     const pr = data.preferenze;
-    [['giorniAvviso', String(pr.giorniAvviso)], ['nascondiConcluse', pr.nascondiConcluse ? '1' : '0'], ['mostraAgente', pr.mostraAgente ? '1' : '0'], ['usaFatture', pr.usaFatture ? '1' : '0'], ['report', JSON.stringify(normalizzaReport(pr.report))]]
+    ([['giorniAvviso', String(pr.giorniAvviso)], ['nascondiConcluse', pr.nascondiConcluse ? '1' : '0'], ['mostraAgente', pr.mostraAgente ? '1' : '0'], ['usaFatture', pr.usaFatture ? '1' : '0'], ['report', JSON.stringify(normalizzaReport(pr.report))]] as [string, string][])
       .forEach(kv => db.run('INSERT INTO preferenze VALUES (?,?)', kv));
     db.run('COMMIT');
   }
@@ -245,7 +247,7 @@ export function writeAll(db, data) {
   }
 }
 /** Aggiorna lo schema di archivi creati con versioni precedenti. Restituisce true se ha modificato qualcosa. */
-export function migra(db) {
+export function migra(db: Database) {
   const colonne = rows(db, 'PRAGMA table_info(voci)').map(c => c.name);
   if (!colonne.length)
     return false;
@@ -285,9 +287,9 @@ export function migra(db) {
   return mod;
 }
 export class Store {
-  file;
-  db;
-  constructor(file) {
+  file: string;
+  db!: Database;
+  constructor(file: string) {
     this.file = file;
   }
   get dir() { return path.dirname(this.file); }
@@ -309,7 +311,7 @@ export class Store {
     }
   }
   read() { return readAll(this.db); }
-  write(data) {
+  write(data: AppData) {
     writeAll(this.db, data);
     this.persist();
   }
@@ -319,12 +321,12 @@ export class Store {
     fs.writeFileSync(tmp, Buffer.from(this.db.export()));
     fs.renameSync(tmp, this.file);
   }
-  exportTo(dest) { fs.writeFileSync(dest, Buffer.from(this.db.export())); }
+  exportTo(dest: string) { fs.writeFileSync(dest, Buffer.from(this.db.export())); }
   /** Sostituisce l'archivio con un backup, dopo averne verificato lo schema. */
-  async importFrom(src) {
+  async importFrom(src: string) {
     const SQL = await loadSqlJs();
     const incoming = new SQL.Database(fs.readFileSync(src));
-    let data;
+    let data: AppData;
     try {
       migra(incoming);
       data = readAll(incoming);

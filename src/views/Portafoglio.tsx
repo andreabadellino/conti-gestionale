@@ -2,9 +2,9 @@
 import { useState, type ReactNode } from 'react';
 import { Download, Plus, Printer, Upload } from 'lucide-react';
 import type { Ctx } from '../App';
-import type { Progetto, StatoProgetto } from '../types';
+import type { StatoProgetto } from '../types';
 import { api } from '../api';
-import { STATI_PROGETTO, epcColor, eur, eurC, metriche, normalizzaProgetto, pct, portafoglio, seedProgetti, statoMeta } from '../progetti';
+import { STATI_PROGETTO, epcColor, eur, eurC, metriche, normalizzaProgetto, pct, portafoglio, seedProgetti, statoMeta, type ProgettoGrezzo } from '../progetti';
 
 export function Portafoglio({ ctx }: { ctx: Ctx }) {
   const { data } = ctx;
@@ -37,7 +37,7 @@ export function Portafoglio({ ctx }: { ctx: Ctx }) {
         testo: `I ${progetti.length} progetti del file sostituiranno i ${data.progetti.length} progetti attuali.`,
         ok: 'Ripristina',
       },
-      azione: () => ctx.mutate(d => ({ ...d, progetti: progetti.map((x: unknown) => normalizzaProgetto(x) as Progetto) }), { toast: `Ripristinati ${progetti.length} progetti` }),
+      azione: () => ctx.mutate(d => ({ ...d, progetti: progetti.map((x: ProgettoGrezzo) => normalizzaProgetto(x)) }), { toast: `Ripristinati ${progetti.length} progetti` }),
     });
   };
 
