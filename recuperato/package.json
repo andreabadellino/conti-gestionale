@@ -1,0 +1,15 @@
+{
+  "name": "conti-pagamenti",
+  "productName": "CONTI Gestionale",
+  "version": "2.11.0",
+  "description": "CONTI Gestionale — pratiche, scadenziario e progetti immobiliari",
+  "author": "Conti Immobiliare",
+  "private": true,
+  "main": "dist-electron/electron/main.js",
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.3.0",
+    "sql.js": "^1.15.1",
+    "tesseract.js": "^5.1.1"
+  },
+  "license": "UNLICENSED"
+}
