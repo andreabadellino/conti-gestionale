@@ -1,9 +1,15 @@
 import path from 'node:path';
 import fs from 'node:fs';
+import type { BackupAuto } from '../src/types';
 // Backup automatico dell'archivio in una cartella scelta dall'utente (es. OneDrive, Dropbox, disco esterno).
-export const BACKUP_AUTO_DEFAULT = { attivo: false, cartella: '', frequenza: 'giornaliero', copie: 14, ultimo: null, errore: null };
-export function normalizzaBackupAuto(x) {
-  const o = (x && typeof x === 'object' ? x : {});
+/** Configurazione salvata, con l'esito dell'ultimo tentativo. */
+export interface ConfigBackupAuto extends BackupAuto {
+  /** Ultimo errore del backup (null = nessuno). */
+  errore: string | null;
+}
+export const BACKUP_AUTO_DEFAULT: ConfigBackupAuto = { attivo: false, cartella: '', frequenza: 'giornaliero', copie: 14, ultimo: null, errore: null };
+export function normalizzaBackupAuto(x: unknown): ConfigBackupAuto {
+  const o = (x && typeof x === 'object' ? x : {}) as Record<string, unknown>;
   const d = BACKUP_AUTO_DEFAULT;
   return {
     attivo: typeof o.attivo === 'boolean' ? o.attivo : d.attivo,
@@ -17,12 +23,12 @@ export function normalizzaBackupAuto(x) {
 const PREFISSO = 'CONTI Gestionale backup ';
 const RE_FILE = /^CONTI Gestionale backup \d{4}-\d{2}-\d{2} \d{2}\.\d{2}\.db$/;
 /** Nome del file di backup: "CONTI Gestionale backup 2026-10-27 18.30.db". */
-export function nomeBackup(d) {
-  const p = (n) => String(n).padStart(2, '0');
+export function nomeBackup(d: Date) {
+  const p = (n: number) => String(n).padStart(2, '0');
   return `${PREFISSO}${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}.${p(d.getMinutes())}.db`;
 }
 /** È ora di un nuovo backup? Tolleranza di un'ora, così un controllo orario non slitta ogni giorno. */
-export function backupDovuto(c, ora) {
+export function backupDovuto(c: ConfigBackupAuto, ora: Date) {
   if (!c.attivo || !c.cartella)
     return false;
   if (!c.ultimo)
@@ -31,7 +37,7 @@ export function backupDovuto(c, ora) {
   return ora.getTime() - new Date(c.ultimo).getTime() >= giorni * 86_400_000 - 3_600_000;
 }
 /** Copia l'archivio nella cartella e tiene solo le ultime `copie`; restituisce la configurazione aggiornata. */
-export function eseguiBackup(c, copia, ora = new Date()) {
+export function eseguiBackup(c: ConfigBackupAuto, copia: (destinazione: string) => void, ora = new Date()): ConfigBackupAuto {
   try {
     if (!c.cartella)
       throw new Error('Nessuna cartella scelta.');

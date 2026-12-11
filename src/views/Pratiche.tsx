@@ -4,18 +4,17 @@ import type { Ctx } from '../App';
 import { TIPI, fmtD, fmtE, pill, praticheAnno, statoParte, statoVoce } from '../logic';
 import { ThOrdina, confronta, usePersistente } from '../ordinamento';
 import type { Ordine } from '../ordinamento';
-import type { Pratica, TipoPratica } from '../types';
+import type { Pratica } from '../types';
 import { SceltaAnno } from './Dashboard';
 
 export type FiltroStato = 'Tutti' | 'dafatturare' | 'fatturata' | 'incassata';
-/** Filtro per tipo di pratica: 'Tutte' oppure un tipo. */
-export type FiltroTipo = 'Tutte' | TipoPratica | (string & {});
 type ColonnaPratiche = 'rif' | 'immobile' | 'parti' | 'agente' | 'prov' | 'res';
 
 export function Pratiche({ ctx, q, setQ, fTipo, setFTipo, fStato, setFStato }: {
   ctx: Ctx;
   q: string;
   setQ: (q: string) => void;
+  /** 'Tutte' oppure un tipo di pratica. */
   fTipo: string;
   setFTipo: (t: string) => void;
   fStato: FiltroStato;
@@ -76,7 +75,7 @@ export function Pratiche({ ctx, q, setQ, fTipo, setFTipo, fStato, setFStato }: {
           <input className="input" value={q} onChange={e => setQ(e.target.value)} placeholder="Cerca per rif., immobile o cliente" />
         </div>
         <div className="seg">
-          {(['Tutte', ...TIPI] as FiltroTipo[]).map(t => <button key={t} className={fTipo === t ? 'on' : ''} onClick={() => setFTipo(t)}>{t}</button>)}
+          {['Tutte', ...TIPI].map(t => <button key={t} className={fTipo === t ? 'on' : ''} onClick={() => setFTipo(t)}>{t}</button>)}
         </div>
         <select className="select sm" value={fStato} onChange={e => setFStato(e.target.value as FiltroStato)}>
           <option value="Tutti">Tutti gli stati</option>

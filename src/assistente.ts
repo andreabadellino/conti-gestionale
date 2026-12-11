@@ -4,11 +4,24 @@ import { TIPI_LOCAZIONE, imposteCompravendita, imposteCompromesso, interessiLega
 import { daPagareSal, metriche, statoMeta } from './progetti';
 import { ESITO_PROPOSTA, ESITO_VISITA, STATO_CV, STATO_DOC, costiAcquirente, docMancantiProssima, etichettaCv, labelFase, partiCv, scadenzeCv } from './compravendite';
 import { PRIO, categoria, nuovaAttivita } from './scad';
+import type { Venditore } from './calcoli';
+import type { AppData, Contratto, Prio } from './types';
 // Assistente AI: strumenti di lettura dell'archivio e proposte di modifica (confermate dall'utente).
 // Usato sia dal processo principale (esecuzione degli strumenti) sia dall'interfaccia (applicazione delle proposte).
-const ogg = (properties) => ({ type: 'object', properties, required: Object.keys(properties), additionalProperties: false });
-const s = (description) => ({ type: 'string', description });
-export const STRUMENTI = [
+/** Proprietà dello schema di input di uno strumento. */
+export interface ProprietaSchema { type: 'string' | 'number' | 'boolean'; description?: string; enum?: string[] }
+/** Schema JSON dell'input di uno strumento (tutti i campi richiesti). */
+export interface Schema {
+  type: 'object';
+  properties: Record<string, ProprietaSchema>;
+  required: string[];
+  additionalProperties: false;
+}
+/** Strumento offerto al modello. */
+export interface Strumento { name: string; description: string; input_schema: Schema }
+const ogg = (properties: Record<string, ProprietaSchema>): Schema => ({ type: 'object', properties, required: Object.keys(properties), additionalProperties: false });
+const s = (description: string): ProprietaSchema => ({ type: 'string', description });
+export const STRUMENTI: Strumento[] = [
   {
     name: 'leggi_locazioni',
     description: 'Legge i contratti di locazione con immobile, proprietari (con quote), inquilini, canone, date, codice di registrazione e adempimenti ancora aperti (con il loro id).',
@@ -121,28 +134,37 @@ export const STRUMENTI = [
     input_schema: ogg({ contratto_rif: s('Rif. del contratto'), testo: s('Testo della nota') }),
   },
 ];
-export const PROPOSTE = ['proponi_attivita', 'proponi_segna_pagata', 'proponi_nuova_voce', 'proponi_completa_adempimento', 'proponi_nota_contratto'];
+export const PROPOSTE = ['proponi_attivita', 'proponi_segna_pagata', 'proponi_nuova_voce', 'proponi_completa_adempimento', 'proponi_nota_contratto'] as const;
+export type TipoProposta = typeof PROPOSTE[number];
+/** Modifica proposta dall'assistente, da confermare dall'utente. */
+export interface Proposta {
+  /** id della chiamata dello strumento. */
+  id: string;
+  tipo: TipoProposta;
+  /** Input dello strumento (già controllato con `inputValido`). */
+  dati: Record<string, unknown>;
+}
 /** Controllo dell'input di uno strumento contro il suo schema (campi richiesti e tipi). */
-export function inputValido(nome, input) {
+export function inputValido(nome: string, input: unknown) {
   const st = STRUMENTI.find(x => x.name === nome);
   if (!st)
     return `Strumento sconosciuto: ${nome}`;
   if (!input || typeof input !== 'object' || Array.isArray(input))
     return 'Input non valido';
-  const o = input;
+  const o = input as Record<string, unknown>;
   for (const k of st.input_schema.required) {
     const p = st.input_schema.properties[k];
     if (!(k in o))
       return `Manca il campo "${k}"`;
     if (typeof o[k] !== p.type)
       return `Il campo "${k}" deve essere di tipo ${p.type}`;
-    if (p.enum && !p.enum.includes(o[k]))
+    if (p.enum && !p.enum.includes(o[k] as string))
       return `Il campo "${k}" deve essere uno tra ${p.enum.join(', ')}`;
   }
   return null;
 }
 // ---------- Prompt di sistema ----------
-export function promptSistema(d, today) {
+export function promptSistema(d: AppData, today: string) {
   return `Sei l'assistente di CONTI Gestionale, il programma interno di un'agenzia immobiliare italiana (CONTI Immobiliare, Bra - CN). Rispondi sempre in italiano, in modo chiaro e conciso.
 
 Il programma ha cinque sezioni: Scadenziario (attività e promemoria), Compravendite (trattative di vendita: fasi, documenti, visite, proposte), Locazioni (contratti, immobili, proprietari, inquilini, adempimenti), Pagamenti (pratiche con le voci da incassare: provvigioni, rimborsi, imposte) e Progetti (operazioni di acquisto, ristrutturazione e vendita).
@@ -158,8 +180,8 @@ Come lavori:
 - Usa elenchi puntati e tabelle Markdown quando aiutano la lettura; niente preamboli.`;
 }
 // ---------- Strumenti di lettura ----------
-const e2 = (n) => (n == null ? null : `€ ${numIt(n, 2)}`);
-export function leggi(nome, input, d, today) {
+const e2 = (n: number | null | undefined) => (n == null ? null : `€ ${numIt(n, 2)}`);
+export function leggi(nome: string, input: Record<string, unknown>, d: AppData, today: string): unknown {
   const L = d.loc;
   if (nome === 'leggi_locazioni') {
     return L.contratti.filter(c => !input.solo_attivi || c.stato === 'attivo').map(c => {
@@ -236,8 +258,8 @@ export function leggi(nome, input, d, today) {
   throw new Error(`Strumento sconosciuto: ${nome}`);
 }
 // ---------- Calcoli ----------
-const giorno = (v) => (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : null);
-function calcola(nome, x, d, today) {
+const giorno = (v: unknown) => (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : null);
+function calcola(nome: string, x: Record<string, unknown>, d: AppData, today: string) {
   const P = d.fisco;
   try {
     if (nome === 'calcola_registro_contratto') {
@@ -294,7 +316,7 @@ function calcola(nome, x, d, today) {
     }
     if (nome === 'calcola_imposte_acquisto') {
       const rendita = Number(x.rendita) || 0, mutuo = Number(x.mutuo) || 0;
-      const r = imposteCompravendita({ venditore: x.venditore, prezzo: Number(x.prezzo), primaCasa: !!x.prima_casa, prezzoValore: rendita > 0, unita: [{ categoria: String(x.categoria), rendita: rendita || null }] }, P);
+      const r = imposteCompravendita({ venditore: x.venditore as Venditore, prezzo: Number(x.prezzo), primaCasa: !!x.prima_casa, prezzoValore: rendita > 0, unita: [{ categoria: String(x.categoria), rendita: rendita || null }] }, P);
       const sost = mutuo > 0 ? sostitutivaMutuo(mutuo, !!x.prima_casa, P) : 0;
       return {
         regime: r.regime, base_imponibile: e2(r.base), iva: r.iva ? `${e2(r.iva)} (${numIt(r.aliquotaIva)}%)` : null,
@@ -318,19 +340,19 @@ function calcola(nome, x, d, today) {
     }
   }
   catch (e) {
-    return { errore: e.message };
+    return { errore: (e as Error).message };
   }
   throw new Error(`Strumento sconosciuto: ${nome}`);
 }
 // ---------- Proposte ----------
-const dataOk = (v) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v));
-const norm = (x) => x.replace(/^rif\.?\s*/i, '').trim().toLowerCase();
+const dataOk = (v: unknown) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v));
+const norm = (x: string) => x.replace(/^rif\.?\s*/i, '').trim().toLowerCase();
 // compravendita solo con il prefisso "CV" (es. "CV 003"), per non confonderla con contratti e pratiche
-const trovaCv = (d, rif) => (/^\s*cv\b/i.test(String(rif)) ? d.cv.find(c => +c.rif.replace(/\D/g, '') === +String(rif).replace(/\D/g, '')) : undefined);
-const trovaContratto = (d, rif) => d.loc.contratti.find(c => norm(c.rif) === norm(String(rif)));
-const trovaPratica = (d, rif) => d.pratiche.find(p => norm(p.rif) === norm(String(rif)));
+const trovaCv = (d: AppData, rif: unknown) => (/^\s*cv\b/i.test(String(rif)) ? d.cv.find(c => +c.rif.replace(/\D/g, '') === +String(rif).replace(/\D/g, '')) : undefined);
+const trovaContratto = (d: AppData, rif: unknown): Contratto | undefined => d.loc.contratti.find(c => norm(c.rif) === norm(String(rif)));
+const trovaPratica = (d: AppData, rif: unknown) => d.pratiche.find(p => norm(p.rif) === norm(String(rif)));
 /** Errore (per l'assistente) se la proposta non è applicabile, altrimenti null. */
-export function verificaProposta(p, d) {
+export function verificaProposta(p: Proposta, d: AppData): string | null {
   const x = p.dati;
   switch (p.tipo) {
     case 'proponi_attivita':
@@ -380,12 +402,12 @@ export function verificaProposta(p, d) {
   }
 }
 /** Titolo e dettagli della proposta, per la scheda di conferma. */
-export function descriviProposta(p, d) {
+export function descriviProposta(p: Proposta, d: AppData): { titolo: string; righe: string[] } {
   const x = p.dati;
   switch (p.tipo) {
     case 'proponi_attivita': {
       const col = String(x.collegamento).trim();
-      return { titolo: 'Nuova attività nello scadenziario', righe: [String(x.titolo), `Scadenza ${fmtD(String(x.data))} · priorità ${PRIO[x.priorita]?.label.toLowerCase() || 'media'}`, ...(col ? [`Collegata a ${col}`] : []), ...(String(x.note).trim() ? [String(x.note)] : [])] };
+      return { titolo: 'Nuova attività nello scadenziario', righe: [String(x.titolo), `Scadenza ${fmtD(String(x.data))} · priorità ${PRIO[x.priorita as Prio]?.label.toLowerCase() || 'media'}`, ...(col ? [`Collegata a ${col}`] : []), ...(String(x.note).trim() ? [String(x.note)] : [])] };
     }
     case 'proponi_segna_pagata': {
       const pr = trovaPratica(d, x.pratica_rif);
@@ -409,7 +431,7 @@ export function descriviProposta(p, d) {
   }
 }
 /** Applica una proposta confermata; lancia un errore se nel frattempo i dati sono cambiati. */
-export function applicaProposta(d, p, today) {
+export function applicaProposta(d: AppData, p: Proposta, today: string): AppData {
   const err = verificaProposta(p, d);
   if (err)
     throw new Error(err);
@@ -421,7 +443,7 @@ export function applicaProposta(d, p, today) {
       const ct = col && !cv ? trovaContratto(d, col) : undefined;
       const pr = col && !cv && !ct ? trovaPratica(d, col) : undefined;
       const a = nuovaAttivita(d.scad, today, {
-        title: String(x.titolo).trim(), date: String(x.data), prio: (['alta', 'media', 'bassa'].includes(String(x.priorita)) ? x.priorita : 'media'),
+        title: String(x.titolo).trim(), date: String(x.data), prio: (['alta', 'media', 'bassa'].includes(String(x.priorita)) ? x.priorita : 'media') as Prio,
         notes: String(x.note).trim(), contrattoId: ct?.id || '', praticaId: pr?.id || '', compravenditaId: cv?.id || '', cat: pr ? d.scad.pratCat : d.scad.defaultCat,
       });
       return { ...d, attivita: [...d.attivita, a] };
