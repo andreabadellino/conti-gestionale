@@ -32,6 +32,15 @@ Il sorgente originale della versione 2.11.0 è andato perso ed è stato ricostru
 la logica è stata ricompilata in modo identico all'originale e le schermate sono state confrontate pixel per pixel con quelle della 2.11.0 (37 su 38 identiche, l'ultima differiva solo per il percorso della cartella di prova).
 I file recuperati e il bundle decompilato restano in `recuperato/` come riferimento; la procedura è descritta in `tools/RICOSTRUZIONE.md`.
 
+### 2.12.0
+- Locazioni · disdetta: per ogni tipologia di contratto il preavviso e la durata del rinnovo (regole modificabili in Impostazioni › Locazioni); nuovo adempimento «Termine per la disdetta».
+- Locazioni · incassi canoni: gestione per contratto (incassa l'agenzia o il proprietario, compenso percentuale o fisso, giorno di scadenza, acconto spese), rate del mese, morosità con testo del sollecito, versamenti al proprietario.
+- Locazioni · deposito cauzionale: interessi legali anno per anno e restituzione con trattenute.
+- Locazioni · spese accessorie: acconti mensili e conguaglio annuale.
+- Locazioni · rinnovi e proroghe dalla scheda del contratto, con gli adempimenti conseguenti (RLI, imposta, nuova disdetta e scadenza); storico dei canoni dopo gli adeguamenti ISTAT.
+- All'avvio vengono allineati gli adempimenti creati prima della 2.10 (imposta annuale sull'annualità corretta, termine di disdetta mancante).
+- Centro report delle locazioni (situazione, storico, rendiconto per proprietario) e pulsante Stampa su contratti, immobili, anagrafiche e adempimenti.
+
 ### 2.11.1
 - Sorgente ricostruito (nessuna differenza di funzionamento rispetto alla 2.11.0).
 - Corretto: l'opzione "Solo da avere" dei documenti delle compravendite non veniva ricordata correttamente al riavvio.

@@ -108,6 +108,7 @@ export function IncassiContratto({ ctx, c }: { ctx: Ctx; c: Contratto }) {
           {g.incassa === 'agenzia' ? 'Incassa l\'agenzia e versa al proprietario' : 'Incassa direttamente il proprietario'} · compenso {g.compensoTipo === 'percentuale' ? `${String(g.compenso).replace('.', ',')}% del canone` : `${fmtE2(g.compenso)} al mese`}
           {' · '}scadenza il giorno {g.giorno}{g.accontoSpese ? ` · acconto spese ${fmtE2(g.accontoSpese)}` : ''} · seguito da {nomeMeseBreve(g.dal)}
         </span>
+        {!ultime.length && <span className="small muted">Nessuna rata da seguire: il contratto è scaduto prima di {nomeMeseBreve(g.dal)} o non è ancora iniziato.</span>}
         <div className="lc-gest-rate">
           {ultime.map(r => {
             const st = STATO_RATA[r.stato];
