@@ -373,7 +373,7 @@ export function ProgettoScheda({ ctx, p }: { ctx: Ctx; p: Progetto }) {
         </div>
       )}
 
-      {tab === 'attivita' && <AttivitaCollegate ctx={ctx} filtro={a => a.progettoId === p.id} extra={{ progettoId: p.id }} titolo={`Attività — ${p.comune}`} />}
+      {tab === 'attivita' && <AttivitaCollegate ctx={ctx} filtro={a => a.progettoId === p.id} extra={{ progettoId: p.id }} titolo={`Attività — ${p.comune}`} nome={p.comune} />}
     </div>
   );
 }

@@ -219,7 +219,7 @@ export function leggi(nome: string, input: Record<string, unknown>, d: AppData, 
       const ct = L.contratti.find(c => c.id === a.contrattoId);
       const pg = d.progetti.find(p => p.id === a.progettoId);
       return {
-        titolo: a.title, scadenza: fmtD(a.date), categoria: categoria(d.scad, a.cat).label, priorita: PRIO[a.prio].label,
+        titolo: a.title, scadenza: a.date ? `${fmtD(a.date)}${a.time ? ` ore ${a.time}` : ''}` : 'senza data', categoria: categoria(d.scad, a.cat).label, priorita: PRIO[a.prio].label,
         stato: a.status === 'done' ? 'completata' : a.status === 'doing' ? 'in corso' : 'da fare', note: a.notes || null,
         collegata: pr ? `pratica ${pr.rif}` : ct ? `contratto ${ct.rif}` : pg ? `progetto ${pg.comune}` : null,
       };

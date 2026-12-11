@@ -1,6 +1,6 @@
 // Scadenziario: regole ricavate dal prototipo "Scadenziario CONTI" (classe Component).
 import { MESI_L, days, uid } from './logic';
-import type { Attivita, Categoria, SottoAttivita, PaletteKey, Pratica, Prio, ScadenziarioCfg, StatoAttivita } from './types';
+import type { Attivita, Categoria, Etichetta, ModelloAttivita, RegolaAttivita, Ricorrenza, SottoAttivita, PaletteKey, Pratica, Prio, ScadenziarioCfg, StatoAttivita } from './types';
 export const PALETTE: Record<PaletteKey, { label: string; color: string; bg: string; dot: string }> = {
   bosco: { label: 'Bosco', color: '#243A20', bg: '#EEF2EC', dot: '#2E4A28' },
   terracotta: { label: 'Terracotta', color: '#7D3D29', bg: '#FAEEE6', dot: '#B8634A' },
@@ -13,9 +13,10 @@ export const PALETTE_KEYS = Object.keys(PALETTE) as PaletteKey[];
 export const PRIO: Record<Prio, { label: string; color: string; rank: number }> = {
   alta: { label: 'Alta', color: '#A8412E', rank: 0 },
   media: { label: 'Media', color: '#B3812A', rank: 1 },
-  bassa: { label: 'Bassa', color: '#9E9789', rank: 2 },
+  bassa: { label: 'Bassa', color: '#3E5870', rank: 2 },
+  nessuna: { label: 'Nessuna', color: '#CFC8BA', rank: 3 },
 };
-export const PRIO_KEYS: Prio[] = ['alta', 'media', 'bassa'];
+export const PRIO_KEYS: Prio[] = ['alta', 'media', 'bassa', 'nessuna'];
 /** Promemoria → giorni di anticipo (null = nessuno). */
 export const REM: Record<string, number | null> = {
   Nessuno: null,
@@ -28,14 +29,53 @@ export const REM_KEYS = Object.keys(REM);
 export const STATI: [StatoAttivita, string][] = [['todo', 'Da fare'], ['doing', 'In corso'], ['done', 'Completata']];
 const GIORNI = ['domenica', 'lunedì', 'martedì', 'mercoledì', 'giovedì', 'venerdì', 'sabato'];
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+export const etichetteDefault = (): Etichetta[] => [
+  { id: 'telefonate', nome: 'telefonate', palette: 'ardesia' },
+  { id: 'commissioni', nome: 'commissioni', palette: 'terracotta' },
+  { id: '15min', nome: '15min', palette: 'bosco' },
+  { id: 'in-attesa', nome: 'in-attesa', palette: 'ocra' },
+];
+/** Modelli di pratica proposti (dalla To-do Conti). */
+export const modelliDefault = (): ModelloAttivita[] => [
+  { id: 'tpl-incarico', nome: 'Nuovo incarico di vendita', cat: 'lavoro', sezioneId: '', prio: 'media', usi: 0, passi: [
+    { titolo: 'Sopralluogo e foto', offset: 0 },
+    { titolo: 'Raccolta documenti: atto, planimetria, visura, APE', offset: 2 },
+    { titolo: "Valutazione e firma dell'incarico", offset: 3 },
+    { titolo: 'Pubblicazione annuncio sui portali', offset: 5 },
+    { titolo: 'Primo report al proprietario', offset: 14 },
+  ] },
+  { id: 'tpl-rogito', nome: 'Dopo il rogito', cat: 'rogito', sezioneId: '', prio: 'bassa', usi: 0, passi: [
+    { titolo: 'Emettere fattura provvigione', offset: 1 },
+    { titolo: "Voltura utenze con l'acquirente", offset: 3 },
+    { titolo: 'Chiedere una recensione al cliente', offset: 7 },
+    { titolo: 'Archiviare la pratica', offset: 10 },
+  ] },
+  { id: 'tpl-assemblea', nome: 'Assemblea condominiale', cat: 'amministrazione', sezioneId: '', prio: 'media', usi: 0, passi: [
+    { titolo: "Preparare l'ordine del giorno", offset: 0 },
+    { titolo: 'Inviare la convocazione', offset: 2 },
+    { titolo: 'Preparare rendiconto e preventivo', offset: 10 },
+    { titolo: 'Redigere e inviare il verbale', offset: 23 },
+  ] },
+];
+/** Regole automatiche proposte (dalla To-do Conti). */
+export const regoleDefault = (): RegolaAttivita[] => [
+  { id: 'r-tel', nome: 'Telefonate in evidenza', on: true, trigger: 'add', days: 3, cond: '@telefonate', action: 'priority', value: 'media', runs: 0 },
+  { id: 'r-sopr', nome: 'Richiamo dopo il sopralluogo', on: true, trigger: 'complete', days: 3, cond: 'sopralluogo', action: 'create', value: 'Chiamare il proprietario per la valutazione dopodomani @telefonate', runs: 0 },
+  { id: 'r-rogito', nome: 'Pratica post-rogito', on: true, trigger: 'complete', days: 3, cond: 'rogito', action: 'template', value: 'tpl-rogito', runs: 0 },
+  { id: 'r-ritardo', nome: 'I ritardi diventano urgenti', on: false, trigger: 'overdue', days: 3, cond: '', action: 'priority', value: 'alta', runs: 0 },
+];
 export function scadDefault(): ScadenziarioCfg {
   return {
     cats: [
-      { id: 'rogito', label: 'Rogiti', palette: 'bosco' },
-      { id: 'lavoro', label: 'Lavoro', palette: 'terracotta' },
-      { id: 'amministrazione', label: 'Amministrazione', palette: 'ardesia' },
-      { id: 'personale', label: 'Personale', palette: 'pietra' },
+      { id: 'rogito', label: 'Rogiti', palette: 'bosco', sezioni: [], board: 'stato' },
+      { id: 'lavoro', label: 'Lavoro', palette: 'terracotta', sezioni: [], board: 'stato' },
+      { id: 'amministrazione', label: 'Amministrazione', palette: 'ardesia', sezioni: [], board: 'stato' },
+      { id: 'personale', label: 'Personale', palette: 'pietra', sezioni: [], board: 'stato' },
     ],
+    etichette: etichetteDefault(),
+    modelli: modelliDefault(),
+    regole: regoleDefault(),
+    todo: 'proponi',
     defaultCat: 'lavoro',
     pratCat: 'rogito',
     defaultPrio: 'media',
@@ -52,13 +92,39 @@ export function normalizzaScad(x: unknown): ScadenziarioCfg {
   if (!x || typeof x !== 'object')
     return d;
   const s = x as Partial<Record<keyof ScadenziarioCfg, unknown>>;
+  const pal = (p: unknown) => (PALETTE_KEYS.includes(p as PaletteKey) ? p : 'pietra') as PaletteKey;
   const cats: Categoria[] = Array.isArray(s.cats)
     ? (s.cats as Partial<Categoria>[]).filter(c => c && typeof c.id === 'string').map(c => ({
-      id: c.id as string, label: String(c.label ?? ''), palette: (PALETTE_KEYS.includes(c.palette as PaletteKey) ? c.palette : 'pietra') as PaletteKey,
+      id: c.id as string, label: String(c.label ?? ''), palette: pal(c.palette),
+      sezioni: Array.isArray(c.sezioni) ? c.sezioni.filter(z => z && typeof z.id === 'string').map(z => ({ id: z.id, nome: String(z.nome ?? '') })) : [],
+      board: c.board === 'sezione' ? 'sezione' : 'stato',
     }))
     : d.cats;
+  const etichette: Etichetta[] = Array.isArray(s.etichette)
+    ? (s.etichette as Partial<Etichetta>[]).filter(e => e && typeof e.id === 'string' && e.nome).map(e => ({ id: e.id as string, nome: String(e.nome), palette: pal(e.palette) }))
+    : d.etichette;
+  const modelli: ModelloAttivita[] = Array.isArray(s.modelli)
+    ? (s.modelli as Partial<ModelloAttivita>[]).filter(m => m && typeof m.id === 'string').map(m => ({
+      id: m.id as string, nome: String(m.nome ?? ''), cat: String(m.cat ?? ''), sezioneId: String(m.sezioneId ?? ''),
+      prio: (String(m.prio) in PRIO ? m.prio : 'media') as Prio, usi: Number(m.usi) || 0,
+      passi: Array.isArray(m.passi) ? m.passi.map(p => ({ titolo: String(p?.titolo ?? ''), offset: Number.isFinite(Number(p?.offset)) ? Math.round(Number(p.offset)) : 0 })) : [],
+    }))
+    : d.modelli;
+  const regole: RegolaAttivita[] = Array.isArray(s.regole)
+    ? (s.regole as Partial<RegolaAttivita>[]).filter(r => r && typeof r.id === 'string').map(r => ({
+      id: r.id as string, nome: String(r.nome ?? ''), on: r.on !== false,
+      trigger: (['add', 'complete', 'overdue'].includes(String(r.trigger)) ? r.trigger : 'add') as RegolaAttivita['trigger'],
+      days: Math.max(1, Number(r.days) || 1), cond: String(r.cond ?? ''),
+      action: (['priority', 'label', 'move', 'date', 'create', 'template'].includes(String(r.action)) ? r.action : 'priority') as RegolaAttivita['action'],
+      value: String(r.value ?? ''), runs: Number(r.runs) || 0,
+    }))
+    : d.regole;
   const out: ScadenziarioCfg = {
     cats: cats.length ? cats : d.cats,
+    etichette,
+    modelli,
+    regole,
+    todo: s.todo === 'fatto' || s.todo === 'no' ? s.todo : 'proponi',
     defaultCat: typeof s.defaultCat === 'string' ? s.defaultCat : d.defaultCat,
     pratCat: typeof s.pratCat === 'string' ? s.pratCat : d.pratCat,
     defaultPrio: s.defaultPrio && (s.defaultPrio as string) in PRIO ? s.defaultPrio as Prio : d.defaultPrio,
@@ -93,11 +159,13 @@ export const oggiEsteso = (iso: string) => GIORNI[parse(iso).getDay()] + ' ' + d
 export const meseBreve = (iso: string) => MESI_L[+iso.slice(5, 7) - 1].slice(0, 3);
 export const giorno = (iso: string) => +iso.slice(8, 10);
 export const dataBreve = (iso: string) => `${giorno(iso)} ${meseBreve(iso)}`;
-/** Giorni tra oggi e la scadenza (negativo = scaduta). */
-export const dd = (a: Attivita, today: string) => days(today, a.date);
+/** Giorni tra oggi e la scadenza (negativo = scaduta; Infinity = senza data). */
+export const dd = (a: Pick<Attivita, 'date'>, today: string) => (a.date ? days(today, a.date) : Number.POSITIVE_INFINITY);
 export function relativa(a: Attivita, today: string) {
   if (a.status === 'done')
     return { label: 'Completata', color: 'var(--success)' };
+  if (!a.date)
+    return { label: 'Senza data', color: 'var(--ink-500)' };
   const n = dd(a, today);
   if (n < -1)
     return { label: `Scaduta da ${-n} giorni`, color: 'var(--danger)' };
@@ -115,10 +183,12 @@ export function promemoriaAttivo(a: Attivita, today: string) {
   const n = dd(a, today);
   return a.status !== 'done' && off != null && n > 0 && n <= off;
 }
-export const ordina = (a: Attivita, b: Attivita) => a.date.localeCompare(b.date) || PRIO[a.prio].rank - PRIO[b.prio].rank;
+/** Per data (le attività senza data in fondo), ora e priorità. */
+export const ordina = (a: Attivita, b: Attivita) => (a.date ? (b.date ? a.date.localeCompare(b.date) : -1) : b.date ? 1 : 0)
+  || (a.time || '99').localeCompare(b.time || '99') || PRIO[a.prio].rank - PRIO[b.prio].rank;
 export function categoria(cfg: ScadenziarioCfg, id: string) {
   const c = cfg.cats.find(x => x.id === id);
-  return c ? { ...PALETTE[c.palette], ...c } : { ...PALETTE.pietra, id, label: 'Senza categoria', palette: 'pietra' as PaletteKey };
+  return c ? { ...PALETTE[c.palette], ...c } : { ...PALETTE.pietra, id, label: 'Senza lista', palette: 'pietra' as PaletteKey, sezioni: [], board: 'stato' as const };
 }
 export const sottoLabel = (a: Attivita) => (a.subs.length ? `${a.subs.filter(s => s.done).length}/${a.subs.length}` : '');
 /** Cambia stato aggiornando completedAt come da specifica. */
@@ -129,8 +199,37 @@ export function conStato(a: Attivita, status: StatoAttivita, today: string): Att
 }
 export function nuovaAttivita(cfg: ScadenziarioCfg, today: string, extra: Partial<Attivita> = {}): Attivita {
   return {
-    id: uid(), title: '', date: today, cat: cfg.defaultCat, prio: cfg.defaultPrio, status: 'todo',
+    id: uid(), title: '', date: today, time: '', recur: null, labels: [], commenti: [], sezioneId: '', auto: {},
+    cat: cfg.defaultCat, prio: cfg.defaultPrio, status: 'todo',
     reminder: cfg.defaultReminder, notes: '', subs: [], praticaId: '', progettoId: '', contrattoId: '', compravenditaId: '', completedAt: null, ...extra,
+  };
+}
+const RICORRENZE = ['day', 'weekdays', 'week', 'month', 'year', 'dow'];
+/** Completa un'attività letta dall'archivio o da un file (campi aggiunti nelle versioni successive). */
+export function normalizzaAttivita(x: Partial<Attivita> & Record<string, unknown>): Attivita {
+  const r = x.recur as Ricorrenza | null | undefined;
+  const status = (['todo', 'doing', 'done'].includes(String(x.status)) ? x.status : 'todo') as StatoAttivita;
+  return {
+    id: String(x.id || uid()),
+    title: String(x.title ?? ''),
+    date: /^\d{4}-\d{2}-\d{2}$/.test(String(x.date ?? '')) ? String(x.date) : '',
+    time: /^\d{2}:\d{2}$/.test(String(x.time ?? '')) ? String(x.time) : '',
+    recur: r && RICORRENZE.includes(r.type) ? (r.type === 'dow' ? { type: 'dow', dow: Math.max(0, Math.min(6, Number(r.dow) || 0)) } : { type: r.type }) : null,
+    labels: Array.isArray(x.labels) ? x.labels.map(String) : [],
+    commenti: Array.isArray(x.commenti) ? x.commenti.filter(c => c && c.testo).map(c => ({ id: String(c.id || uid()), testo: String(c.testo), at: String(c.at || '') })) : [],
+    sezioneId: String(x.sezioneId ?? ''),
+    auto: x.auto && typeof x.auto === 'object' ? { ...(x.auto as Record<string, string>) } : {},
+    cat: String(x.cat ?? ''),
+    prio: (String(x.prio) in PRIO ? x.prio : 'media') as Prio,
+    status,
+    reminder: String(x.reminder) in REM ? String(x.reminder) : 'Nessuno',
+    notes: String(x.notes ?? ''),
+    subs: Array.isArray(x.subs) ? (x.subs as Partial<SottoAttivita>[]).map(s => ({ id: String(s.id || uid()), text: String(s.text ?? ''), done: !!s.done })) : [],
+    praticaId: String(x.praticaId ?? ''),
+    progettoId: String(x.progettoId ?? ''),
+    contrattoId: String(x.contrattoId ?? ''),
+    compravenditaId: String(x.compravenditaId ?? ''),
+    completedAt: status === 'done' ? String(x.completedAt || x.date || '') || null : null,
   };
 }
 export const GRUPPI_LISTA: { label: string; color: string; test: (a: Attivita, n: number) => boolean }[] = [
@@ -138,7 +237,8 @@ export const GRUPPI_LISTA: { label: string; color: string; test: (a: Attivita, n
   { label: 'Oggi', color: 'var(--terracotta-600)', test: (a, n) => a.status !== 'done' && n === 0 },
   { label: 'Questa settimana', color: 'var(--ink-900)', test: (a, n) => a.status !== 'done' && n >= 1 && n <= 7 },
   { label: 'Entro 30 giorni', color: 'var(--ink-900)', test: (a, n) => a.status !== 'done' && n > 7 && n <= 30 },
-  { label: 'Più avanti', color: 'var(--ink-900)', test: (a, n) => a.status !== 'done' && n > 30 },
+  { label: 'Più avanti', color: 'var(--ink-900)', test: (a, n) => a.status !== 'done' && n > 30 && Number.isFinite(n) },
+  { label: 'Senza data', color: 'var(--ink-700)', test: a => a.status !== 'done' && !a.date },
   { label: 'Completate', color: 'var(--ink-500)', test: a => a.status === 'done' },
 ];
 /** Attività che richiedono una notifica oggi: in scadenza oggi o con promemoria attivo. */
@@ -187,23 +287,15 @@ export function importaJson(json: unknown, pratiche: Pratica[], cfg: Scadenziari
       if (pe)
         notes = [`Pratica: ${pe.ref ? 'Rif. ' + pe.ref + ' — ' : ''}${pe.name || ''}`.trim(), notes].filter(Boolean).join('\n');
     }
-    const status = (['todo', 'doing', 'done'].includes(t.status) ? t.status : 'todo') as StatoAttivita;
-    const date = /^\d{4}-\d{2}-\d{2}$/.test(String(t.date)) ? String(t.date) : new Date().toISOString().slice(0, 10);
+    const a = normalizzaAttivita(t);
     return {
-      id: String(t.id || uid()),
-      title: String(t.title ?? ''),
-      date,
-      cat: catIds.has(String(t.cat)) ? String(t.cat) : nuovoCfg.defaultCat,
-      prio: (String(t.prio) in PRIO ? t.prio : 'media') as Prio,
-      status,
-      reminder: (String(t.reminder) in REM ? t.reminder : 'Nessuno') as string,
+      ...a,
+      cat: catIds.has(a.cat) ? a.cat : nuovoCfg.defaultCat,
       notes,
-      subs: Array.isArray(t.subs) ? (t.subs as Partial<Record<keyof SottoAttivita, unknown>>[]).map(s => ({ id: String(s.id || uid()), text: String(s.text ?? ''), done: !!s.done })) : [],
       praticaId,
-      progettoId: progettiIds.includes(String(t.progettoId ?? '')) ? String(t.progettoId) : '',
-      contrattoId: contrattiIds.includes(String(t.contrattoId ?? '')) ? String(t.contrattoId) : '',
-      compravenditaId: String(t.compravenditaId ?? ''), // un collegamento non più valido viene semplicemente ignorato
-      completedAt: status === 'done' ? String(t.completedAt || date) : null,
+      progettoId: progettiIds.includes(a.progettoId) ? a.progettoId : '',
+      contrattoId: contrattiIds.includes(a.contrattoId) ? a.contrattoId : '',
+      // un collegamento a una compravendita non più valido viene semplicemente ignorato
     };
   });
   return { attivita, cfg: nuovoCfg };
@@ -227,7 +319,7 @@ export function seedAttivita(pratiche: Pratica[], today: string): Attivita[] {
   return rows.map(r => {
     const date = addDays(today, r[0]);
     return {
-      id: uid(), date, title: r[1], cat: r[2], prio: r[3], status: r[4], reminder: r[5], notes: r[6],
+      id: uid(), date, time: '', recur: null, labels: [], commenti: [], sezioneId: '', auto: {}, title: r[1], cat: r[2], prio: r[3], status: r[4], reminder: r[5], notes: r[6],
       subs: r[7].map(([text, done]) => ({ id: uid(), text, done })), praticaId: byRif(r[8]), progettoId: '', contrattoId: '', compravenditaId: '',
       completedAt: r[4] === 'done' ? date : null,
     };

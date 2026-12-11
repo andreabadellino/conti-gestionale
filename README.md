@@ -4,7 +4,7 @@ Programma interno di Conti Immobiliare (Bra, CN): pratiche e pagamenti, scadenzi
 
 ## Sezioni
 - **Dashboard e Calendario**: scadenze di tutte le sezioni, filtri per sezione.
-- **Scadenziario**: attività con categorie, priorità, promemoria e notifiche di Windows; riepilogo, lista e kanban.
+- **Attività** (prima Scadenziario, unita alla To-do Conti): Oggi, Prossimi giorni, Riepilogo, Liste e Board; liste con sezioni, data facoltativa con ora, ripetizioni, etichette, commenti, sotto-attività, promemoria e notifiche di Windows. Inserimento rapido con il tasto Q («Chiamare Rossi domani alle 9 p1 @telefonate»), modelli di pratica e regole automatiche. In Oggi e Prossimi giorni compaiono anche le scadenze di pagamenti, locazioni e compravendite (in sola lettura).
 - **Compravendite**: trattative per fase (vista a colonne ed elenco), documenti presenti e mancanti con solleciti, visite, proposte d'acquisto, compromesso (registrazione e imposte), provvigioni proposte in Pagamenti, costi per l'acquirente, documenti da stampare.
 - **Locazioni**: contratti, immobili, proprietari (con quote) e inquilini; adempimenti con scadenze fiscali, imposta di registro, ravvedimento, adeguamento ISTAT, stampa unione dei contratti, importazione dei contratti da PDF (anche scansioni, con OCR), allegati.
 - **Pagamenti**: pratiche con parti e voci da incassare, fatture, rimborsi, report per mese, agente, modalità, tipo e voce.
@@ -31,6 +31,15 @@ npm run dist:win   # installer Windows in release/
 Il sorgente originale della versione 2.11.0 è andato perso ed è stato ricostruito a dicembre 2026 dall'installer:
 la logica è stata ricompilata in modo identico all'originale e le schermate sono state confrontate pixel per pixel con quelle della 2.11.0 (37 su 38 identiche, l'ultima differiva solo per il percorso della cartella di prova).
 I file recuperati e il bundle decompilato restano in `recuperato/` come riferimento; la procedura è descritta in `tools/RICOSTRUZIONE.md`.
+
+### 2.13.0
+- Scadenziario e To-do Conti diventano una sola sezione **Attività**: viste Oggi e Prossimi giorni (7/14/30) con anche le scadenze di pagamenti, locazioni e compravendite in sola lettura (raccolte per sezione quando sono molte), Riepilogo, Liste e Board.
+- Le categorie diventano liste con sezioni facoltative; il board di una lista si mostra per stato o per sezione (scelta salvata per lista).
+- Attività: data facoltativa («Senza data»), ora, ripetizioni (completandola passa alla scadenza successiva), etichette, commenti, priorità «nessuna».
+- Inserimento rapido (tasto Q, pulsante «Rapida» e campi «Aggiungi…» in Oggi, Prossimi giorni e nelle schede): riconosce data, ora, ripetizione, p1…p4, #lista e @etichetta.
+- Modelli di pratica (incarico di vendita, dopo il rogito, assemblea condominiale, modificabili): applicati dalla scheda di pratica, compravendita, contratto o progetto creano un'attività per passo, già collegata e scadenzata.
+- Regole automatiche (quando aggiungo, completo o un'attività è in ritardo): priorità, etichetta, lista, scadenza, nuova attività o modello. Impostazioni › Attività per etichette, modelli e regole.
+- Importazione dalla To-do Conti (Documenti\TO-DO CONTI\dati.json): proposta al primo avvio e pulsante in Impostazioni › Attività. I progetti diventano liste con le stesse sezioni; si conservano sotto-attività, commenti, etichette, ripetizioni, modelli e regole.
 
 ### 2.12.3
 - Conguaglio spese per annualità del contratto: data del primo conguaglio nel contratto (predefinita 12 mesi dopo l'inizio), poi ogni 12 mesi; in ogni conguaglio la data in cui si fa, riportata nel prospetto. Il promemoria scade alla data del conguaglio (tolta l'impostazione generale «entro il 31 marzo»). I conguagli salvati con la 2.12.2 passano all'annualità dell'anno dopo.

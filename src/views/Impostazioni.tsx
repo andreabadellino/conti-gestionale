@@ -140,7 +140,7 @@ export function Impostazioni({ ctx, dbPath, replaceData }: { ctx: Ctx; dbPath: s
   };
   const tabs: [TabImpostazioni, string][] = [
     ['pratiche', 'Pagamenti'],
-    ['scadenziario', 'Scadenziario'],
+    ['scadenziario', 'Attività'],
     ['compravendite', 'Compravendite'],
     ['locazioni', 'Locazioni'],
     ['progetti', 'Progetti'],

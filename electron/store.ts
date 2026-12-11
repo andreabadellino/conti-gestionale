@@ -4,7 +4,7 @@ import path from 'node:path';
 import initSqlJs from 'sql.js';
 import type { Database, ParamsObject, SqlJsStatic, SqlValue } from 'sql.js';
 import { PREF_DEFAULT, RIMBORSO_DEFAULT, TIPI, defConfig, normalizzaReport } from '../src/logic';
-import { normalizzaScad, scadDefault } from '../src/scad';
+import { normalizzaAttivita, normalizzaScad, scadDefault } from '../src/scad';
 import { normalizzaProgCfg, normalizzaProgetto, progCfgDefault } from '../src/progetti';
 import { cvCfgDefault, normalizzaCv, normalizzaCvCfg } from '../src/compravendite';
 import { normalizzaParametri, parametriDefault } from '../src/calcoli/parametri';
@@ -39,7 +39,7 @@ CREATE TABLE IF NOT EXISTS attivita (
   id TEXT PRIMARY KEY, ordine INTEGER NOT NULL, title TEXT NOT NULL, date TEXT NOT NULL, cat TEXT NOT NULL,
   prio TEXT NOT NULL, status TEXT NOT NULL, reminder TEXT NOT NULL, notes TEXT NOT NULL DEFAULT '',
   pratica_id TEXT NOT NULL DEFAULT '', completed_at TEXT, progetto_id TEXT NOT NULL DEFAULT '',
-  contratto_id TEXT NOT NULL DEFAULT ''
+  contratto_id TEXT NOT NULL DEFAULT '', compravendita_id TEXT NOT NULL DEFAULT '', extra TEXT NOT NULL DEFAULT '{}'
 );
 CREATE TABLE IF NOT EXISTS sottoattivita (
   id TEXT PRIMARY KEY, attivita_id TEXT NOT NULL REFERENCES attivita(id) ON DELETE CASCADE,
@@ -137,11 +137,19 @@ export function readAll(db: Database): AppData {
       const k = String(r.attivita_id);
       subs.set(k, [...(subs.get(k) || []), { id: String(r.id), text: String(r.text), done: !!r.done }]);
     });
-    attivita = rows(db, 'SELECT * FROM attivita ORDER BY ordine').map(r => ({
-      id: String(r.id), title: String(r.title), date: String(r.date), cat: String(r.cat), prio: String(r.prio) as Prio,
-      status: String(r.status) as StatoAttivita, reminder: String(r.reminder), notes: String(r.notes ?? ''),
-      subs: subs.get(String(r.id)) || [], praticaId: String(r.pratica_id ?? ''), progettoId: String(r.progetto_id ?? ''), contrattoId: String(r.contratto_id ?? ''), compravenditaId: String(r.compravendita_id ?? ''), completedAt: r.completed_at == null ? null : String(r.completed_at),
-    }));
+    attivita = rows(db, 'SELECT * FROM attivita ORDER BY ordine').map(r => {
+      let extra: Record<string, unknown> = {};
+      try {
+        extra = JSON.parse(String(r.extra ?? '{}')) || {};
+      }
+      catch { /* campi aggiuntivi illeggibili: valori predefiniti */ }
+      return normalizzaAttivita({
+        ...extra,
+        id: String(r.id), title: String(r.title), date: String(r.date), cat: String(r.cat), prio: String(r.prio) as Prio,
+        status: String(r.status) as StatoAttivita, reminder: String(r.reminder), notes: String(r.notes ?? ''),
+        subs: subs.get(String(r.id)) || [], praticaId: String(r.pratica_id ?? ''), progettoId: String(r.progetto_id ?? ''), contrattoId: String(r.contratto_id ?? ''), compravenditaId: String(r.compravendita_id ?? ''), completedAt: r.completed_at == null ? null : String(r.completed_at),
+      });
+    });
     const sc = rows(db, "SELECT valore FROM preferenze WHERE chiave = 'scadenziario'")[0];
     if (sc)
       scad = normalizzaScad(JSON.parse(String(sc.valore)));
@@ -202,10 +210,11 @@ export function writeAll(db: Database, data: AppData) {
     (data.cv || []).forEach((c, i) => db.run('INSERT INTO compravendite VALUES (?,?,?)', [c.id, i, JSON.stringify(c)]));
     db.run('INSERT INTO preferenze VALUES (?,?)', ['compravendite', JSON.stringify(normalizzaCvCfg(data.cvCfg))]);
     (data.progetti || []).forEach((p, i) => db.run('INSERT INTO progetti VALUES (?,?,?)', [p.id, i, JSON.stringify(p)]));
-    const insA = db.prepare('INSERT INTO attivita (id, ordine, title, date, cat, prio, status, reminder, notes, pratica_id, completed_at, progetto_id, contratto_id, compravendita_id) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)');
+    const insA = db.prepare('INSERT INTO attivita (id, ordine, title, date, cat, prio, status, reminder, notes, pratica_id, completed_at, progetto_id, contratto_id, compravendita_id, extra) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)');
     const insS = db.prepare('INSERT INTO sottoattivita VALUES (?,?,?,?,?)');
     (data.attivita || []).forEach((a, i) => {
-      insA.run([a.id, i, a.title, a.date, a.cat, a.prio, a.status, a.reminder, a.notes || '', a.praticaId || '', a.completedAt, a.progettoId || '', a.contrattoId || '', a.compravenditaId || '']);
+      const extra = { time: a.time || '', recur: a.recur || null, labels: a.labels || [], commenti: a.commenti || [], sezioneId: a.sezioneId || '', auto: a.auto || {} };
+      insA.run([a.id, i, a.title, a.date || '', a.cat, a.prio, a.status, a.reminder, a.notes || '', a.praticaId || '', a.completedAt, a.progettoId || '', a.contrattoId || '', a.compravenditaId || '', JSON.stringify(extra)]);
       a.subs.forEach((s, j) => insS.run([s.id, a.id, j, s.text, s.done ? 1 : 0]));
     });
     insA.free();
@@ -282,6 +291,11 @@ export function migra(db: Database) {
   // 2.9: attività collegate alle compravendite
   if (colAtt.length && !rows(db, 'PRAGMA table_info(attivita)').some(c => c.name === 'compravendita_id')) {
     db.run("ALTER TABLE attivita ADD COLUMN compravendita_id TEXT NOT NULL DEFAULT ''");
+    mod = true;
+  }
+  // 2.13: ora, ricorrenza, etichette, commenti e sezione delle attività
+  if (colAtt.length && !rows(db, 'PRAGMA table_info(attivita)').some(c => c.name === 'extra')) {
+    db.run("ALTER TABLE attivita ADD COLUMN extra TEXT NOT NULL DEFAULT '{}'");
     mod = true;
   }
   return mod;

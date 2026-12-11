@@ -29,7 +29,7 @@ const FILTRI_DEFAULT: Filtri = {
 };
 
 const SEZIONI: Record<Sezione, { label: string; color: string; bg: string; icon: LucideIcon }> = {
-  att: { label: 'Scadenziario', color: 'var(--bosco-600)', bg: 'var(--bosco-50)', icon: SquareCheckBig },
+  att: { label: 'Attività', color: 'var(--bosco-600)', bg: 'var(--bosco-50)', icon: SquareCheckBig },
   cv: { label: 'Compravendite', color: '#6B4E8A', bg: '#F1ECF5', icon: Handshake },
   loc: { label: 'Locazioni', color: 'var(--warning)', bg: 'var(--warning-bg)', icon: KeyRound },
   pag: { label: 'Pagamenti', color: 'var(--terracotta-600)', bg: 'var(--terracotta-50)', icon: Folder },
@@ -122,7 +122,7 @@ export function Home({ ctx }: { ctx: Ctx }) {
     }));
   }
   if (attiva('att')) {
-    attAperte.filter(a => a.date <= limite).forEach(a => {
+    attAperte.filter(a => !!a.date && a.date <= limite).forEach(a => {
       const cat = categoria(data.scad, a.cat);
       const pratica = data.pratiche.find(p => p.id === a.praticaId);
       const progetto = a.progettoId ? data.progetti.find(p => p.id === a.progettoId) : undefined;
@@ -130,7 +130,7 @@ export function Home({ ctx }: { ctx: Ctx }) {
         key: `a${a.id}`,
         sez: 'att',
         data: a.date,
-        titolo: a.title || 'Attività senza titolo',
+        titolo: `${a.time ? `${a.time} · ` : ''}${a.title || 'Attività senza titolo'}`,
         sotto: [cat.label, `priorità ${PRIO[a.prio].label.toLowerCase()}`, pratica ? `Rif. ${pratica.rif}` : progetto ? `Progetto ${progetto.comune}` : ''].filter(Boolean).join(' · '),
         apri: () => ctx.apriAttivita(a.id),
         azione: <Spunta done={false} size={20} onClick={() => alternaCompletata(ctx, a.id)} />,
@@ -392,8 +392,8 @@ export function Home({ ctx }: { ctx: Ctx }) {
               {attiva('att') && (
                 <section className="section">
                   <div className="section-head">
-                    <h2 className="h2">Attività per categoria</h2>
-                    <button className="link" onClick={() => ctx.vaiA('att-kanban')}>Kanban</button>
+                    <h2 className="h2">Attività per lista</h2>
+                    <button className="link" onClick={() => ctx.vaiA('att-oggi')}>Oggi</button>
                   </div>
                   <div className="card" style={{ padding: '6px 0' }}>
                     {data.scad.cats.map(c => {

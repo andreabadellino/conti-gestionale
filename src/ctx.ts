@@ -9,7 +9,7 @@ import type { KindForm, KindLoc } from './views/LocForm';
 
 export type View =
   | 'home' | 'dashboard' | 'pratiche' | 'dettaglio' | 'report' | 'impostazioni'
-  | 'att-riepilogo' | 'att-lista' | 'att-kanban' | 'prog-portafoglio' | 'prog-scheda'
+  | 'att-oggi' | 'att-prossimi' | 'att-riepilogo' | 'att-lista' | 'att-kanban' | 'prog-portafoglio' | 'prog-scheda'
   | 'calendario' | 'loc-adempimenti' | 'loc-contratti' | 'loc-immobili' | 'loc-anagrafiche' | 'loc-scheda'
   | 'calcolatrice' | 'loc-documento' | 'loc-importa' | 'loc-istat' | 'loc-incassi' | 'loc-report' | 'assistente'
   | 'cv-trattative' | 'cv-scheda' | 'cv-documento';
@@ -35,6 +35,8 @@ export interface Ctx {
   setAnno: (a: number) => void;
   apriAttivita: (id: string) => void;
   nuovaAttivita: (extra?: Partial<Attivita>) => void;
+  /** Apre l'inserimento rapido (tasto Q), con eventuali valori di partenza. */
+  aggiuntaRapida: (base?: Partial<Attivita>) => void;
   /** Attività aperta nel pannello laterale. */
   attSel: string | null;
   vaiA: (v: View) => void;

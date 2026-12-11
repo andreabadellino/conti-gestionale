@@ -4,7 +4,7 @@ import { normalizzaCompravendite, normalizzaCvCfg } from './compravendite';
 import { normalizzaLoc, normalizzaLocCfg } from './locazioni';
 import { PREF_DEFAULT, defConfig, normalizzaReport } from './logic';
 import { normalizzaProgCfg } from './progetti';
-import { normalizzaScad } from './scad';
+import { normalizzaAttivita, normalizzaScad } from './scad';
 import { normalizzaParametri } from './calcoli/parametri';
 import type { AppData, BackupAuto, LoadResult } from './types';
 
@@ -59,6 +59,8 @@ export interface Api {
   exportCsv: () => Promise<string | null>;
   exportAttivita: (json: unknown) => Promise<string | null>;
   importAttivita: () => Promise<EsitoJson>;
+  /** Legge i dati della To-do Conti (Documenti\\TO-DO CONTI\\dati.json, oppure un file scelto). */
+  leggiTodo: (scegli: boolean) => Promise<EsitoJson>;
   salvaJson: (nome: string, titolo: string, json: unknown) => Promise<string | null>;
   apriJson: (titolo: string) => Promise<EsitoJson>;
   salvaFile: (nome: string, titolo: string, dati: Uint8Array | string, filtro?: FiltroFile) => Promise<string | null>;
@@ -105,7 +107,7 @@ export function normalizzaDati(d: Partial<AppData>): AppData {
     progetti: d.progetti || [],
     config: { ...defConfig(), ...(d.config || {}) },
     preferenze: { ...PREF_DEFAULT, ...(d.preferenze || {}), report: normalizzaReport(d.preferenze?.report) },
-    attivita: d.attivita || [],
+    attivita: (d.attivita || []).map(a => normalizzaAttivita(a as Parameters<typeof normalizzaAttivita>[0])),
     scad: normalizzaScad(d.scad),
     progCfg: normalizzaProgCfg(d.progCfg),
     loc: normalizzaLoc(d.loc),
@@ -159,6 +161,9 @@ const browserApi: Api = {
     return null;
   },
   async importAttivita() {
+    return null;
+  },
+  async leggiTodo() {
     return null;
   },
   async salvaJson(nome, _titolo, json) {

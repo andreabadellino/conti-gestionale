@@ -362,6 +362,35 @@ function registerIpc() {
       return { error: 'Il file selezionato non è valido.' };
     }
   });
+  // To-do Conti: dati in Documenti\TO-DO CONTI (con `scegli` si sceglie il file a mano)
+  ipcMain.handle('todo:leggi', async (_e, scegli: boolean) => {
+    // la cartella Documenti (come la usa la To-do); in alternativa quella dentro la cartella utente
+    const dir = [path.join(app.getPath('documents'), 'TO-DO CONTI'), path.join(app.getPath('home'), 'Documents', 'TO-DO CONTI')]
+      .find(d => fs.existsSync(d)) || path.join(app.getPath('documents'), 'TO-DO CONTI');
+    let file = path.join(dir, 'dati.json');
+    if (scegli) {
+      const r = await dialog.showOpenDialog(win!, {
+        title: 'Importa dalla To-do Conti',
+        defaultPath: fs.existsSync(dir) ? dir : app.getPath('documents'),
+        properties: ['openFile'],
+        filters: [{ name: 'To-do Conti', extensions: ['json'] }],
+      });
+      if (r.canceled || !r.filePaths[0])
+        return null;
+      file = r.filePaths[0];
+    }
+    for (const f of scegli ? [file] : [file, file + '.bak']) {
+      try {
+        if (fs.existsSync(f))
+          return { json: JSON.parse(fs.readFileSync(f, 'utf8')) };
+      }
+      catch {
+        if (scegli)
+          return { error: 'Il file selezionato non è valido.' };
+      }
+    }
+    return null;
+  });
   ipcMain.handle('scad:import', async () => {
     const r = await dialog.showOpenDialog(win!, {
       title: 'Importa attività',

@@ -1,14 +1,105 @@
 // Scadenziario: riepilogo, elenco e vista per stato (kanban) delle attività.
 import { useState } from 'react';
-import type { MouseEvent } from 'react';
-import { ArrowDownWideNarrow, ArrowUpNarrowWide, Bell, Check, Plus, Search } from 'lucide-react';
+import type { MouseEvent, ReactNode } from 'react';
+import { ArrowDownWideNarrow, ArrowUpNarrowWide, Bell, Briefcase, Check, Folder, Handshake, KeyRound, MessageSquare, Plus, Repeat, Search, Zap } from 'lucide-react';
+import type { LucideIcon } from 'lucide-react';
 import type { Ctx } from '../App';
 import { confronta, usePersistente } from '../ordinamento';
 import type { Ordine } from '../ordinamento';
-import { GRUPPI_LISTA, PRIO, STATI, categoria, conStato, dataBreve, dd, giorno, meseBreve, oggiEsteso, ordina, promemoriaAttivo, relativa, sottoLabel } from '../scad';
+import { GRUPPI_LISTA, PALETTE, PRIO, STATI, addDays, categoria, conStato, dataBreve, dataEstesa, dd, giorno, meseBreve, oggiEsteso, ordina, promemoriaAttivo, relativa, sottoLabel } from '../scad';
+import { completa, dataInParole, etichettaRicorrenza } from '../attivita';
 import type { Attivita, StatoAttivita } from '../types';
+import type { Ctx as CtxBase } from '../ctx';
+import { scadenzeGestionale, type Evento, type SezioneEvento } from './eventi';
+import { CampoRapido } from './AggiuntaRapida';
 
-export type VistaAttivita = 'att-riepilogo' | 'att-lista' | 'att-kanban';
+export type VistaAttivita = 'att-oggi' | 'att-prossimi' | 'att-riepilogo' | 'att-lista' | 'att-kanban';
+
+/** Aspetto delle scadenze del gestionale mostrate tra le attività. */
+const SEZ_EVENTO: Record<Exclude<SezioneEvento, 'att'>, { label: string; color: string; bg: string; icon: LucideIcon }> = {
+  cv: { label: 'Compravendite', color: '#6B4E8A', bg: '#F1ECF5', icon: Handshake },
+  loc: { label: 'Locazioni', color: 'var(--warning)', bg: 'var(--warning-bg)', icon: KeyRound },
+  pag: { label: 'Pagamenti', color: 'var(--terracotta-600)', bg: 'var(--terracotta-50)', icon: Folder },
+  prog: { label: 'Progetti', color: 'var(--info)', bg: 'var(--info-bg)', icon: Briefcase },
+};
+
+/** Riferimento dell'elemento collegato (pratica, progetto, contratto, compravendita). */
+export function riferimentoAttivita(ctx: CtxBase, a: Attivita) {
+  const { data } = ctx;
+  const p = a.praticaId ? data.pratiche.find(x => x.id === a.praticaId) : undefined;
+  if (p)
+    return `Rif. ${p.rif}`;
+  const pr = a.progettoId ? data.progetti.find(x => x.id === a.progettoId) : undefined;
+  if (pr)
+    return `Progetto ${pr.comune || 'senza nome'}`;
+  const c = a.contrattoId ? data.loc.contratti.find(x => x.id === a.contrattoId) : undefined;
+  if (c)
+    return `Contratto ${c.rif.replace(/^Rif\.\s*/, '')}`;
+  const cv = a.compravenditaId ? data.cv.find(x => x.id === a.compravenditaId) : undefined;
+  if (cv)
+    return `Compravendita ${cv.rif.replace(/^CV\s*/, '')}`;
+  return '';
+}
+
+/** Etichette dell'attività come piccole pillole colorate. */
+export function Etichette({ ctx, a }: { ctx: CtxBase; a: Attivita }) {
+  const es = a.labels.map(id => ctx.data.scad.etichette.find(e => e.id === id)).filter(Boolean);
+  return (
+    <>
+      {es.map(e => (
+        <span key={e!.id} style={{ color: PALETTE[e!.palette].dot, fontWeight: 500 }}>@{e!.nome}</span>
+      ))}
+    </>
+  );
+}
+
+/** Riga di un'attività nelle viste Oggi e Prossimi giorni. */
+function RigaAttivita({ ctx, a, mostraData }: { ctx: CtxBase; a: Attivita; mostraData?: boolean }) {
+  const c = categoria(ctx.data.scad, a.cat);
+  const sez = c.sezioni.find(z => z.id === a.sezioneId);
+  const rif = riferimentoAttivita(ctx, a);
+  const ritardo = !!a.date && a.date < ctx.today;
+  return (
+    <div className={`att-row${ctx.attSel === a.id ? ' sel' : ''}`} style={{ padding: '12px 10px' }} onClick={() => ctx.apriAttivita(a.id)}>
+      <Spunta done={a.status === 'done'} onClick={() => alternaCompletata(ctx, a.id)} title={a.recur ? `Completa (si ripete ${etichettaRicorrenza(a.recur)})` : undefined} />
+      <div className="stack" style={{ gap: 5, flex: 1, minWidth: 0 }}>
+        <span className="att-title" style={{ fontSize: 15 }}>{a.title || 'Attività senza titolo'}</span>
+        <div className="att-meta">
+          {(mostraData || ritardo) && a.date && <span style={{ color: ritardo ? 'var(--danger)' : 'var(--ink-600)', fontWeight: 500 }}>{dataInParole(a.date, ctx.today)}</span>}
+          {a.time && <span style={{ color: 'var(--ink-800)', fontWeight: 500 }}>{a.time}</span>}
+          {a.recur && <span title={etichettaRicorrenza(a.recur)} style={{ display: 'inline-flex', alignItems: 'center', gap: 3 }}><Repeat size={12} strokeWidth={1.75} />{etichettaRicorrenza(a.recur)}</span>}
+          <span className="cat-pill" style={{ background: c.bg, color: c.color }}>{c.label}{sez ? ` / ${sez.nome}` : ''}</span>
+          <Etichette ctx={ctx} a={a} />
+          {rif && <span className="mono" style={{ fontSize: 11 }}>{rif}</span>}
+          {sottoLabel(a) && <span>{sottoLabel(a)}</span>}
+          {a.commenti.length > 0 && <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3 }}><MessageSquare size={12} strokeWidth={1.75} />{a.commenti.length}</span>}
+        </div>
+      </div>
+      {a.prio !== 'nessuna' && <i className="prio-dot" title={`Priorità ${PRIO[a.prio].label.toLowerCase()}`} style={{ background: PRIO[a.prio].color, flex: 'none' }} />}
+    </div>
+  );
+}
+
+/** Riga di una scadenza del gestionale (sola lettura: si apre nella sua scheda). */
+function RigaEvento({ ev, mostraData, today }: { ev: Evento; mostraData?: boolean; today: string }) {
+  const s = SEZ_EVENTO[ev.sez as Exclude<SezioneEvento, 'att'>];
+  const I = s.icon;
+  return (
+    <div className="att-row" style={{ padding: '12px 10px' }} onClick={ev.apri} title={`Apri in ${s.label}`}>
+      <span style={{ width: 22, height: 22, flex: 'none', borderRadius: 999, background: s.bg, color: s.color, display: 'grid', placeItems: 'center' }}>
+        <I size={13} strokeWidth={1.75} />
+      </span>
+      <div className="stack" style={{ gap: 5, flex: 1, minWidth: 0 }}>
+        <span className="att-title" style={{ fontSize: 15 }}>{ev.titolo}</span>
+        <div className="att-meta">
+          {(mostraData || ev.ritardo) && <span style={{ color: ev.ritardo ? 'var(--danger)' : 'var(--ink-600)', fontWeight: 500 }}>{dataInParole(ev.data, today)}</span>}
+          <span className="cat-pill" style={{ background: s.bg, color: s.color }}>{s.label}</span>
+          <span>{ev.sotto}</span>
+        </div>
+      </div>
+    </div>
+  );
+}
 type OrdineAttivita = 'scadenza' | 'prio' | 'titolo' | 'cat' | 'pratica';
 
 /** Criteri di ordinamento dell'elenco attività. */
@@ -41,9 +132,9 @@ export function Spunta({ done, onClick, size = 22, title }: { done: boolean; onC
 /** Giorno e mese in colonna. */
 export function BloccoData({ iso }: { iso: string }) {
   return (
-    <div className="dblock">
-      <span className="dnum">{giorno(iso)}</span>
-      <span className="dmon">{meseBreve(iso)}</span>
+    <div className="dblock" style={iso ? undefined : { opacity: 0.45 }}>
+      <span className="dnum">{iso ? giorno(iso) : '—'}</span>
+      <span className="dmon">{iso ? meseBreve(iso) : 'data'}</span>
     </div>
   );
 }
@@ -59,10 +150,21 @@ export function Priorita({ a, prefisso = '' }: { a: Attivita; prefisso?: string 
 }
 
 /** Segna come completata un'attività, o la riapre se lo era già. */
-export const alternaCompletata = (ctx: Ctx, id: string) => ctx.mutate(d => ({
-  ...d,
-  attivita: d.attivita.map(a => (a.id === id ? conStato(a, a.status === 'done' ? 'todo' : 'done', ctx.today) : a)),
-}));
+export function alternaCompletata(ctx: CtxBase, id: string) {
+  const r = completa(ctx.data, id, ctx.today);
+  if (r)
+    ctx.mutate(() => ({ ...ctx.data, attivita: r.b.attivita, scad: r.b.scad }), { toast: r.msg });
+}
+
+/** Cambia stato dal kanban o dal pannello: il completamento passa dalle ricorrenze e dalle regole. */
+export function impostaStato(ctx: CtxBase, id: string, stato: StatoAttivita) {
+  const a = ctx.data.attivita.find(x => x.id === id);
+  if (!a || a.status === stato)
+    return;
+  if (stato === 'done')
+    return alternaCompletata(ctx, id);
+  ctx.mutate(d => ({ ...d, attivita: d.attivita.map(x => (x.id === id ? conStato(x, stato, ctx.today) : x)) }));
+}
 
 export function Scadenziario({ ctx, vista, cat, setCat, q, setQ }: {
   ctx: Ctx;
@@ -76,29 +178,16 @@ export function Scadenziario({ ctx, vista, cat, setCat, q, setQ }: {
   const { data, today } = ctx;
   const cfg = data.scad;
   /** Colonna del kanban su cui si sta trascinando. */
-  const [sopra, setSopra] = useState<StatoAttivita | null>(null);
+  const [sopra, setSopra] = useState<string | null>(null);
   /** Attività trascinata. */
   const [trascinata, setTrascinata] = useState<string | null>(null);
   const tutte = [...data.attivita].sort(ordina);
   const aperte = tutte.filter(a => a.status !== 'done');
   const cerca = q.trim().toLowerCase();
-  /** Riferimento dell'elemento collegato (pratica, progetto, contratto, compravendita). */
-  const riferimento = (a: Attivita) => {
-    const p = data.pratiche.find(x => x.id === a.praticaId);
-    if (p)
-      return `Rif. ${p.rif}`;
-    const pr = a.progettoId ? data.progetti.find(x => x.id === a.progettoId) : undefined;
-    if (pr)
-      return `Progetto ${pr.comune || 'senza nome'}`;
-    const c = a.contrattoId ? data.loc.contratti.find(x => x.id === a.contrattoId) : undefined;
-    if (c)
-      return `Contratto ${c.rif.replace(/^Rif\.\s*/, '')}`;
-    const cv = a.compravenditaId ? data.cv.find(x => x.id === a.compravenditaId) : undefined;
-    if (cv)
-      return `Compravendita ${cv.rif.replace(/^CV\s*/, '')}`;
-    return '';
-  };
-  const trovata = (a: Attivita) => !cerca || `${a.title} ${a.notes} ${riferimento(a)}`.toLowerCase().includes(cerca);
+  const riferimento = (a: Attivita) => riferimentoAttivita(ctx, a);
+  const nomiEtichette = (a: Attivita) => a.labels.map(id => cfg.etichette.find(e => e.id === id)?.nome || '').map(n => `@${n}`).join(' ');
+  const trovata = (a: Attivita) => !cerca || `${a.title} ${a.notes} ${riferimento(a)} ${nomiEtichette(a)}`.toLowerCase().includes(cerca);
+  const [{ giorni, gestionale }, setOpzioni] = usePersistente<{ giorni: number; gestionale: boolean }>('attivita-prossimi', { giorni: 7, gestionale: true });
   const [ordine, setOrdine] = usePersistente<Ordine<OrdineAttivita>>('ordine-attivita', { chiave: 'scadenza', desc: false });
   const filtrate = tutte.filter(a => (!cat || a.cat === cat) && trovata(a)).sort((a, b) => {
     const verso = ordine.desc ? -1 : 1;
@@ -117,7 +206,103 @@ export function Scadenziario({ ctx, vista, cat, setCat, q, setQ }: {
       r = ordina(a, b);
     return verso * r || ordina(a, b);
   });
-  const titolo = vista === 'att-riepilogo' ? 'Riepilogo' : vista === 'att-lista' ? 'Tutte le attività' : 'Attività per stato';
+  const listaSel = cat ? cfg.cats.find(c => c.id === cat) : undefined;
+  const titolo = vista === 'att-oggi' ? 'Oggi' : vista === 'att-prossimi' ? 'Prossimi giorni' : vista === 'att-riepilogo' ? 'Riepilogo'
+    : vista === 'att-lista' ? (listaSel ? listaSel.label || 'Lista' : 'Tutte le attività') : listaSel ? `${listaSel.label || 'Lista'} — board` : 'Attività per stato';
+  const filtriVisibili = vista === 'att-lista' || vista === 'att-kanban';
+
+  /** Interruttore per mostrare anche le scadenze del gestionale. */
+  const interruttoreGestionale = (
+    <label className="note" style={{ display: 'inline-flex', alignItems: 'center', gap: 8, cursor: 'pointer' }}>
+      <input type="checkbox" checked={gestionale} onChange={e => setOpzioni({ giorni, gestionale: e.target.checked })} />
+      Mostra anche le scadenze di pagamenti, locazioni e compravendite
+    </label>
+  );
+  /** Scadenze del gestionale: oltre 3 per sezione si raccolgono in una riga da espandere. */
+  const [espansi, setEspansi] = useState<string[]>([]);
+  const righeEventi = (gruppo: string, ev: Evento[], mostraData: boolean) => {
+    const sezioni = [...new Set(ev.map(e => e.sez))];
+    return sezioni.flatMap(s => {
+      const tutte = ev.filter(e => e.sez === s);
+      const chiave = `${gruppo}:${s}`;
+      const aperto = espansi.includes(chiave) || tutte.length <= 4;
+      const visibili = aperto ? tutte : tutte.slice(0, 3);
+      const meta = SEZ_EVENTO[s as Exclude<SezioneEvento, 'att'>];
+      return [
+        ...visibili.map(e => <RigaEvento key={e.key} ev={e} today={today} mostraData={mostraData} />),
+        tutte.length > 4 && (
+          <button
+            key={`${chiave}-altri`}
+            className="link"
+            style={{ alignSelf: 'flex-start', padding: '10px 10px 10px 44px', color: meta.color }}
+            onClick={() => setEspansi(aperto ? espansi.filter(x => x !== chiave) : [...espansi, chiave])}
+          >
+            {aperto ? `Mostra meno (${meta.label})` : `Altre ${tutte.length - 3} scadenze di ${meta.label}…`}
+          </button>
+        ),
+      ];
+    });
+  };
+  const blocco = (label: string, color: string, att: Attivita[], ev: Evento[], extra?: ReactNode, mostraData = false) => (
+    <section key={label} style={{ display: 'flex', flexDirection: 'column' }}>
+      <div className="grp-head">
+        <h2 style={{ color }}>{label}</h2>
+        <span className="mono">{att.length + ev.length || ''}</span>
+      </div>
+      {att.map(a => <RigaAttivita key={a.id} ctx={ctx} a={a} mostraData={mostraData} />)}
+      {righeEventi(label, ev, mostraData)}
+      {extra}
+    </section>
+  );
+
+  const oggi = () => {
+    const ritardo = aperte.filter(a => a.date && a.date < today);
+    const diOggi = aperte.filter(a => a.date === today);
+    const evRitardo = gestionale ? scadenzeGestionale(ctx, '', addDays(today, -1), ['pag', 'loc', 'cv']).sort((x, y) => x.data.localeCompare(y.data)) : [];
+    const evOggi = gestionale ? scadenzeGestionale(ctx, today, today) : [];
+    return (
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 36 }}>
+        {interruttoreGestionale}
+        {(ritardo.length > 0 || evRitardo.length > 0) && blocco('In ritardo', 'var(--danger)', ritardo, evRitardo)}
+        {blocco(dataEstesa(today), 'var(--terracotta-600)', diOggi, evOggi, (
+          <>
+            {!diOggi.length && !evOggi.length && <span className="vuoto-corsivo">Niente in programma per oggi.</span>}
+            <div style={{ paddingTop: 10 }}><CampoRapido ctx={ctx} base={{ date: today }} placeholder="Aggiungi un'attività per oggi e premi Invio (es. Chiamare Rossi alle 15 @telefonate)" /></div>
+          </>
+        ))}
+      </div>
+    );
+  };
+
+  const prossimi = () => {
+    const fine = addDays(today, giorni - 1);
+    const ritardo = aperte.filter(a => a.date && a.date < today);
+    const evTutti = gestionale ? scadenzeGestionale(ctx, today, fine) : [];
+    const evRitardo = gestionale ? scadenzeGestionale(ctx, '', addDays(today, -1), ['pag', 'loc', 'cv']).sort((x, y) => x.data.localeCompare(y.data)) : [];
+    const giorniLista = Array.from({ length: giorni }, (_, i) => addDays(today, i));
+    return (
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 32 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 16, flexWrap: 'wrap', justifyContent: 'space-between' }}>
+          {interruttoreGestionale}
+          <div className="seg-soft">
+            {[7, 14, 30].map(n => (
+              <button key={n} className={giorni === n ? 'on' : ''} onClick={() => setOpzioni({ giorni: n, gestionale })}>{n} giorni</button>
+            ))}
+          </div>
+        </div>
+        {(ritardo.length > 0 || evRitardo.length > 0) && blocco('In ritardo', 'var(--danger)', ritardo, evRitardo)}
+        {giorniLista.map(g => {
+          const att = aperte.filter(a => a.date === g);
+          const ev = evTutti.filter(e => e.data === g);
+          const n = dd({ date: g }, today);
+          const etichetta = `${dataEstesa(g)}${n === 0 ? ' · Oggi' : n === 1 ? ' · Domani' : ''}`;
+          return blocco(etichetta, n === 0 ? 'var(--terracotta-600)' : 'var(--ink-900)', att, ev, (
+            <div style={{ paddingTop: 6 }}><CampoRapido ctx={ctx} base={{ date: g }} placeholder="Aggiungi un'attività per questo giorno e premi Invio" /></div>
+          ));
+        })}
+      </div>
+    );
+  };
   const vaiAllElenco = (c: string | null = null) => {
     setCat(c);
     ctx.vaiA('att-lista');
@@ -216,8 +401,11 @@ export function Scadenziario({ ctx, vista, cat, setCat, q, setQ }: {
                     <div className="stack" style={{ gap: 5, flex: 1 }}>
                       <span className="att-title" style={{ fontSize: 15, color: fatta ? 'var(--ink-400)' : undefined, textDecoration: fatta ? 'line-through' : undefined }}>{a.title || 'Attività senza titolo'}</span>
                       <div className="att-meta">
-                        <span className="cat-pill" style={{ background: c.bg, color: c.color }}>{c.label}</span>
-                        <Priorita a={a} prefisso="Priorità " />
+                        {a.time && <span style={{ color: 'var(--ink-800)', fontWeight: 500 }}>{a.time}</span>}
+                        {a.recur && <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3 }}><Repeat size={12} strokeWidth={1.75} />{etichettaRicorrenza(a.recur)}</span>}
+                        <span className="cat-pill" style={{ background: c.bg, color: c.color }}>{c.label}{c.sezioni.find(z => z.id === a.sezioneId) ? ` / ${c.sezioni.find(z => z.id === a.sezioneId)!.nome}` : ''}</span>
+                        {a.prio !== 'nessuna' && <Priorita a={a} prefisso="Priorità " />}
+                        <Etichette ctx={ctx} a={a} />
                         {riferimento(a) && <span className="mono" style={{ fontSize: 11 }}>{riferimento(a)}</span>}
                         {sottoLabel(a) && <span>Sotto-attività {sottoLabel(a)}</span>}
                         {a.reminder !== 'Nessuno' && <span style={{ display: 'flex', alignItems: 'center', gap: 4 }}><Bell size={13} strokeWidth={1.5} />{a.reminder}</span>}
@@ -235,10 +423,24 @@ export function Scadenziario({ ctx, vista, cat, setCat, q, setQ }: {
     return <div className="vuoto-grande">{data.attivita.length ? 'Nessuna attività per i filtri selezionati.' : 'Nessuna attività. Usare "Nuova attività" per registrare la prima.'}</div>;
   };
 
+  /** Board per sezione: solo con una lista scelta che abbia sezioni e sia impostata così. */
+  const perSezione = !!listaSel && listaSel.board === 'sezione' && listaSel.sezioni.length > 0;
+  const colonne: { key: string; label: string; items: Attivita[]; sposta: (id: string) => void }[] = perSezione
+    ? [{ id: '', nome: 'Senza sezione' }, ...listaSel!.sezioni].map(z => ({
+      key: z.id || '_',
+      label: z.nome || 'Sezione',
+      items: filtrate.filter(a => (listaSel!.sezioni.some(x => x.id === a.sezioneId) ? a.sezioneId : '') === z.id && (cfg.showDone || a.status !== 'done')),
+      sposta: (id: string) => ctx.mutate(d => ({ ...d, attivita: d.attivita.map(a => (a.id === id ? { ...a, sezioneId: z.id } : a)) })),
+    })).filter(c => c.key !== '_' || c.items.length)
+    : (STATI as [StatoAttivita, string][]).map(([stato, label]) => ({
+      key: stato,
+      label,
+      items: filtrate.filter(a => a.status === stato),
+      sposta: (id: string) => impostaStato(ctx, id, stato),
+    }));
   const kanban = () => (
-    <div className="kanban">
-      {(STATI as [StatoAttivita, string][]).map(([stato, label]) => {
-        const col = filtrate.filter(a => a.status === stato);
+    <div className="kanban" style={perSezione ? { gridTemplateColumns: `repeat(${colonne.length}, minmax(240px, 1fr))`, overflowX: 'auto' } : undefined}>
+      {colonne.map(({ key: stato, label, items: col, sposta }) => {
         const ordinate = stato === 'done' && ordine.chiave === 'scadenza' ? perCompletamento(col) : col;
         return (
           <section
@@ -255,12 +457,8 @@ export function Scadenziario({ ctx, vista, cat, setCat, q, setQ }: {
               const id = trascinata || e.dataTransfer.getData('text/plain');
               setSopra(null);
               setTrascinata(null);
-              if (id) {
-                ctx.mutate(d => ({
-                  ...d,
-                  attivita: d.attivita.map(a => (a.id === id ? conStato(a, stato, today) : a)),
-                }));
-              }
+              if (id)
+                sposta(id);
             }}
           >
             <div className="k-head">
@@ -284,13 +482,16 @@ export function Scadenziario({ ctx, vista, cat, setCat, q, setQ }: {
                   onClick={() => ctx.apriAttivita(a.id)}
                 >
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-                    <span className="cat-pill" style={{ background: c.bg, color: c.color, fontSize: 11.5 }}>{c.label}</span>
-                    <i className="prio-dot" title={`Priorità ${PRIO[a.prio].label.toLowerCase()}`} style={{ background: PRIO[a.prio].color }} />
+                    {perSezione
+                      ? <span className="small" style={{ color: 'var(--ink-500)' }}>{STATI.find(([k]) => k === a.status)?.[1]}</span>
+                      : <span className="cat-pill" style={{ background: c.bg, color: c.color, fontSize: 11.5 }}>{c.label}</span>}
+                    {a.prio !== 'nessuna' && <i className="prio-dot" title={`Priorità ${PRIO[a.prio].label.toLowerCase()}`} style={{ background: PRIO[a.prio].color }} />}
                   </div>
                   <span className="att-title" style={{ color: fatta ? 'var(--ink-400)' : undefined, textDecoration: fatta ? 'line-through' : undefined }}>{a.title || 'Attività senza titolo'}</span>
                   {riferimento(a) && <span className="mono" style={{ fontSize: 11 }}>{riferimento(a)}</span>}
+                  {a.labels.length > 0 && <div className="att-meta"><Etichette ctx={ctx} a={a} /></div>}
                   <div className="k-foot">
-                    <span style={{ color: rel.color, fontWeight: 500 }}>{dataBreve(a.date)} · {rel.label}</span>
+                    <span style={{ color: rel.color, fontWeight: 500 }}>{a.date ? `${dataBreve(a.date)}${a.time ? ` ${a.time}` : ''} · ` : ''}{rel.label}</span>
                     {sottoLabel(a) && <span className="mono" style={{ fontSize: 11, color: 'var(--ink-500)' }}>{sottoLabel(a)}</span>}
                   </div>
                 </article>
@@ -310,18 +511,21 @@ export function Scadenziario({ ctx, vista, cat, setCat, q, setQ }: {
           <h1 className="h1" style={{ fontSize: 48 }}>{titolo}</h1>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-          {vista !== 'att-riepilogo' && (
+          {filtriVisibili && (
             <div className="search" style={{ maxWidth: 280 }}>
               <Search size={16} strokeWidth={1.5} />
               <input className="input" style={{ height: 40 }} value={q} onChange={e => setQ(e.target.value)} placeholder="Cerca attività o Rif." />
             </div>
           )}
-          <button className="btn btn-primary" style={{ height: 40 }} onClick={() => ctx.nuovaAttivita({ cat: cat || cfg.defaultCat })}>
+          <button className="btn btn-secondary" style={{ height: 40 }} title="Aggiunta rapida (tasto Q)" onClick={() => ctx.aggiuntaRapida({ ...(cat && filtriVisibili ? { cat } : {}), ...(vista === 'att-oggi' ? { date: today } : {}) })}>
+            <Zap size={16} strokeWidth={1.5} />Rapida
+          </button>
+          <button className="btn btn-primary" style={{ height: 40 }} onClick={() => ctx.nuovaAttivita({ cat: (filtriVisibili && cat) || cfg.defaultCat })}>
             <Plus size={16} strokeWidth={1.5} />Nuova attività
           </button>
         </div>
       </header>
-      {vista !== 'att-riepilogo' && (
+      {filtriVisibili && (
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16, flexWrap: 'wrap' }}>
           <div className="chips">
             {[
@@ -335,6 +539,21 @@ export function Scadenziario({ ctx, vista, cat, setCat, q, setQ }: {
               </button>
             ))}
           </div>
+          {vista === 'att-kanban' && listaSel && (
+            <div className="ordina">
+              Colonne
+              <div className="seg-soft">
+                {([['stato', 'Stato'], ['sezione', 'Sezione']] as const).map(([k, l]) => (
+                  <button
+                    key={k}
+                    className={listaSel.board === k ? 'on' : ''}
+                    title={k === 'sezione' && !listaSel.sezioni.length ? 'La lista non ha sezioni: aggiungile in Impostazioni → Attività' : undefined}
+                    onClick={() => ctx.mutate(d => ({ ...d, scad: { ...d.scad, cats: d.scad.cats.map(c => (c.id === listaSel.id ? { ...c, board: k } : c)) } }))}
+                  >{l}</button>
+                ))}
+              </div>
+            </div>
+          )}
           <div className="ordina">
             Ordina per
             <select className="select sm" style={{ height: 32 }} value={ordine.chiave} onChange={e => setOrdine({ ...ordine, chiave: e.target.value as OrdineAttivita })}>
@@ -346,6 +565,8 @@ export function Scadenziario({ ctx, vista, cat, setCat, q, setQ }: {
           </div>
         </div>
       )}
+      {vista === 'att-oggi' && oggi()}
+      {vista === 'att-prossimi' && prossimi()}
       {vista === 'att-riepilogo' && riepilogo()}
       {vista === 'att-lista' && lista()}
       {vista === 'att-kanban' && kanban()}

@@ -1,8 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Briefcase, Calculator, CalendarDays, Handshake, Sparkles, ChevronDown, ChevronRight, FileText, FileUp, KeyRound, LayoutGrid, Folder, Plus, Settings, SquareCheckBig } from 'lucide-react';
+import { Briefcase, Calculator, CalendarDays, Handshake, Sparkles, ChevronDown, ChevronRight, FileText, FileUp, KeyRound, LayoutGrid, Folder, Plus, Settings, SquareCheckBig, Zap } from 'lucide-react';
 import { api, isDesktop } from './api';
 import { days, fmtD, fmtE, praticheAnno, statoVoce, todayISO } from './logic';
 import { addDays, dd, nuovaAttivita as creaAttivitaScad } from './scad';
+import { controllaRitardi, eTodo } from './attivita';
+import { AggiuntaRapida } from './views/AggiuntaRapida';
+import { ImportaTodoAvvio } from './views/ImportaTodo';
 import { impostaCfgProgetti, progettoVuoto, statoMeta } from './progetti';
 import { allineaLocazioni, cambiaStato, icsAdempimenti, proposteIstat, seedLocazioni, tuttiAdempimenti } from './locazioni';
 import { morosita } from './incassi';
@@ -79,6 +82,10 @@ export default function App() {
     setAttSelState(id);
   }, []);
   const [attNuova, setAttNuova] = useState<string | null>(null);
+  /** Inserimento rapido aperto (con i valori di partenza). */
+  const [rapida, setRapida] = useState<Partial<Attivita> | null>(null);
+  /** Archivio della To-do Conti da proporre di importare. */
+  const [todo, setTodo] = useState<{ tasks: { done?: boolean; parentId?: string | null }[] } | null>(null);
   const [cat, setCat] = useState<string | null>(null);
   const [attQ, setAttQ] = useState('');
   const [progSel, setProgSel] = useState<string | null>(null);
@@ -111,6 +118,13 @@ export default function App() {
       setDbPath(dbPath);
       if (modifiche) api.save(d);
       setAvvisoAvvio(avvisoDaMostrare({ data: d, today: todayISO() }));
+      // To-do Conti nei Documenti: proposta di importazione finché non viene fatta o rifiutata
+      if (d.scad.todo === 'proponi') {
+        api.leggiTodo(false).then(r => {
+          if (r && 'json' in r && eTodo(r.json) && (r.json as { tasks: unknown[] }).tasks.length)
+            setTodo(r.json as { tasks: { done?: boolean; parentId?: string | null }[] });
+        }, () => { /* nessun archivio */ });
+      }
     }, e => setLoadError(String(e)));
   }, []);
 
@@ -188,6 +202,26 @@ export default function App() {
     setAttNuova(a.id);
   }, [mutate, setAttSel]);
 
+  // regole "in ritardo": all'avvio e ogni ora
+  useEffect(() => {
+    if (!data)
+      return;
+    const controlla = () => {
+      const d0 = dataRef.current;
+      if (!d0)
+        return;
+      const r = controllaRitardi(d0, todayISO());
+      if (r)
+        mutate(d => ({ ...d, attivita: r.b.attivita, scad: r.b.scad }), { toast: `${r.nomi.length === 1 ? `Automazione «${r.nomi[0]}» applicata` : `${r.nomi.length} automazioni applicate`} a ${r.n} attività` });
+    };
+    const t = setTimeout(controlla, 1500);
+    const i = setInterval(controlla, 3_600_000);
+    return () => {
+      clearTimeout(t);
+      clearInterval(i);
+    };
+  }, [!data, mutate]); // eslint-disable-line react-hooks/exhaustive-deps
+
   // clic su una notifica di Windows
   useEffect(() => api.onApriAttivita?.(id => {
     if (id?.startsWith('ct:') && dataRef.current?.loc.contratti.some(c => c.id === id.slice(3))) {
@@ -199,7 +233,7 @@ export default function App() {
       setCvSel(id.slice(3));
       setView('cv-scheda');
     } else if (id && dataRef.current?.attivita.some(a => a.id === id)) setAttSel(id);
-    else setView('att-riepilogo');
+    else setView('att-oggi');
   }), [setAttSel]);
 
   // Esc chiude il modale o il pannello; Ctrl+N crea un'attività
@@ -208,6 +242,12 @@ export default function App() {
       if (e.key === 'Escape') {
         if (document.querySelector('.overlay:not(.pe-overlay)')) setModal(null);
         else if (!progEditRef.current) chiudiAttivita();
+      }
+      const tag = ((e.target as HTMLElement)?.tagName || '').toLowerCase();
+      const scrive = tag === 'input' || tag === 'textarea' || tag === 'select' || (e.target as HTMLElement)?.isContentEditable;
+      if (!scrive && !e.ctrlKey && !e.metaKey && !e.altKey && e.key.toLowerCase() === 'q' && !document.querySelector('.overlay')) {
+        e.preventDefault();
+        setRapida({});
       }
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'n' && !document.querySelector('.overlay')) {
         e.preventDefault();
@@ -255,6 +295,7 @@ export default function App() {
       setAttNuova(null);
     },
     nuovaAttivita: creaAttivita,
+    aggiuntaRapida: base => setRapida(base || {}),
     attSel,
     vaiA: v => go(v),
     stampaElenco: elenco => setStampa({ tipo: 'elenco', elenco }),
@@ -499,6 +540,7 @@ export default function App() {
         </div>
         <MenuNuovo voci={[
           { icon: <SquareCheckBig size={16} strokeWidth={1.5} />, label: 'Nuova attività', tasto: 'Ctrl+N', azione: () => creaAttivita() },
+          { icon: <Zap size={16} strokeWidth={1.5} />, label: 'Aggiunta rapida', tasto: 'Q', azione: () => setRapida({}) },
           { icon: <Handshake size={16} strokeWidth={1.5} />, label: 'Nuova compravendita', azione: () => ctx.cv.nuova() },
           { icon: <FileText size={16} strokeWidth={1.5} />, label: 'Nuovo contratto di locazione', azione: () => ctx.loc.nuovo('contratto') },
           { icon: <FileUp size={16} strokeWidth={1.5} />, label: 'Importa contratto da PDF', azione: () => ctx.loc.importa() },
@@ -512,11 +554,13 @@ export default function App() {
           {isDesktop && navBtn('assistente', <Sparkles {...ic} />, 'Assistente AI', effView === 'assistente', chat.inCorso && effView !== 'assistente' ? <span className="nav-count">…</span> : null)}
         </div>
         <div className="nav" style={{ marginTop: 12 }}>
-          {gruppo('att', <SquareCheckBig {...ic} />, 'Scadenziario', 'att-riepilogo', ['att-riepilogo', 'att-lista', 'att-kanban'],
-            scadute > 0 ? <span className="nav-badge">{scadute}</span> : null, () => creaAttivita(), 'Nuova attività (Ctrl+N)', <>
-              {navBtn('att-riepilogo', null, 'Riepilogo', effView === 'att-riepilogo', scadute > 0 ? <span className="nav-badge">{scadute}</span> : null, true)}
-              {navBtn('att-lista', null, 'Lista', effView === 'att-lista', aperte.length ? <span className="nav-count">{aperte.length}</span> : null, true)}
-              {navBtn('att-kanban', null, 'Kanban', effView === 'att-kanban', null, true)}
+          {gruppo('att', <SquareCheckBig {...ic} />, 'Attività', 'att-oggi', ['att-oggi', 'att-prossimi', 'att-riepilogo', 'att-lista', 'att-kanban'],
+            scadute > 0 ? <span className="nav-badge">{scadute}</span> : null, () => setRapida({}), 'Aggiunta rapida (Q)', <>
+              {navBtn('att-oggi', null, 'Oggi', effView === 'att-oggi', scadute > 0 ? <span className="nav-badge">{scadute}</span> : null, true)}
+              {navBtn('att-prossimi', null, 'Prossimi giorni', effView === 'att-prossimi', null, true)}
+              {navBtn('att-riepilogo', null, 'Riepilogo', effView === 'att-riepilogo', null, true)}
+              {navBtn('att-lista', null, 'Liste', effView === 'att-lista', aperte.length ? <span className="nav-count">{aperte.length}</span> : null, true)}
+              {navBtn('att-kanban', null, 'Board', effView === 'att-kanban', null, true)}
             </>)}
           {gruppo('cv', <Handshake {...ic} />, 'Compravendite', 'cv-trattative', ['cv-trattative', 'cv-scheda', 'cv-documento'],
             cvAttive ? <span className="nav-count">{cvAttive}</span> : null, () => ctx.cv.nuova(), 'Nuova compravendita', <>
@@ -563,7 +607,7 @@ export default function App() {
           {effView === 'report' && <Report ctx={ctx} anno={anno} setAnno={setAnno} />}
           {effView === 'assistente' && <AssistenteView ctx={ctx} chat={chat} />}
           {effView === 'impostazioni' && <Impostazioni ctx={ctx} dbPath={dbPath} replaceData={replaceData} />}
-          {(effView === 'att-riepilogo' || effView === 'att-lista' || effView === 'att-kanban') && <Scadenziario ctx={ctx} vista={effView} cat={cat} setCat={setCat} q={attQ} setQ={setAttQ} />}
+          {(effView === 'att-oggi' || effView === 'att-prossimi' || effView === 'att-riepilogo' || effView === 'att-lista' || effView === 'att-kanban') && <Scadenziario ctx={ctx} vista={effView} cat={cat} setCat={setCat} q={attQ} setQ={setAttQ} />}
           {effView === 'prog-portafoglio' && <Portafoglio ctx={ctx} />}
           {effView === 'calendario' && <Calendario ctx={ctx} />}
           {effView === 'loc-adempimenti' && <LocAdempimenti ctx={ctx} />}
@@ -589,7 +633,9 @@ export default function App() {
       {attivitaAperta && <AttivitaPanel ctx={ctx} a={attivitaAperta} nuova={attNuova === attivitaAperta.id} chiudi={chiudiAttivita} />}
       {cvEdit && <CvEditor ctx={ctx} iniziale={cvEdit.c} nuovo={cvEdit.nuovo} chiudi={() => setCvEdit(null)} />}
       {progEdit && <ProgettoEditor ctx={ctx} iniziale={progEdit.p} nuovo={progEdit.nuovo} chiudi={() => setProgEdit(null)} />}
-      {avvisoAvvio && <AvvisoAvvio ctx={ctx} chiudi={() => setAvvisoAvvio(false)} />}
+      {avvisoAvvio && !todo && <AvvisoAvvio ctx={ctx} chiudi={() => setAvvisoAvvio(false)} />}
+      {todo && <ImportaTodoAvvio ctx={ctx} json={todo} chiudi={() => setTodo(null)} />}
+      {rapida && <AggiuntaRapida ctx={ctx} base={rapida} chiudi={() => setRapida(null)} />}
       {stampa && <AreaStampa tipo={stampa.tipo} progetti={data.progetti} p={data.progetti.find(x => x.id === stampa.id)} today={today} data={data} id={stampa.id} modo={stampa.modo} calcolo={stampa.calcolo} doc={stampa.doc} elenco={stampa.elenco} />}
       {formLoc.length > 0 && <LocForms ctx={ctx} pila={formLoc} setPila={setFormLoc} />}
       {modal && <ModalHost ctx={ctx} modal={modal} setModal={setModal} />}

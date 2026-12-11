@@ -7,6 +7,7 @@ contextBridge.exposeInMainWorld('api', {
   saveSync: (data: AppData) => ipcRenderer.sendSync('data:saveSync', data),
   exportAttivita: (json: unknown) => ipcRenderer.invoke('scad:export', json),
   importAttivita: () => ipcRenderer.invoke('scad:import'),
+  leggiTodo: (scegli: boolean) => ipcRenderer.invoke('todo:leggi', scegli),
   salvaJson: (nome: string, titolo: string, json: unknown) => ipcRenderer.invoke('json:save', nome, titolo, json),
   apriJson: (titolo: string) => ipcRenderer.invoke('json:open', titolo),
   salvaIcs: (nome: string, testo: string) => ipcRenderer.invoke('ics:save', nome, testo),

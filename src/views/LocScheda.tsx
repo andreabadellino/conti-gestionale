@@ -269,7 +269,7 @@ export function SchedaContratto({ ctx, c }: { ctx: Ctx; c: Contratto }) {
       <Allegati ctx={ctx} c={c} />
 
       <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr)', gap: 24, alignItems: 'start' }}>
-        <AttivitaCollegate ctx={ctx} filtro={t => t.contrattoId === c.id} extra={{ contrattoId: c.id }} titolo={`Attività${nAttivita ? ` (${nAttivita})` : ''}`} cosa="al contratto" />
+        <AttivitaCollegate ctx={ctx} filtro={t => t.contrattoId === c.id} extra={{ contrattoId: c.id }} titolo={`Attività${nAttivita ? ` (${nAttivita})` : ''}`} cosa="al contratto" nome={c.rif} />
         <section className="card" style={{ padding: '18px 22px' }}>
           <span className="parte-ruolo">Storico</span>
           <div className="lc-storico">

@@ -2,16 +2,18 @@
 import { useState } from 'react';
 import { Undo2 } from 'lucide-react';
 import type { Ctx } from '../App';
-import { addDays, conStato, dataLunga, nuovaAttivita, ordina, relativa, sottoLabel } from '../scad';
+import { addDays, conStato, dataLunga, ordina, relativa, sottoLabel } from '../scad';
+import { aggiungiDaTesto, applicaModello, bozza } from '../attivita';
 import type { Attivita, Pratica } from '../types';
-import { Priorita, Spunta, alternaCompletata } from './Scadenziario';
+import { Etichette, Priorita, Spunta, alternaCompletata } from './Scadenziario';
+import { Riconosciuti } from './AggiuntaRapida';
 
 /** Attività collegate alla pratica (scheda Dettaglio). */
 export function AttivitaPratica({ ctx, p }: { ctx: Ctx; p: Pratica }) {
-  return <AttivitaCollegate ctx={ctx} filtro={a => a.praticaId === p.id} extra={{ praticaId: p.id }} cosa="alla pratica" />;
+  return <AttivitaCollegate ctx={ctx} filtro={a => a.praticaId === p.id} extra={{ praticaId: p.id }} cosa="alla pratica" nome={p.immobile} />;
 }
 
-export function AttivitaCollegate({ ctx, filtro, extra, titolo = 'Attività', cosa = 'al progetto' }: {
+export function AttivitaCollegate({ ctx, filtro, extra, titolo = 'Attività', cosa = 'al progetto', nome = '' }: {
   ctx: Ctx;
   /** Quali attività mostrare. */
   filtro: (a: Attivita) => boolean;
@@ -20,6 +22,8 @@ export function AttivitaCollegate({ ctx, filtro, extra, titolo = 'Attività', co
   titolo?: string;
   /** Complemento del segnaposto: "Aggiungi un'attività {cosa}…". */
   cosa?: string;
+  /** Nome usato nei titoli delle attività create da un modello (es. l'indirizzo dell'immobile). */
+  nome?: string;
 }) {
   const { data, today } = ctx;
   const cfg = data.scad;
@@ -32,19 +36,28 @@ export function AttivitaCollegate({ ctx, filtro, extra, titolo = 'Attività', co
     ...d,
     attivita: d.attivita.map(a => (a.id === id ? fn(a) : a)),
   }), { differito });
+  const [modello, setModello] = useState('');
   const aggiungi = () => {
-    const title = nuova.trim();
-    if (!title)
+    const r = aggiungiDaTesto(ctx.data, nuova, today, { date: addDays(today, cfg.pratDays), cat: cfg.pratCat, ...extra });
+    if (!r)
       return;
-    const a = nuovaAttivita(cfg, today, { title, date: addDays(today, cfg.pratDays), cat: cfg.pratCat, ...extra });
-    ctx.mutate(d => ({ ...d, attivita: [...d.attivita, a] }), { toast: 'Attività aggiunta' });
+    ctx.mutate(d => ({ ...d, attivita: r.b.attivita, scad: r.b.scad }), { toast: r.msg });
     setNuova('');
+  };
+  const applica = () => {
+    const m = cfg.modelli.find(x => x.id === modello);
+    if (!m)
+      return;
+    const b = bozza(ctx.data);
+    const n = applicaModello(b, m, nome, today, extra);
+    ctx.mutate(d => ({ ...d, attivita: b.attivita, scad: b.scad }), { toast: `Modello «${m.nome}»: ${n.length} attività aggiunte` });
+    setModello('');
   };
   return (
     <section className="card">
       <div className="parte-head">
         <div className="stack" style={{ gap: 6, flex: 1, minWidth: 240 }}>
-          <span className="parte-ruolo">Scadenziario</span>
+          <span className="parte-ruolo">Attività</span>
           <span className="parte-nome">{titolo}</span>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
@@ -82,7 +95,8 @@ export function AttivitaCollegate({ ctx, filtro, extra, titolo = 'Attività', co
                 <input className="inline-input" value={a.title} placeholder="Attività senza titolo" onChange={e => aggiorna(a.id, x => ({ ...x, title: e.target.value }), true)} />
                 <div className="att-meta">
                   <span style={{ color: rel.color, fontWeight: 500 }}>{rel.label}</span>
-                  <Priorita a={a} prefisso="Priorità " />
+                  {a.prio !== 'nessuna' && <Priorita a={a} prefisso="Priorità " />}
+                  <Etichette ctx={ctx} a={a} />
                   {sottoLabel(a) && <span>Sotto-attività {sottoLabel(a)}</span>}
                 </div>
               </div>
@@ -92,7 +106,7 @@ export function AttivitaCollegate({ ctx, filtro, extra, titolo = 'Attività', co
                 aria-label="Scadenza"
                 style={{ width: 142, height: 34, fontSize: 13 }}
                 value={a.date}
-                onChange={e => e.target.value && aggiorna(a.id, x => ({ ...x, date: e.target.value }))}
+                onChange={e => aggiorna(a.id, x => ({ ...x, date: e.target.value }))}
               />
               <button className="btn btn-secondary md" style={{ height: 34, borderColor: 'rgba(26,23,20,0.14)' }} onClick={() => ctx.apriAttivita(a.id)}>Modifica</button>
             </div>
@@ -104,8 +118,19 @@ export function AttivitaCollegate({ ctx, filtro, extra, titolo = 'Attività', co
           value={nuova}
           onChange={e => setNuova(e.target.value)}
           onKeyDown={e => e.key === 'Enter' && aggiungi()}
-          placeholder={`Aggiungi un'attività ${cosa} e premi Invio (scadenza tra ${cfg.pratDays} giorni)`}
+          placeholder={`Aggiungi un'attività ${cosa} e premi Invio (scadenza tra ${cfg.pratDays} giorni, oppure scrivi es. "venerdì alle 10")`}
         />
+        {nuova.trim() && <div style={{ paddingTop: 6 }}><Riconosciuti ctx={ctx} testo={nuova} /></div>}
+        {cfg.modelli.length > 0 && (
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, paddingTop: 12 }}>
+            <span className="note">Oppure applica un modello:</span>
+            <select className="select sm" value={modello} onChange={e => setModello(e.target.value)} aria-label="Modello">
+              <option value="">Scegli un modello…</option>
+              {cfg.modelli.map(m => <option key={m.id} value={m.id}>{m.nome} ({m.passi.length} passi)</option>)}
+            </select>
+            <button className="btn btn-secondary md" style={{ height: 34, borderColor: 'rgba(26,23,20,0.14)' }} disabled={!modello} onClick={applica}>Applica</button>
+          </div>
+        )}
       </div>
       {fatte.length > 0 && (
         <div style={{ padding: '12px 20px 8px', display: 'flex', flexDirection: 'column' }}>

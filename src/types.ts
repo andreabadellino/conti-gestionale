@@ -65,15 +65,38 @@ export type StatoParte = StatoVoce | 'vuota';
 // ---------- Scadenziario ----------
 
 export type PaletteKey = 'bosco' | 'terracotta' | 'ardesia' | 'ocra' | 'vigna' | 'pietra';
-export type Prio = 'alta' | 'media' | 'bassa';
+export type Prio = 'alta' | 'media' | 'bassa' | 'nessuna';
 export type StatoAttivita = 'todo' | 'doing' | 'done';
 
-export interface Categoria { id: string; label: string; palette: PaletteKey }
+export interface Sezione { id: string; nome: string }
+/** Lista dello scadenziario (prima "categoria"), con sezioni facoltative. */
+export interface Categoria {
+  id: string;
+  label: string;
+  palette: PaletteKey;
+  sezioni: Sezione[];
+  /** Colonne del board: per stato o per sezione. */
+  board: 'stato' | 'sezione';
+}
 export interface SottoAttivita { id: string; text: string; done: boolean }
+export type TipoRicorrenza = 'day' | 'weekdays' | 'week' | 'month' | 'year' | 'dow';
+export interface Ricorrenza { type: TipoRicorrenza; dow?: number }
+export interface Etichetta { id: string; nome: string; palette: PaletteKey }
+export interface Commento { id: string; testo: string; at: string }
 export interface Attivita {
   id: string;
   title: string;
-  date: string; // ISO
+  /** ISO; '' = senza data. */
+  date: string;
+  /** 'HH:MM' oppure ''. */
+  time: string;
+  recur: Ricorrenza | null;
+  labels: string[];
+  commenti: Commento[];
+  /** Sezione della lista ('' = nessuna). */
+  sezioneId: string;
+  /** Regole "in ritardo" già applicate: id regola → data a cui si riferivano. */
+  auto: Record<string, string>;
   cat: string;
   prio: Prio;
   status: StatoAttivita;
@@ -87,8 +110,39 @@ export interface Attivita {
   compravenditaId: string;
   completedAt: string | null;
 }
+export interface PassoModello { titolo: string; offset: number }
+/** Modello di pratica: crea un'attività per ogni passo, con la sua scadenza. */
+export interface ModelloAttivita {
+  id: string;
+  nome: string;
+  cat: string;
+  sezioneId: string;
+  prio: Prio;
+  passi: PassoModello[];
+  usi: number;
+}
+export type EventoRegola = 'add' | 'complete' | 'overdue';
+export type AzioneRegola = 'priority' | 'label' | 'move' | 'date' | 'create' | 'template';
+export interface RegolaAttivita {
+  id: string;
+  nome: string;
+  on: boolean;
+  trigger: EventoRegola;
+  /** Per "in ritardo": giorni di ritardo. */
+  days: number;
+  /** Condizione, es. "@telefonate", "rogito & !post-rogito" ('' = tutte). */
+  cond: string;
+  action: AzioneRegola;
+  value: string;
+  runs: number;
+}
 export interface ScadenziarioCfg {
   cats: Categoria[];
+  etichette: Etichetta[];
+  modelli: ModelloAttivita[];
+  regole: RegolaAttivita[];
+  /** Importazione dalla To-do Conti: da proporre, fatta o rifiutata. */
+  todo: 'proponi' | 'fatto' | 'no';
   defaultCat: string;
   /** Categoria delle attività create da una pratica. */
   pratCat: string;

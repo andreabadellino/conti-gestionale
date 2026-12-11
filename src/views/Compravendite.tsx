@@ -396,7 +396,7 @@ export function CvScheda({ ctx, c }: { ctx: Ctx; c: Compravendita }) {
       {tab.t === 'documenti' && <Documenti ctx={ctx} c={c} />}
       {tab.t === 'visite' && <Visite ctx={ctx} c={c} />}
       {tab.t === 'proposte' && <Proposte ctx={ctx} c={c} />}
-      {tab.t === 'attivita' && <AttivitaCollegate ctx={ctx} filtro={a => a.compravenditaId === c.id} extra={{ compravenditaId: c.id }} cosa="alla compravendita" />}
+      {tab.t === 'attivita' && <AttivitaCollegate ctx={ctx} filtro={a => a.compravenditaId === c.id} extra={{ compravenditaId: c.id }} cosa="alla compravendita" nome={etichettaCv(c)} />}
       {tab.t === 'storico' && (
         <section className="card" style={{ padding: '18px 22px' }}>
           <div className="lc-storico">
