@@ -1,5 +1,5 @@
 // Locazioni · sezioni della scheda contratto: incassi del canone, deposito cauzionale, spese accessorie, rinnovo.
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Plus, RefreshCw, Trash, Wallet, X } from 'lucide-react';
 import type { Ctx } from '../App';
 import { aggiungiAnni } from '../calcoli';
@@ -28,6 +28,12 @@ export function Rinnovo({ ctx, c }: { ctx: Ctx; c: Contratto }) {
   const [tipo, setTipo] = useState<'rinnovo' | 'proroga'>(regola && regola.rinnovoAnni ? 'rinnovo' : 'proroga');
   const [al, setAl] = useState(dal ? addDays(aggiungiAnni(dal, anni), -1) : '');
   const limite = `${+ctx.today.slice(0, 4) + 1}${ctx.today.slice(4)}`;
+  useEffect(() => {
+    if (!aperto) return;
+    const h = (e: KeyboardEvent) => { if (e.key === 'Escape') setAperto(false); };
+    window.addEventListener('keydown', h);
+    return () => window.removeEventListener('keydown', h);
+  }, [aperto]);
   if (c.stato !== 'attivo' || !c.scadenza || c.scadenza > limite)
     return null;
   return (

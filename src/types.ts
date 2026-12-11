@@ -325,6 +325,8 @@ export interface LocazioniCfg {
   regole: RegolaContratto[];
   /** Valori proposti per la gestione degli incassi di un nuovo contratto. */
   gestioneDefault: { compensoTipo: 'percentuale' | 'fisso'; compenso: number; giorno: number };
+  /** Riepilogo delle urgenze (canoni non pagati, disdette, imposte) al primo avvio del giorno. */
+  avvisoAvvio: boolean;
 }
 
 // ---------- Compravendite ----------

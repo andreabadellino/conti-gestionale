@@ -293,12 +293,15 @@ export class Store {
     this.file = file;
   }
   get dir() { return path.dirname(this.file); }
-  async open() {
+  /** @param versione versione del programma: al primo avvio di una versione nuova si salva una copia dell'archivio. */
+  async open(versione?: string) {
     const SQL = await loadSqlJs();
     fs.mkdirSync(this.dir, { recursive: true });
     const exists = fs.existsSync(this.file);
     if (exists)
       this.backupGiornaliero();
+    if (versione)
+      this.backupAggiornamento(versione);
     this.db = exists ? new SQL.Database(fs.readFileSync(this.file)) : new SQL.Database();
     this.db.run(SCHEMA);
     // Aggiorna gli archivi creati con versioni precedenti
@@ -339,6 +342,35 @@ export class Store {
     this.backupGiornaliero(true);
     this.write(data);
     return data;
+  }
+  /**
+   * Copia dell'archivio fatta prima che una nuova versione del programma lo usi (e lo aggiorni) per la prima volta,
+   * in backup\aggiornamenti\ (ne conserva 10, non toccate dalla rotazione giornaliera). Restituisce il file creato.
+   */
+  backupAggiornamento(versione: string): string | null {
+    const segno = path.join(this.dir, 'versione.txt');
+    try {
+      const prima = fs.existsSync(segno) ? fs.readFileSync(segno, 'utf8').trim() : '';
+      if (prima === versione)
+        return null;
+      let dest: string | null = null;
+      if (fs.existsSync(this.file)) {
+        const dir = path.join(this.dir, 'backup', 'aggiornamenti');
+        fs.mkdirSync(dir, { recursive: true });
+        const d = new Date();
+        const p2 = (n: number) => String(n).padStart(2, '0');
+        const stamp = `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())} ${p2(d.getHours())}.${p2(d.getMinutes())}`;
+        dest = path.join(dir, `${stamp} prima della ${versione}${prima ? ` (da ${prima})` : ''}.db`);
+        fs.copyFileSync(this.file, dest);
+        const files = fs.readdirSync(dir).filter(f => f.endsWith('.db')).sort();
+        files.slice(0, Math.max(0, files.length - 10)).forEach(f => fs.unlinkSync(path.join(dir, f)));
+      }
+      fs.writeFileSync(segno, versione);
+      return dest;
+    }
+    catch {
+      return null; // non deve mai bloccare l'avvio
+    }
   }
   /** Copia di sicurezza in backup\ (una al giorno, ne conserva 30). */
   backupGiornaliero(forza = false) {

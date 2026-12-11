@@ -180,4 +180,25 @@ describe('archivio SQLite', () => {
     await s2.open();
     expect(s2.read()).toEqual(JSON.parse(JSON.stringify(d)));
   });
+  it('salva una copia al primo avvio di una nuova versione', async () => {
+    const require = createRequire(import.meta.url);
+    const fs = require('node:fs'), os = require('node:os'), path = require('node:path');
+    const { Store } = require('../dist-electron/electron/store.js');
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'conti-'));
+    const file = path.join(dir, 'archivio.db');
+    const agg = path.join(dir, 'backup', 'aggiornamenti');
+    const s1 = new Store(file);
+    await s1.open('2.11.1'); // archivio nuovo: niente da copiare
+    s1.write(dati());
+    expect(fs.existsSync(agg)).toBe(false);
+    await new Store(file).open('2.11.1'); // stessa versione: nessuna copia
+    expect(fs.existsSync(agg)).toBe(false);
+    await new Store(file).open('2.13.0');
+    const copie = fs.readdirSync(agg);
+    expect(copie).toHaveLength(1);
+    expect(copie[0]).toMatch(/prima della 2\.13\.0 \(da 2\.11\.1\)\.db$/);
+    expect(fs.readFileSync(path.join(agg, copie[0])).length).toBeGreaterThan(0);
+    await new Store(file).open('2.13.0');
+    expect(fs.readdirSync(agg)).toHaveLength(1);
+  });
 });

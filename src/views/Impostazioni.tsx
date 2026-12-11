@@ -303,7 +303,7 @@ export function Impostazioni({ ctx, dbPath, replaceData }: { ctx: Ctx; dbPath: s
         <section className="section">
           <div className="stack" style={{ gap: 4 }}>
             <h2 className="h2">Dati</h2>
-            <span className="note">L'archivio è un file SQLite sul computer. Ogni giorno, all'avvio, ne viene salvata una copia nella cartella backup (conservate le ultime 30).</span>
+            <span className="note">L'archivio è un file SQLite sul computer. Ogni giorno, all'avvio, ne viene salvata una copia nella cartella backup (conservate le ultime 30); al primo avvio dopo un aggiornamento del programma ne viene salvata un'altra in backup\aggiornamenti (conservate le ultime 10).</span>
           </div>
           <div className="card">
             <div className="pref-row">

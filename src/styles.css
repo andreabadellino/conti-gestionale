@@ -4679,3 +4679,10 @@ button {
 .lc-gest-rate > div { display: flex; flex-direction: column; gap: 3px; padding: 8px 10px; border-radius: 4px; background: var(--paper-50); font-size: 12.5px; }
 .lc-gest-rate b { font-weight: 500; font-variant-numeric: tabular-nums; }
 .lf-gest { display: flex; flex-direction: column; gap: 12px; padding: 14px 16px; border-radius: 4px; background: var(--paper-50); }
+
+/* Avviso all'avvio (Locazioni) */
+.avv-body { max-height: min(60vh, 560px); overflow-y: auto; gap: 18px; }
+.avv-sez { display: flex; flex-direction: column; gap: 6px; }
+.avv-sez h4 { font-size: 12px; letter-spacing: .08em; text-transform: uppercase; font-weight: 500; color: var(--ink-700); margin: 0 0 2px; }
+.avv-riga { display: flex; justify-content: space-between; align-items: center; gap: 16px; width: 100%; text-align: left; padding: 10px 12px; border: var(--border-hairline); border-radius: 8px; background: var(--paper-0); cursor: pointer; font: inherit; color: inherit; }
+.avv-riga:hover { border: var(--border-strong); }

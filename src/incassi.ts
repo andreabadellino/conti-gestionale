@@ -2,8 +2,8 @@
 // rendiconto per proprietario con il compenso dell'agenzia, deposito cauzionale e conguaglio delle spese.
 import { interessiLegali, PARAMETRI_DEFAULT, type ParametriFiscali } from './calcoli';
 import { days, fmtD, numIt, uid } from './logic';
-import { canoneAl, contesto, etichettaImmobile, proprietariDi } from './locazioni';
-import type { Contratto, GestioneContratto, IncassoCanone, Locazioni, LocazioniCfg, Soggetto } from './types';
+import { canoneAl, contesto, etichettaImmobile, proprietariDi, registroContratto, tuttiAdempimenti, type AdRef } from './locazioni';
+import type { Contratto, GestioneContratto, Immobile, IncassoCanone, Locazioni, LocazioniCfg, Soggetto } from './types';
 
 export const meseDi = (iso: string) => iso.slice(0, 7);
 /** Mese successivo (o precedente con n < 0) in formato AAAA-MM. */
@@ -303,3 +303,115 @@ export function riepilogoMese(loc: Locazioni, mese: string, today: string) {
 }
 
 export const nomeSoggetti = (xs: Soggetto[]) => xs.map(s => s.nome).join(', ');
+
+// ---------- Riepilogo annuale per il proprietario (dichiarazione dei redditi) ----------
+
+export interface RigaAnnuale {
+  c: Contratto;
+  imm: Immobile | undefined;
+  /** Quota di proprietà (%). */
+  quota: number;
+  /** Periodo di locazione dentro l'anno. */
+  dal: string;
+  al: string;
+  giorni: number;
+  cedolare: boolean;
+  concordato: boolean;
+  /** Canoni di competenza dell'anno (pro rata giornaliero sul mese), per la quota del proprietario. */
+  competenza: number;
+  /** Mesi dell'anno seguiti con la gestione incassi (0 = incassi non registrati nel programma). */
+  mesiSeguiti: number;
+  /** Canoni incassati e non incassati dei mesi seguiti (quota), compenso dell'agenzia (quota). */
+  incassato: number;
+  nonIncassato: number;
+  compenso: number;
+  /** Interessi sul deposito cauzionale maturati nell'anno (a carico del proprietario, quota). */
+  interessiDeposito: number;
+}
+
+const giorniMese = (mese: string) => { const [y, m] = mese.split('-').map(Number); return new Date(Date.UTC(y, m, 0)).getUTCDate(); };
+
+/** Fine effettiva del contratto: la scadenza o, se è stato segnato cessato prima, il giorno in cui è stato segnato. */
+export function fineContratto(c: Contratto): string {
+  if (c.stato !== 'cessato')
+    return c.scadenza;
+  const segnato = [...c.storico].reverse().find(s => /segnato come cessato/i.test(s.testo))?.data;
+  return segnato && (!c.scadenza || segnato < c.scadenza) ? segnato : c.scadenza;
+}
+
+/**
+ * Riepilogo dell'anno per un proprietario: per ogni contratto sui suoi immobili, periodo locato, regime
+ * (cedolare secca o ordinario), canoni di competenza e, per i contratti seguiti, incassato e non incassato.
+ * È un documento di supporto per il commercialista, non un calcolo delle imposte.
+ */
+export function riepilogoAnnuale(loc: Locazioni, proprietarioId: string, anno: number, today: string, P: ParametriFiscali = PARAMETRI_DEFAULT) {
+  const inizioAnno = `${anno}-01-01`, fineAnno = `${anno}-12-31`;
+  const righe: RigaAnnuale[] = [];
+  loc.contratti.forEach(c => {
+    const imm = loc.immobili.find(m => m.id === c.immobileId);
+    const q = imm?.proprietari.find(p => p.id === proprietarioId);
+    if (!q || !/^\d{4}-\d{2}-\d{2}$/.test(c.inizio))
+      return;
+    const fine = fineContratto(c) || fineAnno;
+    const dal = c.inizio > inizioAnno ? c.inizio : inizioAnno;
+    const al = fine < fineAnno ? fine : fineAnno;
+    if (al < dal)
+      return;
+    const f = q.quota / 100;
+    let competenza = 0;
+    for (let m = dal.slice(0, 7); m <= al.slice(0, 7); m = meseSucc(m)) {
+      const gm = giorniMese(m);
+      const da = dal.slice(0, 7) === m ? +dal.slice(8) : 1;
+      const a = al.slice(0, 7) === m ? +al.slice(8) : gm;
+      competenza += canoneAl(c, m) * (a - da + 1) / gm;
+    }
+    let incassato = 0, nonIncassato = 0, compenso = 0, mesiSeguiti = 0;
+    if (gestito(c)) {
+      pianoCanoni(c, today, `${anno}-12`).filter(r => r.mese.startsWith(`${anno}-`)).forEach(r => {
+        mesiSeguiti++;
+        const sulCanone = Math.min(r.pagato, r.canone);
+        incassato += sulCanone;
+        if (r.scadenza < today)
+          nonIncassato += r.canone - sulCanone;
+        if (r.pagato > 0)
+          compenso += compensoMese(c, r);
+      });
+    }
+    const intDep = interessiDeposito(c, today, P).find(x => x.anno === anno)?.importo ?? 0;
+    righe.push({
+      c, imm, quota: q.quota, dal, al, giorni: days(dal, al) + 1,
+      cedolare: c.cedolare, concordato: registroContratto(c, imm).concordato,
+      competenza: r2(competenza * f), mesiSeguiti, incassato: r2(incassato * f), nonIncassato: r2(nonIncassato * f), compenso: r2(compenso * f),
+      interessiDeposito: r2(intDep * f),
+    });
+  });
+  righe.sort((a, b) => etichettaImmobile(a.imm).localeCompare(etichettaImmobile(b.imm)) || a.dal.localeCompare(b.dal));
+  const somma = (xs: RigaAnnuale[], k: 'competenza' | 'incassato' | 'nonIncassato' | 'compenso' | 'interessiDeposito') => r2(xs.reduce((t, x) => t + x[k], 0));
+  const ced = righe.filter(r => r.cedolare), ord = righe.filter(r => !r.cedolare);
+  return {
+    righe,
+    competenza: somma(righe, 'competenza'), competenzaCedolare: somma(ced, 'competenza'), competenzaOrdinaria: somma(ord, 'competenza'),
+    incassato: somma(righe, 'incassato'), nonIncassato: somma(righe, 'nonIncassato'), compenso: somma(righe, 'compenso'),
+    interessiDeposito: somma(righe, 'interessiDeposito'),
+  };
+}
+
+// ---------- Avviso all'avvio ----------
+
+/** Tipi di adempimento con un versamento o una comunicazione all'Agenzia delle Entrate. */
+const TIPI_FISCALI = ['registrazione', 'imposta', 'proroga'];
+const addGiorni = (iso: string, n: number) => new Date(Date.parse(iso) + n * 86400000).toISOString().slice(0, 10);
+
+/**
+ * Urgenze da mostrare all'apertura del programma: canoni non pagati dei contratti seguiti,
+ * termini di disdetta nei prossimi 30 giorni, registrazioni e imposte scadute o in scadenza entro 7 giorni.
+ */
+export function avvisiAvvio(loc: Locazioni, today: string) {
+  const aperti = tuttiAdempimenti(loc).filter(r => r.a.stato !== 'completato' && r.c.stato === 'attivo');
+  const ord = (a: AdRef, b: AdRef) => a.a.scadenza.localeCompare(b.a.scadenza);
+  const morosi = morosita(loc, today);
+  const disdette = aperti.filter(r => r.a.tipo === 'disdetta' && r.a.scadenza >= today && r.a.scadenza <= addGiorni(today, 30)).sort(ord);
+  // 'proroga' è anche il promemoria generico «valutare rinnovo o disdetta»: conta solo la comunicazione RLI
+  const fiscali = aperti.filter(r => TIPI_FISCALI.includes(r.a.tipo) && (r.a.tipo !== 'proroga' || /RLI/.test(r.a.note)) && r.a.scadenza && r.a.scadenza <= addGiorni(today, 7)).sort(ord);
+  return { morosi, disdette, fiscali, totale: morosi.length + disdette.length + fiscali.length };
+}

@@ -32,6 +32,14 @@ Il sorgente originale della versione 2.11.0 è andato perso ed è stato ricostru
 la logica è stata ricompilata in modo identico all'originale e le schermate sono state confrontate pixel per pixel con quelle della 2.11.0 (37 su 38 identiche, l'ultima differiva solo per il percorso della cartella di prova).
 I file recuperati e il bundle decompilato restano in `recuperato/` come riferimento; la procedura è descritta in `tools/RICOSTRUZIONE.md`.
 
+### 2.12.1
+- Riepilogo annuale per la dichiarazione dei redditi (Report locazioni): per ogni immobile del proprietario periodo locato, regime (cedolare secca o ordinario), canoni di competenza e, per i contratti seguiti, incassati e non incassati.
+- Riepilogo «Da fare oggi» al primo avvio della giornata: canoni non pagati, disdette da inviare entro 30 giorni, imposte e registrazioni entro 7 giorni (si disattiva in Impostazioni › Locazioni).
+- Copia di sicurezza dell'archivio al primo avvio dopo ogni aggiornamento, in backup\aggiornamenti (ultime 10).
+- La voce Report delle Locazioni si chiama «Report locazioni»; la finestra di rinnovo si chiude con Esc.
+- Corretto: la 2.12.0 creava il promemoria della disdetta anche quando il termine era già passato (quelli mai toccati vengono rimossi).
+- Stampa degli elenchi: righe di intestazione su righe separate.
+
 ### 2.12.0
 - Locazioni · disdetta: per ogni tipologia di contratto il preavviso e la durata del rinnovo (regole modificabili in Impostazioni › Locazioni); nuovo adempimento «Termine per la disdetta».
 - Locazioni · incassi canoni: gestione per contratto (incassa l'agenzia o il proprietario, compenso percentuale o fisso, giorno di scadenza, acconto spese), rate del mese, morosità con testo del sollecito, versamenti al proprietario.

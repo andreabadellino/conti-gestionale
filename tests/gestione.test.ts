@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { adempimentiIniziali, allineaLocazioni, applicaIstat, canoneAl, locCfgDefault, normalizza, normalizzaLoc, regolaContratto, rinnovaContratto, terminiDisdetta } from '../src/locazioni';
 import {
   accontiSpeseAnno, annullaIncasso, compensoMese, conguagliSpese, daVersare, importoRestituzione, interessiDeposito, meseSucc, morosita, nuovaGestione,
-  pianoCanoni, registraIncasso, registraRestituzione, registraSollecito, rendiconto, salvaConguaglio, segnaInteressi, segnaVersati, testoSollecito,
+  pianoCanoni, registraIncasso, registraRestituzione, registraSollecito, rendiconto, riepilogoAnnuale, salvaConguaglio, avvisiAvvio, segnaInteressi, segnaVersati, testoSollecito,
 } from '../src/incassi';
 import type { Contratto, Locazioni } from '../src/types';
 
@@ -56,6 +56,16 @@ describe('disdetta, rinnovi, allineamento', () => {
     expect(loc.contratti[0].adempimenti.map(a => [a.tipo, a.scadenza])).toEqual([['imposta', '2027-02-01'], ['disdetta', '2029-06-30']]);
     expect(allineaLocazioni(loc, cfg, TODAY).modifiche).toBe(0);
   });
+  it('nessun promemoria di disdetta con il termine già passato', () => {
+    // scade il 16/03/2027: preavviso di 6 mesi già passato l'11/12/2026
+    const c = contratto({ inizio: '2023-03-17', scadenza: '2027-03-16' });
+    expect(adempimentiIniziali(c, cfg, TODAY).some(a => a.tipo === 'disdetta')).toBe(false);
+    expect(allineaLocazioni(archivio(c), cfg, TODAY).loc.contratti[0].adempimenti.some(a => a.tipo === 'disdetta')).toBe(false);
+    // quelli creati dalla 2.12.0 vengono tolti, se mai toccati
+    const vecchio = { id: 'd1', tipo: 'disdetta', etichetta: '', scadenza: '2026-09-16', stato: 'da_fare' as const, completatoIl: null, note: '6 mesi di preavviso. Lettera raccomandata.' };
+    const r = allineaLocazioni(archivio({ ...c, adempimenti: [vecchio, { ...vecchio, id: 'd2', stato: 'in_corso' }] }), cfg, TODAY);
+    expect(r.loc.contratti[0].adempimenti.map(a => a.id)).toEqual(['d2']);
+  });
   it('storico dei canoni con l\'ISTAT', () => {
     const c = applicaIstat(contratto(), { c: contratto(), ann: '2027-01-01', mese: '2026-12', variazione: 2, pct: 75, nuovo: null }, cfg, '2027-01-02');
     expect(c.canone).toBe(609);
@@ -83,6 +93,40 @@ describe('incassi dei canoni', () => {
     const id = c.incassi![1].id;
     expect(pianoCanoni(annullaIncasso(c, id, TODAY), TODAY)[1].pagato).toBe(0);
     expect(meseSucc('2026-12')).toBe('2027-01');
+  });
+  it('avviso all\'avvio: canoni non pagati, disdette entro 30 giorni, imposte entro 7', () => {
+    const ad = (tipo: string, scadenza: string, stato: 'da_fare' | 'completato' = 'da_fare') => ({ id: `${tipo}-${scadenza}`, tipo, etichetta: '', scadenza, stato, completatoIl: null, note: '' });
+    const c = gestito({ adempimenti: [
+      ad('disdetta', '2027-01-05'), ad('disdetta', '2027-03-01'), ad('imposta', '2026-12-15'), ad('imposta', '2026-12-30'),
+      ad('registrazione', '2026-11-20'), ad('registrazione', '2026-10-01', 'completato'), ad('istat', '2026-12-12'),
+    ] });
+    const av = avvisiAvvio(archivio(c), TODAY);
+    expect(av.morosi).toHaveLength(1); // set-dic non pagati
+    expect(av.disdette.map(r => r.a.scadenza)).toEqual(['2027-01-05']);
+    expect(av.fiscali.map(r => r.a.id)).toEqual(['registrazione-2026-11-20', 'imposta-2026-12-15']);
+    expect(av.totale).toBe(4);
+    expect(avvisiAvvio(archivio({ ...c, stato: 'cessato' }), TODAY).fiscali).toEqual([]);
+  });
+  it('riepilogo annuale per il proprietario', () => {
+    // contratto iniziato il 16/03/2026, canone 600: 16 giorni su 31 di marzo, poi aprile-dicembre
+    const c = contratto({ inizio: '2026-03-16', cedolare: true });
+    const r = riepilogoAnnuale(archivio(c), 'p1', 2026, TODAY);
+    expect(r.righe).toHaveLength(1);
+    expect(r.righe[0]).toMatchObject({ dal: '2026-03-16', al: '2026-12-31', giorni: 291, quota: 50, cedolare: true, mesiSeguiti: 0 });
+    expect(r.competenza).toBe(Math.round((600 * 16 / 31 + 600 * 9) / 2 * 100) / 100);
+    expect([r.competenzaCedolare, r.competenzaOrdinaria]).toEqual([r.competenza, 0]);
+    // cessato a metà anno successivo, con ISTAT da luglio
+    const c2 = { ...contratto({ inizio: '2025-01-01', canoni: [{ dal: '2027-01', canone: 600 }, { dal: '2027-03', canone: 620 }] }), stato: 'cessato' as const, storico: [{ data: '2027-04-15', testo: 'Contratto segnato come cessato' }] };
+    const r2 = riepilogoAnnuale(archivio(c2), 'p2', 2027, '2027-12-31');
+    expect(r2.righe[0]).toMatchObject({ dal: '2027-01-01', al: '2027-04-15' });
+    expect(r2.competenzaOrdinaria).toBe(Math.round((600 * 2 + 620 + 620 * 15 / 30) / 2 * 100) / 100);
+    expect(riepilogoAnnuale(archivio(c2), 'p2', 2028, '2028-12-31').righe).toHaveLength(0);
+    // seguito: incassato e non incassato dei mesi seguiti
+    let g = gestito();
+    g = registraIncasso(g, { mese: '2026-09', importo: 650, data: '2026-09-04', modalita: 'Bonifico' });
+    const r3 = riepilogoAnnuale(archivio(g), 'p1', 2026, TODAY);
+    expect(r3.righe[0].mesiSeguiti).toBe(4);
+    expect([r3.incassato, r3.nonIncassato, r3.compenso]).toEqual([300, 900, 24]);
   });
   it('compenso, rendiconto e versamenti al proprietario', () => {
     let c = gestito();

@@ -111,6 +111,9 @@ export function ImpostazioniLocazioni({ ctx }: { ctx: Ctx }) {
               onChange={(v) => salva({ notifiche: v }, false, v ? 'Notifiche adempimenti attivate' : 'Notifiche adempimenti disattivate')}
             />
           </Riga>
+          <Riga titolo="Riepilogo all'apertura" descr="Al primo avvio della giornata mostra canoni non pagati, disdette da inviare entro 30 giorni e imposte o registrazioni da fare entro la settimana.">
+            <Switch label="Riepilogo all'apertura" on={cfg.avvisoAvvio} onChange={(avvisoAvvio) => salva({ avvisoAvvio }, false)} />
+          </Riga>
         </div>
       </section>
 

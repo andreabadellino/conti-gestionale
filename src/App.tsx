@@ -8,6 +8,7 @@ import { allineaLocazioni, cambiaStato, icsAdempimenti, proposteIstat, seedLocaz
 import { morosita } from './incassi';
 import { LocIncassi } from './views/LocIncassi';
 import { LocReport } from './views/LocReport';
+import { AvvisoAvvio, avvisoDaMostrare } from './views/AvvisoAvvio';
 import { aggiungiProvvigioni, etichettaCv, impostaFase, indiceFase, labelFase, nuovaCompravendita, seedCompravendite, vociProvvigione } from './compravendite';
 import type { AppData, Attivita, Compravendita, Contratto, Progetto, Soggetto } from './types';
 import type { Ctx, View } from './ctx';
@@ -85,6 +86,7 @@ export default function App() {
   const progEditRef = useRef(false);
   progEditRef.current = !!progEdit;
   const [stampa, setStampa] = useState<Stampa | null>(null);
+  const [avvisoAvvio, setAvvisoAvvio] = useState(false);
   const [calcolo, setCalcolo] = useState<StatoCalc>(() => statoCalcVuoto(todayISO()));
   const [importaN, setImportaN] = useState(0);
   const [locSel, setLocSel] = useState<{ kind: KindLoc; id: string } | null>(null);
@@ -108,6 +110,7 @@ export default function App() {
       setData(d);
       setDbPath(dbPath);
       if (modifiche) api.save(d);
+      setAvvisoAvvio(avvisoDaMostrare({ data: d, today: todayISO() }));
     }, e => setLoadError(String(e)));
   }, []);
 
@@ -527,7 +530,7 @@ export default function App() {
               {navBtn('loc-anagrafiche', null, 'Anagrafiche', effView === 'loc-anagrafiche' || schedaLoc === 'proprietario' || schedaLoc === 'inquilino', null, true)}
               {navBtn('loc-incassi', null, 'Incassi canoni', effView === 'loc-incassi', nMorosi ? <span className="nav-badge">{nMorosi}</span> : null, true)}
               {navBtn('loc-istat', null, 'Adeguamento ISTAT', effView === 'loc-istat', nIstat ? <span className="nav-count">{nIstat}</span> : null, true)}
-              {navBtn('loc-report', null, 'Report', effView === 'loc-report', null, true)}
+              {navBtn('loc-report', null, 'Report locazioni', effView === 'loc-report', null, true)}
             </>)}
           {gruppo('pag', <Folder {...ic} />, 'Pagamenti', 'dashboard', ['dashboard', 'pratiche', 'dettaglio', 'report'],
             badge > 0 ? <span className="nav-badge">{badge}</span> : null, nuovaPratica, 'Nuova pratica', <>
@@ -586,6 +589,7 @@ export default function App() {
       {attivitaAperta && <AttivitaPanel ctx={ctx} a={attivitaAperta} nuova={attNuova === attivitaAperta.id} chiudi={chiudiAttivita} />}
       {cvEdit && <CvEditor ctx={ctx} iniziale={cvEdit.c} nuovo={cvEdit.nuovo} chiudi={() => setCvEdit(null)} />}
       {progEdit && <ProgettoEditor ctx={ctx} iniziale={progEdit.p} nuovo={progEdit.nuovo} chiudi={() => setProgEdit(null)} />}
+      {avvisoAvvio && <AvvisoAvvio ctx={ctx} chiudi={() => setAvvisoAvvio(false)} />}
       {stampa && <AreaStampa tipo={stampa.tipo} progetti={data.progetti} p={data.progetti.find(x => x.id === stampa.id)} today={today} data={data} id={stampa.id} modo={stampa.modo} calcolo={stampa.calcolo} doc={stampa.doc} elenco={stampa.elenco} />}
       {formLoc.length > 0 && <LocForms ctx={ctx} pila={formLoc} setPila={setFormLoc} />}
       {modal && <ModalHost ctx={ctx} modal={modal} setModal={setModal} />}

@@ -459,7 +459,7 @@ function registerIpc() {
 app.whenReady().then(async () => {
   Menu.setApplicationMenu(null);
   try {
-    await store.open();
+    await store.open(app.getVersion());
   }
   catch (e) {
     dialog.showErrorBox(NOME, `Impossibile aprire l'archivio dati:\n${store.file}\n\n${e instanceof Error ? e.message : e}`);

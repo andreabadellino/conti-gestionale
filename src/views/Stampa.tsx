@@ -349,7 +349,7 @@ export function AreaStampa({ tipo, progetti, p, today, data, id, modo = 'situazi
     const dx = (i: number) => (elenco?.numeriche?.includes(i) ? 'r' : undefined);
     contenuto = elenco ? (
       <>
-        {elenco.intestazione?.length ? <div className="ps-prog">{elenco.intestazione.map((t, i) => (i === 0 ? <h2 key={i}>{t}</h2> : <span key={i}>{t}</span>))}</div> : null}
+        {elenco.intestazione?.length ? <div className="ps-prog">{elenco.intestazione.map((t, i) => (i === 0 ? <h2 key={i}>{t}</h2> : <span key={i} style={{ display: 'block' }}>{t}</span>))}</div> : null}
         <table className="ps-t">
           <thead><tr>{elenco.cols.map((c, i) => <th key={c} className={dx(i)}>{c}</th>)}</tr></thead>
           <tbody>

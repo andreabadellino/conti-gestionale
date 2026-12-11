@@ -76,6 +76,7 @@ export const locCfgDefault = (): LocazioniCfg => ({
   indiciIstat: [],
   regole: REGOLE_DEFAULT.map(r => ({ ...r })),
   gestioneDefault: { compensoTipo: 'percentuale', compenso: 8, giorno: 5 },
+  avvisoAvvio: true,
 });
 const str = (v: unknown, def = ''): string => (typeof v === 'string' ? v : v == null ? def : String(v));
 const lista = (v: unknown, def: string[]): string[] => {
@@ -122,6 +123,7 @@ export function normalizzaLocCfg(x: unknown): LocazioniCfg {
       compenso: Math.max(0, numN(gd.compenso) ?? d.gestioneDefault.compenso),
       giorno: Math.max(1, Math.min(28, Math.round(numN(gd.giorno) ?? d.gestioneDefault.giorno))),
     },
+    avvisoAvvio: typeof o.avvisoAvvio === 'boolean' ? o.avvisoAvvio : d.avvisoAvvio,
   };
 }
 /** Aliquota IMU (‰) del comune: quella dell'anno più recente; null se non impostata. */
@@ -409,8 +411,9 @@ export function adempimentiIniziali(c: Contratto, cfg: LocazioniCfg, today: stri
     if (ann)
       out.push(nuovoAdempimento({ tipo: 'imposta', scadenza: scadenzaAnnualita(ann, cfg.giorniRegistrazione), note: `Versamento annualità ${ann.slice(0, 4)} (F24 Elide), entro ${cfg.giorniRegistrazione} giorni dall'anniversario` }));
   }
+  // termine già passato (contratto inserito in ritardo): nessun promemoria, la disdetta non è più possibile
   const t = terminiDisdetta(c, cfg);
-  if (t)
+  if (t && t.termine >= today)
     out.push(adempimentoDisdetta(t));
   if (c.scadenza)
     out.push(nuovoAdempimento({ tipo: 'scadenza', scadenza: c.scadenza, note: 'Verificare le intenzioni di rinnovo o disdetta' }));
@@ -472,7 +475,7 @@ export function rinnovaContratto(c: Contratto, cfg: LocazioniCfg, today: string,
   }));
   const x: Contratto = { ...c, scadenza: opz.al, rinnovi, adempimenti };
   const t = terminiDisdetta(x, cfg);
-  if (t)
+  if (t && t.termine >= today)
     adempimenti.push(adempimentoDisdetta(t));
   adempimenti.push(nuovoAdempimento({ tipo: 'scadenza', scadenza: opz.al, note: 'Verificare le intenzioni di rinnovo o disdetta' }));
   // imposta annuale: riprende con l'annualità successiva se non ce n'è una aperta
@@ -493,6 +496,8 @@ export function rinnovaContratto(c: Contratto, cfg: LocazioniCfg, today: string,
  * Allinea i dati salvati con versioni precedenti: imposta annuale con la scadenza nell'anniversario (prima della 2.10)
  * spostata a N giorni dopo; promemoria della disdetta per i contratti attivi che non ce l'hanno.
  */
+/** Data di uscita della 2.12.0: i promemoria di disdetta scaduti prima di questa data li aveva creati l'allineamento. */
+const DISDETTE_2_12 = '2026-12-12';
 export function allineaLocazioni(loc: Locazioni, cfg: LocazioniCfg, today: string): { loc: Locazioni; modifiche: number } {
   let modifiche = 0;
   const contratti = loc.contratti.map(c => {
@@ -508,8 +513,14 @@ export function allineaLocazioni(loc: Locazioni, cfg: LocazioniCfg, today: strin
       if (adempimenti.some((a, i) => a !== c.adempimenti[i]))
         x = { ...x, adempimenti };
     }
+    // 2.12.0 aggiungeva il promemoria anche con il termine già passato: si tolgono quelli mai toccati
+    const vecchi = x.adempimenti.filter(a => a.tipo === 'disdetta' && a.stato === 'da_fare' && a.scadenza < today && a.scadenza < DISDETTE_2_12 && /di preavviso/.test(a.note));
+    if (vecchi.length) {
+      modifiche += vecchi.length;
+      x = { ...x, adempimenti: x.adempimenti.filter(a => !vecchi.includes(a)) };
+    }
     const t = x.stato === 'attivo' && x.scadenza >= today ? terminiDisdetta(x, cfg) : null;
-    if (t && !x.adempimenti.some(a => a.tipo === 'disdetta')) {
+    if (t && t.termine >= today && !x.adempimenti.some(a => a.tipo === 'disdetta' && (a.stato !== 'completato' || a.scadenza >= t.termine))) {
       modifiche++;
       x = { ...x, adempimenti: [...x.adempimenti, adempimentoDisdetta(t)] };
     }
