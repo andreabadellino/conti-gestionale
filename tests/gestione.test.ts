@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { adempimentiIniziali, allineaLocazioni, applicaIstat, canoneAl, locCfgDefault, normalizza, normalizzaLoc, regolaContratto, rinnovaContratto, terminiDisdetta } from '../src/locazioni';
 import {
-  accontiSpeseAnno, annullaIncasso, compensoMese, conguagliSpese, daVersare, importoRestituzione, interessiDeposito, meseSucc, morosita, nuovaGestione,
+  accontiDovutiAnno, annullaIncasso, compensoMese, conguagliSpese, daVersare, importoRestituzione, interessiDeposito, meseSucc, morosita, nuovaGestione,
   pianoCanoni, registraIncasso, registraRestituzione, registraSollecito, rendiconto, riepilogoAnnuale, salvaConguaglio, avvisiAvvio, segnaInteressi, segnaVersati, testoSollecito,
 } from '../src/incassi';
 import type { Contratto, Locazioni } from '../src/types';
@@ -74,7 +74,7 @@ describe('disdetta, rinnovi, allineamento', () => {
 });
 
 describe('incassi dei canoni', () => {
-  const gestito = (x: Partial<Contratto> = {}) => contratto({ gestione: nuovaGestione(cfg, '2026-09-01', { accontoSpese: 50 }), ...x });
+  const gestito = (x: Partial<Contratto> = {}) => contratto({ accontoSpese: 50, gestione: nuovaGestione(cfg, '2026-09-01'), ...x });
   it('piano mensile, pagamenti e morosità', () => {
     let c = gestito();
     expect(pianoCanoni(c, TODAY).map(r => [r.mese, r.dovuto, r.stato])).toEqual([
@@ -145,13 +145,41 @@ describe('incassi dei canoni', () => {
     const p = { ...c, gestione: { ...c.gestione!, incassa: 'proprietario' as const } };
     expect(rendiconto(archivio(p), 'p1', '2026-09', '2026-12', TODAY)).toMatchObject({ compenso: 24, netto: 0, daVersare: 0 });
   });
-  it('conguaglio delle spese', () => {
-    let c = gestito();
-    for (const m of ['2026-09', '2026-10', '2026-11', '2026-12'])
-      c = registraIncasso(c, { mese: m, importo: 650, data: `${m}-03`, modalita: '' });
-    expect(accontiSpeseAnno(c, 2026, TODAY)).toBe(200);
-    c = salvaConguaglio(c, 2026, { consuntivo: 260 });
-    expect(conguagliSpese(c, TODAY)[0]).toMatchObject({ anno: 2026, acconti: 200, consuntivo: 260, differenza: 60, regolatoIl: null });
+  it('acconto spese spostato dalla gestione al contratto', () => {
+    const vecchio = normalizza.contratto({ ...contratto(), gestione: { attiva: true, incassa: 'agenzia', compensoTipo: 'percentuale', compenso: 8, giorno: 5, accontoSpese: 70, dal: '2026-09' } });
+    expect(vecchio.accontoSpese).toBe(70);
+    expect(pianoCanoni(vecchio, TODAY)[0].dovuto).toBe(670);
+  });
+});
+
+describe('spese accessorie e conguaglio', () => {
+  it('acconti dovuti per anno solare, voci, saldo e promemoria', () => {
+    // senza gestione incassi: acconto 50 dal 16/03/2026 → 16/31 di marzo + 9 mesi
+    let c = contratto({ inizio: '2026-03-16', accontoSpese: 50 });
+    expect(accontiDovutiAnno(c, 2026)).toBe(Math.round((50 * 16 / 31 + 450) * 100) / 100);
+    expect(conguagliSpese(c, TODAY).map(r => r.anno)).toEqual([2026]);
+    c = salvaConguaglio(c, 2026, { voci: [{ voce: 'Spese condominiali', importo: 380 }, { voce: 'Rifiuti (TARI)', importo: 120.5 }], note: 'Rendiconto approvato' });
+    const r = conguagliSpese(c, TODAY)[0];
+    expect(r).toMatchObject({ consuntivo: 500.5, accontiManuali: false, regolatoIl: null });
+    expect(r.differenza).toBe(Math.round((500.5 - r.acconti) * 100) / 100);
+    // acconti corretti a mano
+    c = salvaConguaglio(c, 2026, { acconti: 400 });
+    expect(conguagliSpese(c, TODAY)[0]).toMatchObject({ acconti: 400, accontiManuali: true, differenza: 100.5, voci: [{ voce: 'Spese condominiali', importo: 380 }, { voce: 'Rifiuti (TARI)', importo: 120.5 }] });
+    // promemoria: creato dall'allineamento, completato quando il conguaglio è regolato
+    const al = allineaLocazioni(archivio(c), cfg, TODAY).loc.contratti[0];
+    const prom = al.adempimenti.filter(a => a.tipo === 'conguaglio');
+    expect(prom.map(a => a.scadenza)).toEqual(['2027-03-31']);
+    expect(allineaLocazioni(archivio(al), cfg, TODAY).modifiche).toBe(0);
+    const reg = salvaConguaglio(al, 2026, { regolatoIl: '2027-02-10' });
+    expect(reg.adempimenti.find(a => a.tipo === 'conguaglio')).toMatchObject({ stato: 'completato', completatoIl: '2027-02-10' });
+    // nel 2027 il promemoria del 2026 c'è già, si aggiunge quello del 2027
+    expect(allineaLocazioni(archivio(reg), cfg, '2027-01-10').loc.contratti[0].adempimenti.filter(a => a.tipo === 'conguaglio').map(a => a.scadenza)).toEqual(['2027-03-31', '2028-03-31']);
+    // senza acconto nessun promemoria
+    expect(allineaLocazioni(archivio(contratto()), cfg, TODAY).loc.contratti[0].adempimenti.some(a => a.tipo === 'conguaglio')).toBe(false);
+  });
+  it('con la gestione incassi l\'acconto entra nella rata', () => {
+    const c = contratto({ accontoSpese: 50, gestione: nuovaGestione(cfg, '2026-09-01') });
+    expect(pianoCanoni(c, TODAY)[0]).toMatchObject({ canone: 600, spese: 50, dovuto: 650 });
   });
 });
 

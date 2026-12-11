@@ -4686,3 +4686,9 @@ button {
 .avv-sez h4 { font-size: 12px; letter-spacing: .08em; text-transform: uppercase; font-weight: 500; color: var(--ink-700); margin: 0 0 2px; }
 .avv-riga { display: flex; justify-content: space-between; align-items: center; gap: 16px; width: 100%; text-align: left; padding: 10px 12px; border: var(--border-hairline); border-radius: 8px; background: var(--paper-0); cursor: pointer; font: inherit; color: inherit; }
 .avv-riga:hover { border: var(--border-strong); }
+
+/* Conguaglio spese */
+.cg-voci { display: flex; flex-direction: column; gap: 8px; }
+.cg-voce { display: grid; grid-template-columns: minmax(0, 1fr) 130px 32px; gap: 8px; align-items: center; }
+.cg-tot { display: grid; grid-template-columns: minmax(0, 1fr) 130px; gap: 10px 8px; align-items: center; padding: 12px 0 4px; border-top: var(--border-hairline); }
+.cg-tot b { text-align: right; font-weight: 500; padding-right: 12px; }

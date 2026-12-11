@@ -13,8 +13,10 @@ const formatta = (v: number | null | undefined, scala: number): string => {
 };
 
 /** Testo del campo → numero (diviso per la scala); null se vuoto o non valido. */
-function leggi(testo: string, scala: number): number | null {
-  const t = testo.trim().replace(/%/g, '');
+export function leggi(testo: string, scala: number): number | null {
+  // "10," o "10." mentre si scrive i decimali, ",5" → 0,5
+  let t = testo.trim().replace(/%/g, '').replace(/[.,]$/, '');
+  if (/^[.,]\d/.test(t)) t = '0' + t;
   if (!t) return null;
   const n = parseImporto(t);
   if (Number.isFinite(n)) return n / scala;
@@ -44,8 +46,16 @@ export function Num({ value, onChange, scala = 1, opzionale, placeholder, w: wid
       placeholder={placeholder ?? (opzionale ? '—' : '0')}
       style={{ textAlign: 'right', width }}
       onChange={(e) => {
-        setTesto(e.target.value);
-        onChange(leggi(e.target.value, scala) ?? (opzionale ? null : 0));
+        const t = e.target.value;
+        setTesto(t);
+        const n = leggi(t, scala);
+        // testo non (ancora) valido: si aspetta, senza azzerare il campo
+        if (n === null && t.trim() !== '') return;
+        onChange(n ?? (opzionale ? null : 0));
+      }}
+      onBlur={() => {
+        // all'uscita il testo torna al valore salvato (es. "10," → "10", testo non valido → valore precedente)
+        if (leggi(testo, scala) !== value || /[.,]$/.test(testo.trim())) setTesto(formatta(value, scala));
       }}
     />
   );

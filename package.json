@@ -1,7 +1,7 @@
 {
   "name": "conti-pagamenti",
   "productName": "CONTI Gestionale",
-  "version": "2.12.1",
+  "version": "2.12.2",
   "description": "CONTI Gestionale — pratiche, scadenziario e progetti immobiliari",
   "author": "Conti Immobiliare",
   "private": true,

@@ -19,7 +19,9 @@ export const TIPI_ADEMPIMENTO_DEFAULT: { key: string; label: string }[] = [
   { key: 'cedolare', label: 'Opzione cedolare secca' },
   { key: 'comunicazione', label: 'Comunicazione al cliente' },
   { key: 'cessazione', label: 'Cessazione e restituzione' },
+  { key: 'conguaglio', label: 'Conguaglio spese' },
 ];
+export const VOCI_SPESE_DEFAULT = ['Spese condominiali', 'Riscaldamento', 'Acqua', 'Luce parti comuni', 'Energia elettrica', 'Gas', 'Rifiuti (TARI)', 'Ascensore', 'Pulizia scale', 'Portierato'];
 /** Tipi che si ripetono ogni anno: completandoli si crea l'annualità successiva. */
 export const RICORRENTI: string[] = ['imposta', 'istat'];
 /**
@@ -77,6 +79,8 @@ export const locCfgDefault = (): LocazioniCfg => ({
   regole: REGOLE_DEFAULT.map(r => ({ ...r })),
   gestioneDefault: { compensoTipo: 'percentuale', compenso: 8, giorno: 5 },
   avvisoAvvio: true,
+  vociSpese: [...VOCI_SPESE_DEFAULT],
+  conguaglioEntro: '03-31',
 });
 const str = (v: unknown, def = ''): string => (typeof v === 'string' ? v : v == null ? def : String(v));
 const lista = (v: unknown, def: string[]): string[] => {
@@ -124,6 +128,8 @@ export function normalizzaLocCfg(x: unknown): LocazioniCfg {
       giorno: Math.max(1, Math.min(28, Math.round(numN(gd.giorno) ?? d.gestioneDefault.giorno))),
     },
     avvisoAvvio: typeof o.avvisoAvvio === 'boolean' ? o.avvisoAvvio : d.avvisoAvvio,
+    vociSpese: Array.isArray(o.vociSpese) ? [...new Set((o.vociSpese as unknown[]).map(v => str(v).trim()).filter(Boolean))] : d.vociSpese,
+    conguaglioEntro: /^(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(str(o.conguaglioEntro)) ? str(o.conguaglioEntro) : d.conguaglioEntro,
   };
 }
 /** Aliquota IMU (‰) del comune: quella dell'anno più recente; null se non impostata. */
@@ -210,6 +216,8 @@ function contratto(x: Grezzo): Contratto {
       tipo: TIPI_LOCAZIONE.some(t => t.key === r.tipo) ? r.tipo : 'abitativo', concordato: !!r.concordato, unica: !!r.unica,
     }))(x.registro) : undefined,
     allegati: Array.isArray(x.allegati) ? (x.allegati as Grezzo[]).filter(a => a && a.file).map(a => ({ nome: str(a.nome), file: str(a.file) })) : undefined,
+    // fino alla 2.12.1 l'acconto spese stava nella gestione degli incassi
+    accontoSpese: numN(x.accontoSpese) != null ? Math.max(0, numN(x.accontoSpese)!) : x.gestione && +x.gestione.accontoSpese > 0 ? +x.gestione.accontoSpese : undefined,
     gestione: x.gestione && typeof x.gestione === 'object' ? gestione(x.gestione) : undefined,
     incassi: Array.isArray(x.incassi) ? (x.incassi as Grezzo[]).filter(i => i && /^\d{4}-\d{2}$/.test(str(i.mese))).map(i => ({
       id: str(i.id) || uid(), mese: str(i.mese), data: str(i.data), importo: +i.importo || 0, modalita: str(i.modalita), note: str(i.note), versatoIl: i.versatoIl ? str(i.versatoIl) : null,
@@ -217,6 +225,8 @@ function contratto(x: Grezzo): Contratto {
     solleciti: Array.isArray(x.solleciti) ? (x.solleciti as Grezzo[]).filter(z => z && z.data).map(z => ({ data: str(z.data), mesi: Array.isArray(z.mesi) ? z.mesi.map((m: unknown) => str(m)) : [], note: str(z.note) })) : undefined,
     conguagli: Array.isArray(x.conguagli) ? (x.conguagli as Grezzo[]).filter(z => z && Number.isFinite(+z.anno)).map(z => ({
       anno: Math.round(+z.anno), consuntivo: +z.consuntivo || 0, regolatoIl: z.regolatoIl ? str(z.regolatoIl) : null, note: str(z.note),
+      voci: Array.isArray(z.voci) ? (z.voci as Grezzo[]).filter(v => v && typeof v === 'object').map(v => ({ voce: str(v.voce), importo: +v.importo || 0 })) : undefined,
+      acconti: numN(z.acconti),
     })) : undefined,
     depositoInfo: x.depositoInfo && typeof x.depositoInfo === 'object' ? {
       interessi: Array.isArray(x.depositoInfo.interessi) ? (x.depositoInfo.interessi as Grezzo[]).map(z => ({ anno: Math.round(+z.anno), importo: +z.importo || 0, data: str(z.data) })) : [],
@@ -235,7 +245,7 @@ function gestione(g: Grezzo): GestioneContratto {
   return {
     attiva: g.attiva !== false, incassa: g.incassa === 'proprietario' ? 'proprietario' : 'agenzia',
     compensoTipo: g.compensoTipo === 'fisso' ? 'fisso' : 'percentuale', compenso: Math.max(0, +g.compenso || 0),
-    giorno: Math.max(1, Math.min(28, Math.round(+g.giorno || 5))), accontoSpese: Math.max(0, +g.accontoSpese || 0),
+    giorno: Math.max(1, Math.min(28, Math.round(+g.giorno || 5))),
     dal: /^\d{4}-\d{2}$/.test(str(g.dal)) ? str(g.dal) : new Date().toISOString().slice(0, 7),
   };
 }
@@ -496,6 +506,14 @@ export function rinnovaContratto(c: Contratto, cfg: LocazioniCfg, today: string,
  * Allinea i dati salvati con versioni precedenti: imposta annuale con la scadenza nell'anniversario (prima della 2.10)
  * spostata a N giorni dopo; promemoria della disdetta per i contratti attivi che non ce l'hanno.
  */
+/** Fine effettiva del contratto: la scadenza o, se è stato segnato cessato prima, il giorno in cui è stato segnato. */
+export function fineContratto(c: Contratto): string {
+  if (c.stato !== 'cessato')
+    return c.scadenza;
+  const segnato = [...c.storico].reverse().find(s => /segnato come cessato/i.test(s.testo))?.data;
+  return segnato && (!c.scadenza || segnato < c.scadenza) ? segnato : c.scadenza;
+}
+
 /** Data di uscita della 2.12.0: i promemoria di disdetta scaduti prima di questa data li aveva creati l'allineamento. */
 const DISDETTE_2_12 = '2026-12-12';
 export function allineaLocazioni(loc: Locazioni, cfg: LocazioniCfg, today: string): { loc: Locazioni; modifiche: number } {
@@ -518,6 +536,20 @@ export function allineaLocazioni(loc: Locazioni, cfg: LocazioniCfg, today: strin
     if (vecchi.length) {
       modifiche += vecchi.length;
       x = { ...x, adempimenti: x.adempimenti.filter(a => !vecchi.includes(a)) };
+    }
+    // promemoria del conguaglio spese: anno in corso e anno precedente (se non ancora scaduto)
+    if (x.accontoSpese) {
+      const anno = +today.slice(0, 4);
+      const fine = fineContratto(x);
+      for (const y of [anno - 1, anno]) {
+        const scad = `${y + 1}-${cfg.conguaglioEntro}`;
+        const tocca = x.inizio && x.inizio <= `${y}-12-31` && (!fine || fine >= `${y}-01-01`);
+        const regolato = x.conguagli?.some(k => k.anno === y && k.regolatoIl);
+        if (!tocca || regolato || (y < anno && scad < today) || x.adempimenti.some(a => a.tipo === 'conguaglio' && a.scadenza.startsWith(`${y + 1}-`)))
+          continue;
+        modifiche++;
+        x = { ...x, adempimenti: [...x.adempimenti, nuovoAdempimento({ tipo: 'conguaglio', scadenza: scad, note: `Conguaglio spese ${y}: inserire le spese effettive e consegnare il prospetto all'inquilino` })] };
+      }
     }
     const t = x.stato === 'attivo' && x.scadenza >= today ? terminiDisdetta(x, cfg) : null;
     if (t && t.termine >= today && !x.adempimenti.some(a => a.tipo === 'disdetta' && (a.stato !== 'completato' || a.scadenza >= t.termine))) {
@@ -752,6 +784,14 @@ export function seedLocazioni(today: string): Locazioni {
       inizio, scadenza, codiceReg: `${1 + n % 3}T/${String(4000 + (n * 137) % 5800).padStart(6, '0')}/${inizio.slice(0, 4)}`, stato: 'attivo', praticaId: '', note: '',
       adempimenti: [], storico: [{ data: inizio, testo: 'Contratto stipulato e archiviato' }],
     };
+    // acconto spese su metà dei contratti abitativi; il primo ha già il conguaglio dell'anno scorso
+    if (!comm && imm.tipologia !== 'Box auto' && n % 2 === 0) {
+      c.accontoSpese = 40 + (n % 4) * 10;
+      if (n === 0) {
+        const y = +today.slice(0, 4) - 1;
+        c.conguagli = [{ anno: y, consuntivo: 642.3, voci: [{ voce: 'Spese condominiali', importo: 318.4 }, { voce: 'Riscaldamento', importo: 241.9 }, { voce: 'Rifiuti (TARI)', importo: 82 }], acconti: null, regolatoIl: `${y + 1}-03-20`, note: '' }];
+      }
+    }
     const ad = [nuovoAdempimento({ tipo: 'registrazione', scadenza: addDays(inizio, 18), stato: 'completato', completatoIl: addDays(inizio, 16), note: 'Registrata telematicamente presso l\'Agenzia delle Entrate' })];
     const pool: [string, number, StatoAdempimento][] = [['imposta', -9, 'da_fare'], ['istat', 5, 'da_fare'], ['comunicazione', 2, 'in_corso'], ['cedolare', 14, 'in_corso'], ['imposta', 40, 'da_fare'], ['istat', -3, 'in_corso'], ['comunicazione', 9, 'da_fare'], ['imposta', 75, 'da_fare']];
     for (let j = 0; j < 1 + (n % 2); j++) {

@@ -438,6 +438,7 @@ export function LocForms({ ctx, pila, setPila }: { ctx: Ctx; pila: FormLoc[]; se
         </label>
         <label className="field">Canone mensile (€)<Num value={b.canone || 0} onChange={v => aggiorna({ canone: v ?? 0 })} /></label>
         <label className="field">Deposito cauzionale (€)<Num value={b.deposito ?? null} opzionale onChange={deposito => aggiorna({ deposito })} /></label>
+        <label className="field">Acconto spese mensile (€)<Num value={b.accontoSpese ?? null} opzionale placeholder="nessuno" onChange={n => aggiorna({ accontoSpese: n == null ? undefined : Math.max(0, n) })} /></label>
         <label className="field">
           Data inizio *
           <input className="input" type="date" value={val('inizio')} onChange={e => aggiorna({
@@ -520,7 +521,6 @@ export function LocForms({ ctx, pila, setPila }: { ctx: Ctx; pila: FormLoc[]; se
                 </span>
               </label>
               <label className="field">Pagamento entro il giorno<Num value={g.giorno} onChange={n => setG({ giorno: Math.max(1, Math.min(28, Math.round(n ?? 5))) })} /></label>
-              <label className="field">Acconto spese mensile (€)<Num value={g.accontoSpese} onChange={n => setG({ accontoSpese: Math.max(0, n ?? 0) })} /></label>
               <label className="field">Seguito dal mese<input className="input" type="month" value={g.dal} onChange={e => e.target.value && setG({ dal: e.target.value })} /></label>
             </div>
           );

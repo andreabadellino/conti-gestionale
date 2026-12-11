@@ -19,6 +19,8 @@ function Switch({ on, onChange, label }: { on: boolean; onChange: (v: boolean) =
   );
 }
 
+const MESI_NOMI = ['gennaio', 'febbraio', 'marzo', 'aprile', 'maggio', 'giugno', 'luglio', 'agosto', 'settembre', 'ottobre', 'novembre', 'dicembre'];
+const GIORNI_MESE = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 const GRIGLIA_ALIQUOTE = 'minmax(0,1fr) 110px 130px 40px';
 
 export function ImpostazioniLocazioni({ ctx }: { ctx: Ctx }) {
@@ -159,6 +161,35 @@ export function ImpostazioniLocazioni({ ctx }: { ctx: Ctx }) {
           </Riga>
         </div>
       </section>
+
+      <section className="section">
+        <div className="stack" style={{ gap: 4 }}>
+          <h2 className="h2">{'Locazioni — Spese e conguaglio'}</h2>
+          <span className="note">L'acconto spese mensile si imposta nel contratto; il conguaglio si fa per anno solare dalla scheda del contratto.</span>
+        </div>
+        <div className="card">
+          <Riga titolo="Promemoria del conguaglio" descr="Per i contratti con acconto spese crea l'adempimento «Conguaglio spese» dell'anno, con scadenza in questo giorno dell'anno successivo.">
+            <span className="note">entro il</span>
+            <Num value={+cfg.conguaglioEntro.slice(3)} w={64} onChange={n => {
+              const g = Math.max(1, Math.min(31, Math.round(n ?? 31)));
+              salva({ conguaglioEntro: `${cfg.conguaglioEntro.slice(0, 2)}-${String(Math.min(g, GIORNI_MESE[+cfg.conguaglioEntro.slice(0, 2) - 1])).padStart(2, '0')}` });
+            }} />
+            <select className="select sm" value={cfg.conguaglioEntro.slice(0, 2)} onChange={e => {
+              const g = Math.min(+cfg.conguaglioEntro.slice(3), GIORNI_MESE[+e.target.value - 1]);
+              salva({ conguaglioEntro: `${e.target.value}-${String(g).padStart(2, '0')}` }, false);
+            }}>
+              {MESI_NOMI.map((m, i) => <option key={m} value={String(i + 1).padStart(2, '0')}>{m}</option>)}
+            </select>
+          </Riga>
+        </div>
+      </section>
+      <Elenco
+        titolo="Locazioni — Voci delle spese"
+        placeholder="Nuova voce (es. Manutenzione verde)"
+        descr="Proposte quando si inseriscono le spese effettive del conguaglio (si può sempre scrivere una voce diversa)."
+        voci={cfg.vociSpese}
+        onChange={(vociSpese, digitazione) => salva({ vociSpese }, !!digitazione)}
+      />
 
       <Elenco
         titolo="Locazioni — Tipologie di contratto"

@@ -2,7 +2,8 @@
 // rendiconto per proprietario con il compenso dell'agenzia, deposito cauzionale e conguaglio delle spese.
 import { interessiLegali, PARAMETRI_DEFAULT, type ParametriFiscali } from './calcoli';
 import { days, fmtD, numIt, uid } from './logic';
-import { canoneAl, contesto, etichettaImmobile, proprietariDi, registroContratto, tuttiAdempimenti, type AdRef } from './locazioni';
+import { canoneAl, contesto, etichettaImmobile, fineContratto, proprietariDi, registroContratto, tuttiAdempimenti, type AdRef } from './locazioni';
+export { fineContratto };
 import type { Contratto, GestioneContratto, Immobile, IncassoCanone, Locazioni, LocazioniCfg, Soggetto } from './types';
 
 export const meseDi = (iso: string) => iso.slice(0, 7);
@@ -21,7 +22,7 @@ const r2 = (n: number) => Math.round(n * 100) / 100;
 /** Valori iniziali della gestione per un contratto (dalle impostazioni). */
 export function nuovaGestione(cfg: LocazioniCfg, today: string, extra: Partial<GestioneContratto> = {}): GestioneContratto {
   const d = cfg.gestioneDefault;
-  return { attiva: true, incassa: 'agenzia', compensoTipo: d.compensoTipo, compenso: d.compenso, giorno: d.giorno, accontoSpese: 0, dal: meseDi(today), ...extra };
+  return { attiva: true, incassa: 'agenzia', compensoTipo: d.compensoTipo, compenso: d.compenso, giorno: d.giorno, dal: meseDi(today), ...extra };
 }
 
 export const gestito = (c: Contratto) => !!c.gestione?.attiva;
@@ -64,7 +65,7 @@ export function pianoCanoni(c: Contratto, today: string, finoA?: string): Rata[]
     const [y, mm] = m.split('-').map(Number);
     const giorno = Math.min(g.giorno, new Date(y, mm, 0).getDate());
     const scadenza = `${m}-${String(giorno).padStart(2, '0')}`;
-    const canone = canoneAl(c, m), spese = g.accontoSpese;
+    const canone = canoneAl(c, m), spese = c.accontoSpese || 0;
     const dovuto = r2(canone + spese);
     const incassi = (c.incassi || []).filter(i => i.mese === m);
     const pagato = r2(incassi.reduce((t, i) => t + i.importo, 0));
@@ -265,32 +266,70 @@ export function registraRestituzione(c: Contratto, data: string, trattenute: { n
 // ---------- Spese accessorie: conguaglio annuale ----------
 
 /** Acconti spese incassati nell'anno (quota delle spese su ciascun pagamento). */
-export function accontiSpeseAnno(c: Contratto, anno: number, today: string) {
-  return r2(pianoCanoni(c, today, `${anno}-12`).filter(r => r.mese.startsWith(String(anno)) && r.spese > 0 && r.pagato > 0)
-    .reduce((t, r) => t + Math.min(r.pagato, r.dovuto) * (r.spese / r.dovuto), 0));
+/** Acconti spese dovuti nell'anno: mesi di contratto × acconto mensile (a giorni nei mesi parziali). */
+export function accontiDovutiAnno(c: Contratto, anno: number) {
+  const per = periodoAnno(c, anno);
+  return per && c.accontoSpese ? r2(proRata(per.dal, per.al, () => c.accontoSpese!)) : 0;
 }
 
-export interface Conguaglio { anno: number; acconti: number; consuntivo: number | null; differenza: number | null; regolatoIl: string | null }
+export interface Conguaglio {
+  anno: number;
+  /** Periodo di contratto nell'anno. */
+  dal: string;
+  al: string;
+  /** Acconti calcolati (dovuti = versati) e acconti considerati (eventualmente corretti a mano). */
+  accontiCalcolati: number;
+  acconti: number;
+  accontiManuali: boolean;
+  voci: { voce: string; importo: number }[];
+  consuntivo: number | null;
+  /** Positiva = l'inquilino deve versare, negativa = va rimborsato. */
+  differenza: number | null;
+  regolatoIl: string | null;
+  note: string;
+}
 
-/** Conguagli per anno: differenza positiva = l'inquilino deve versare, negativa = va rimborsato. */
+/** Conguagli per anno solare, dal più recente (ultimi 6 anni di contratto fino all'anno in corso). */
 export function conguagliSpese(c: Contratto, today: string): Conguaglio[] {
-  if (!c.gestione?.accontoSpese && !(c.conguagli || []).length)
-    return [];
-  const primo = +(c.gestione?.dal || c.inizio || today).slice(0, 4);
-  const anni = new Set<number>([...(c.conguagli || []).map(x => x.anno)]);
-  for (let a = primo; a <= +today.slice(0, 4); a++)
-    anni.add(a);
+  const oggi = +today.slice(0, 4);
+  const anni = new Set<number>((c.conguagli || []).map(x => x.anno));
+  for (let a = Math.max(+c.inizio.slice(0, 4) || oggi, oggi - 5); a <= oggi; a++)
+    if (periodoAnno(c, a))
+      anni.add(a);
   return [...anni].sort((a, b) => b - a).map(anno => {
     const k = (c.conguagli || []).find(x => x.anno === anno);
-    const acconti = accontiSpeseAnno(c, anno, today);
-    return { anno, acconti, consuntivo: k ? k.consuntivo : null, differenza: k ? r2(k.consuntivo - acconti) : null, regolatoIl: k?.regolatoIl ?? null };
+    const per = periodoAnno(c, anno) ?? { dal: `${anno}-01-01`, al: `${anno}-12-31` };
+    const accontiCalcolati = accontiDovutiAnno(c, anno);
+    const acconti = k?.acconti ?? accontiCalcolati;
+    const consuntivo = k ? k.consuntivo : null;
+    return {
+      anno, ...per, accontiCalcolati, acconti, accontiManuali: k?.acconti != null, voci: k?.voci ?? (k && k.consuntivo ? [{ voce: 'Spese effettive', importo: k.consuntivo }] : []),
+      consuntivo, differenza: consuntivo == null ? null : r2(consuntivo - acconti), regolatoIl: k?.regolatoIl ?? null, note: k?.note ?? '',
+    };
   });
 }
 
-export function salvaConguaglio(c: Contratto, anno: number, patch: { consuntivo?: number; regolatoIl?: string | null }): Contratto {
+/**
+ * Salva il conguaglio di un anno (voci → spese effettive). Segnandolo regolato si completa il promemoria
+ * «Conguaglio spese» dell'anno (quello che scade l'anno successivo).
+ */
+export function salvaConguaglio(c: Contratto, anno: number, patch: { voci?: { voce: string; importo: number }[]; acconti?: number | null; regolatoIl?: string | null; note?: string }): Contratto {
   const lista = c.conguagli || [];
   const v = lista.find(x => x.anno === anno) || { anno, consuntivo: 0, regolatoIl: null, note: '' };
-  return { ...c, conguagli: [...lista.filter(x => x.anno !== anno), { ...v, ...patch }].sort((a, b) => a.anno - b.anno) };
+  const nuovo = { ...v, ...patch };
+  if (patch.voci)
+    nuovo.consuntivo = r2(patch.voci.reduce((t, x) => t + x.importo, 0));
+  let adempimenti = c.adempimenti;
+  if (patch.regolatoIl !== undefined)
+    adempimenti = adempimenti.map(a => (a.tipo === 'conguaglio' && a.scadenza.startsWith(`${anno + 1}-`)
+      ? (patch.regolatoIl ? { ...a, stato: 'completato' as const, completatoIl: patch.regolatoIl } : { ...a, stato: 'da_fare' as const, completatoIl: null })
+      : a));
+  const storico = patch.regolatoIl ? [...c.storico, { data: patch.regolatoIl, testo: `Conguaglio spese ${anno} regolato` }] : c.storico;
+  return { ...c, adempimenti, storico, conguagli: [...lista.filter(x => x.anno !== anno), nuovo].sort((a, b) => a.anno - b.anno) };
+}
+
+export function eliminaConguaglio(c: Contratto, anno: number): Contratto {
+  return { ...c, conguagli: (c.conguagli || []).filter(x => x.anno !== anno) };
 }
 
 // ---------- Riepilogo ----------
@@ -331,12 +370,27 @@ export interface RigaAnnuale {
 
 const giorniMese = (mese: string) => { const [y, m] = mese.split('-').map(Number); return new Date(Date.UTC(y, m, 0)).getUTCDate(); };
 
-/** Fine effettiva del contratto: la scadenza o, se è stato segnato cessato prima, il giorno in cui è stato segnato. */
-export function fineContratto(c: Contratto): string {
-  if (c.stato !== 'cessato')
-    return c.scadenza;
-  const segnato = [...c.storico].reverse().find(s => /segnato come cessato/i.test(s.testo))?.data;
-  return segnato && (!c.scadenza || segnato < c.scadenza) ? segnato : c.scadenza;
+/** Periodo di contratto dentro l'anno solare (null se il contratto non lo tocca). */
+export function periodoAnno(c: Contratto, anno: number): { dal: string; al: string } | null {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(c.inizio))
+    return null;
+  const inizioAnno = `${anno}-01-01`, fineAnno = `${anno}-12-31`;
+  const fine = fineContratto(c) || fineAnno;
+  const dal = c.inizio > inizioAnno ? c.inizio : inizioAnno;
+  const al = fine < fineAnno ? fine : fineAnno;
+  return al < dal ? null : { dal, al };
+}
+
+/** Somma di un importo mensile sul periodo, a giorni nei mesi parziali. */
+export function proRata(dal: string, al: string, valoreMese: (mese: string) => number) {
+  let t = 0;
+  for (let m = dal.slice(0, 7); m <= al.slice(0, 7); m = meseSucc(m)) {
+    const gm = giorniMese(m);
+    const da = dal.slice(0, 7) === m ? +dal.slice(8) : 1;
+    const a = al.slice(0, 7) === m ? +al.slice(8) : gm;
+    t += valoreMese(m) * (a - da + 1) / gm;
+  }
+  return t;
 }
 
 /**
@@ -345,26 +399,18 @@ export function fineContratto(c: Contratto): string {
  * È un documento di supporto per il commercialista, non un calcolo delle imposte.
  */
 export function riepilogoAnnuale(loc: Locazioni, proprietarioId: string, anno: number, today: string, P: ParametriFiscali = PARAMETRI_DEFAULT) {
-  const inizioAnno = `${anno}-01-01`, fineAnno = `${anno}-12-31`;
   const righe: RigaAnnuale[] = [];
   loc.contratti.forEach(c => {
     const imm = loc.immobili.find(m => m.id === c.immobileId);
     const q = imm?.proprietari.find(p => p.id === proprietarioId);
-    if (!q || !/^\d{4}-\d{2}-\d{2}$/.test(c.inizio))
+    if (!q)
       return;
-    const fine = fineContratto(c) || fineAnno;
-    const dal = c.inizio > inizioAnno ? c.inizio : inizioAnno;
-    const al = fine < fineAnno ? fine : fineAnno;
-    if (al < dal)
+    const per = periodoAnno(c, anno);
+    if (!per)
       return;
+    const { dal, al } = per;
     const f = q.quota / 100;
-    let competenza = 0;
-    for (let m = dal.slice(0, 7); m <= al.slice(0, 7); m = meseSucc(m)) {
-      const gm = giorniMese(m);
-      const da = dal.slice(0, 7) === m ? +dal.slice(8) : 1;
-      const a = al.slice(0, 7) === m ? +al.slice(8) : gm;
-      competenza += canoneAl(c, m) * (a - da + 1) / gm;
-    }
+    const competenza = proRata(dal, al, m => canoneAl(c, m));
     let incassato = 0, nonIncassato = 0, compenso = 0, mesiSeguiti = 0;
     if (gestito(c)) {
       pianoCanoni(c, today, `${anno}-12`).filter(r => r.mese.startsWith(`${anno}-`)).forEach(r => {

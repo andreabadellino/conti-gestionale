@@ -32,6 +32,11 @@ Il sorgente originale della versione 2.11.0 è andato perso ed è stato ricostru
 la logica è stata ricompilata in modo identico all'originale e le schermate sono state confrontate pixel per pixel con quelle della 2.11.0 (37 su 38 identiche, l'ultima differiva solo per il percorso della cartella di prova).
 I file recuperati e il bundle decompilato restano in `recuperato/` come riferimento; la procedura è descritta in `tools/RICOSTRUZIONE.md`.
 
+### 2.12.2
+- Spese accessorie e conguaglio indipendenti dalla gestione incassi: acconto spese mensile nel contratto; conguaglio per anno solare con acconti considerati versati (correggibili), spese effettive per voci (elenco in Impostazioni › Locazioni) e prospetto da stampare per l'inquilino.
+- Promemoria «Conguaglio spese» dell'anno (scadenza impostabile, predefinita 31 marzo dell'anno successivo), completato quando il conguaglio è segnato regolato.
+- Corretto: nei campi numerici scrivere la virgola azzerava la casella (es. aliquote IMU).
+
 ### 2.12.1
 - Riepilogo annuale per la dichiarazione dei redditi (Report locazioni): per ogni immobile del proprietario periodo locato, regime (cedolare secca o ordinario), canoni di competenza e, per i contratti seguiti, incassati e non incassati.
 - Riepilogo «Da fare oggi» al primo avvio della giornata: canoni non pagati, disdette da inviare entro 30 giorni, imposte e registrazioni entro 7 giorni (si disattiva in Impostazioni › Locazioni).

@@ -228,6 +228,8 @@ export interface Contratto {
   registro?: { tipo: TipoLocazione; concordato: boolean; unica: boolean };
   /** Documenti allegati (PDF del contratto, ricevute…) salvati nella cartella dati. */
   allegati?: { nome: string; file: string }[];
+  /** Acconto mensile per le spese accessorie (condominio, utenze…), conguagliato a fine anno. */
+  accontoSpese?: number;
   /** Gestione degli incassi del canone (assente = non seguita). */
   gestione?: GestioneContratto;
   /** Pagamenti dei canoni (e degli acconti spese) registrati. */
@@ -254,8 +256,8 @@ export interface GestioneContratto {
   compenso: number;
   /** Giorno del mese entro cui va pagato il canone. */
   giorno: number;
-  /** Acconto mensile per le spese accessorie e condominiali. */
-  accontoSpese: number;
+  /** @deprecated fino alla 2.12.1: ora è `Contratto.accontoSpese` (spostato dalla normalizzazione). */
+  accontoSpese?: number;
   /** Primo mese seguito (AAAA-MM). */
   dal: string;
 }
@@ -272,8 +274,12 @@ export interface IncassoCanone {
 }
 export interface ConguaglioSpese {
   anno: number;
-  /** Spese effettive a carico dell'inquilino (consuntivo). */
+  /** Spese effettive a carico dell'inquilino (consuntivo): somma delle voci, se presenti. */
   consuntivo: number;
+  /** Voci delle spese effettive (condominio, luce, gas, rifiuti…). */
+  voci?: { voce: string; importo: number }[];
+  /** Acconti versati corretti a mano (assente = calcolati: mesi di contratto × acconto). */
+  acconti?: number | null;
   regolatoIl: string | null;
   note: string;
 }
@@ -327,6 +333,10 @@ export interface LocazioniCfg {
   gestioneDefault: { compensoTipo: 'percentuale' | 'fisso'; compenso: number; giorno: number };
   /** Riepilogo delle urgenze (canoni non pagati, disdette, imposte) al primo avvio del giorno. */
   avvisoAvvio: boolean;
+  /** Voci proposte per le spese effettive del conguaglio. */
+  vociSpese: string[];
+  /** Promemoria del conguaglio dell'anno: entro questo giorno (MM-GG) dell'anno successivo. */
+  conguaglioEntro: string;
 }
 
 // ---------- Compravendite ----------
