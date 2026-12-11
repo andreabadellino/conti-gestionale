@@ -2,7 +2,7 @@
 import { useState, type DragEvent, type ReactNode } from 'react';
 import { ArrowLeft, Calculator, Check, ChevronRight, FilePenLine, FilePlusCorner, FileText, LayoutGrid, List, Paperclip, Pencil, Plus, Trash, Undo2, X } from 'lucide-react';
 import type { Ctx } from '../App';
-import type { Compravendita, DocumentoCv, PropostaCv, StatoDoc, VisitaCv } from '../types';
+import type { Compravendita, DocumentoCv, ParteCv, PropostaCv, StatoDoc, VisitaCv } from '../types';
 import type { Venditore } from '../calcoli';
 import { VENDITORI } from '../calcoli';
 import { CATEGORIE_CATASTALI } from '../locazioni';
@@ -367,7 +367,7 @@ export function CvScheda({ ctx, c }: { ctx: Ctx; c: Compravendita }) {
             {(['venditore', 'acquirente'] as const).map(ruolo => (
               <section key={ruolo} className="card" style={{ padding: '18px 22px' }}>
                 <span className="parte-ruolo">{ruolo === 'venditore' ? 'Venditori' : 'Acquirenti'}</span>
-                {partiCv(c, ruolo).map(p => (
+                {partiCv(c, ruolo).map((p: ParteCv) => (
                   <div key={p.id} className="stack" style={{ marginTop: 8 }}>
                     <span style={{ fontWeight: 500 }}>{p.nome}{p.quota != null && <span className="small muted">{' · quota '}{String(p.quota).replace('.', ',')}{'%'}</span>}</span>
                     <span className="small muted">{[p.doc, p.tel, p.email].filter(Boolean).join(' · ') || '—'}</span>
@@ -697,7 +697,7 @@ function Proposte({ ctx, c }: { ctx: Ctx; c: Compravendita }) {
         f: {
           titolo: 'Proposta accettata',
           ok: 'Conferma',
-          testo: `Il prezzo concordato diventa ${fmtE(p.importo)}${c.provvigioneAcquirente == null && cfg.provvigionePct ? ` (provvigione acquirente proposta: ${fmtE(Math.round((p.importo * cfg.provvigionePct) / 100))})` : ''}${p.acquirente && !partiCv(c, 'acquirente').some(x => x.nome.toLowerCase() === p.acquirente.toLowerCase()) ? `, ${p.acquirente} viene aggiunto agli acquirenti` : ''} e la trattativa passa a «${labelFase(cfg, 'accettazione')}». Le altre proposte in attesa vengono segnate come rifiutate.`,
+          testo: `Il prezzo concordato diventa ${fmtE(p.importo)}${c.provvigioneAcquirente == null && cfg.provvigionePct ? ` (provvigione acquirente proposta: ${fmtE(Math.round((p.importo * cfg.provvigionePct) / 100))})` : ''}${p.acquirente && !partiCv(c, 'acquirente').some((x: ParteCv) => x.nome.toLowerCase() === p.acquirente.toLowerCase()) ? `, ${p.acquirente} viene aggiunto agli acquirenti` : ''} e la trattativa passa a «${labelFase(cfg, 'accettazione')}». Le altre proposte in attesa vengono segnate come rifiutate.`,
         },
         azione: () => {
           ctx.cv.aggiorna(c.id, x => ({

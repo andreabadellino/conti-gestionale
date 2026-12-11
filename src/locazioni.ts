@@ -2,9 +2,15 @@ import { days, fmtD, numIt, uid } from './logic';
 import { addDays } from './scad';
 import { modelliDefault, normalizzaModelli } from './documenti';
 import { PARAMETRI_DEFAULT, TIPI_LOCAZIONE, mesiTra, registroLocazione, scadenzaAnnualita, slittaAlLavorativo } from './calcoli';
+import type { ParametriFiscali, TipoLocazione } from './calcoli';
+import type { Adempimento, Contratto, Immobile, Locazioni, LocazioniCfg, QuotaProprieta, Soggetto, StatoAdempimento } from './types';
+
+/** Dati grezzi letti dall'archivio (forma non verificata). */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Grezzo = any;
 // Locazioni: regole ricavate dal prototipo "Scadenziario Contratti" (classe Component).
 // ---------- Impostazioni ----------
-export const TIPI_ADEMPIMENTO_DEFAULT = [
+export const TIPI_ADEMPIMENTO_DEFAULT: { key: string; label: string }[] = [
   { key: 'registrazione', label: 'Registrazione contratto' },
   { key: 'imposta', label: 'Imposta di registro annuale' },
   { key: 'istat', label: 'Adeguamento ISTAT canone' },
@@ -15,8 +21,8 @@ export const TIPI_ADEMPIMENTO_DEFAULT = [
   { key: 'cessazione', label: 'Cessazione e restituzione' },
 ];
 /** Tipi che si ripetono ogni anno: completandoli si crea l'annualità successiva. */
-export const RICORRENTI = ['imposta', 'istat'];
-export const locCfgDefault = () => ({
+export const RICORRENTI: string[] = ['imposta', 'istat'];
+export const locCfgDefault = (): LocazioniCfg => ({
   tipologieImmobile: ['Appartamento', 'Villetta', 'Negozio', 'Ufficio', 'Magazzino', 'Box auto'],
   tipiContratto: ['Residenziale 4+4', 'Residenziale 3+2', 'Transitorio 18 mesi', 'Commerciale 6+6', 'Uso foresteria', 'Locazione box'],
   adempimenti: TIPI_ADEMPIMENTO_DEFAULT.map(x => ({ ...x })),
@@ -32,19 +38,19 @@ export const locCfgDefault = () => ({
   modelli: modelliDefault(),
   indiciIstat: [],
 });
-const str = (v, def = '') => (typeof v === 'string' ? v : v == null ? def : String(v));
-const lista = (v, def) => {
+const str = (v: unknown, def = ''): string => (typeof v === 'string' ? v : v == null ? def : String(v));
+const lista = (v: unknown, def: string[]): string[] => {
   const l = Array.isArray(v) ? v.map(x => str(x).trim()).filter(Boolean) : [];
   return l.length ? [...new Set(l)] : def;
 };
-const numN = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
-export function normalizzaLocCfg(x) {
+const numN = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+export function normalizzaLocCfg(x: unknown): LocazioniCfg {
   const d = locCfgDefault();
   if (!x || typeof x !== 'object')
     return d;
-  const o = x;
-  const ad = Array.isArray(o.adempimenti)
-    ? o.adempimenti.filter(a => a && typeof a.key === 'string' && a.key && typeof a.label === 'string').map(a => ({ key: a.key, label: a.label }))
+  const o = x as Grezzo;
+  const ad: { key: string; label: string }[] = Array.isArray(o.adempimenti)
+    ? (o.adempimenti as Grezzo[]).filter(a => a && typeof a.key === 'string' && a.key && typeof a.label === 'string').map(a => ({ key: a.key, label: a.label }))
     : [];
   return {
     tipologieImmobile: lista(o.tipologieImmobile, d.tipologieImmobile),
@@ -52,20 +58,20 @@ export function normalizzaLocCfg(x) {
     adempimenti: ad.length ? ad : d.adempimenti,
     classiEnergetiche: lista(o.classiEnergetiche, d.classiEnergetiche),
     aliquoteImu: Array.isArray(o.aliquoteImu)
-      ? o.aliquoteImu.filter(a => a && typeof a.comune === 'string').map(a => ({ comune: a.comune, anno: Math.round(+a.anno || 0), aliquota: +a.aliquota || 0 }))
+      ? (o.aliquoteImu as Grezzo[]).filter(a => a && typeof a.comune === 'string').map(a => ({ comune: a.comune, anno: Math.round(+a.anno || 0), aliquota: +a.aliquota || 0 }))
       : d.aliquoteImu,
     giorniRegistrazione: Math.max(0, Math.min(365, Math.round(numN(o.giorniRegistrazione) ?? d.giorniRegistrazione))),
     ricorrenti: typeof o.ricorrenti === 'boolean' ? o.ricorrenti : d.ricorrenti,
     notifiche: typeof o.notifiche === 'boolean' ? o.notifiche : d.notifiche,
     modelli: o.modelli === undefined ? d.modelli : normalizzaModelli(o.modelli),
     indiciIstat: Array.isArray(o.indiciIstat)
-      ? o.indiciIstat.filter(x => x && /^\d{4}-\d{2}$/.test(String(x.mese)) && Number.isFinite(+x.variazione)).map(x => ({ mese: String(x.mese), variazione: +x.variazione }))
+      ? (o.indiciIstat as Grezzo[]).filter(x => x && /^\d{4}-\d{2}$/.test(String(x.mese)) && Number.isFinite(+x.variazione)).map(x => ({ mese: String(x.mese), variazione: +x.variazione }))
         .sort((a, b) => b.mese.localeCompare(a.mese))
       : [],
   };
 }
 /** Aliquota IMU (‰) del comune: quella dell'anno più recente; null se non impostata. */
-export function aliquotaComune(cfg, comune) {
+export function aliquotaComune(cfg: LocazioniCfg, comune: string) {
   const c = comune.trim().toLowerCase();
   if (!c)
     return null;
@@ -73,10 +79,10 @@ export function aliquotaComune(cfg, comune) {
   return r ? r.aliquota : null;
 }
 export const CATEGORIE_CATASTALI = ['A/1', 'A/2', 'A/3', 'A/4', 'A/5', 'A/6', 'A/7', 'A/8', 'A/9', 'A/10', 'A/11', 'B/1', 'C/1', 'C/2', 'C/3', 'C/4', 'C/5', 'C/6', 'C/7', 'D', 'D/5'];
-const CAT_PER_TIPOLOGIA = { Appartamento: 'A/2', Villetta: 'A/7', Negozio: 'C/1', Ufficio: 'A/10', Magazzino: 'C/2', 'Box auto': 'C/6' };
-export const categoriaPerTipologia = (t) => CAT_PER_TIPOLOGIA[t] || '';
+const CAT_PER_TIPOLOGIA: Record<string, string> = { Appartamento: 'A/2', Villetta: 'A/7', Negozio: 'C/1', Ufficio: 'A/10', Magazzino: 'C/2', 'Box auto': 'C/6' };
+export const categoriaPerTipologia = (t: string) => CAT_PER_TIPOLOGIA[t] || '';
 /** Moltiplicatore catastale IMU per categoria (rendita rivalutata del 5%). */
-export function moltiplicatore(cat) {
+export function moltiplicatore(cat: string) {
   const c = cat.toUpperCase().replace(/\s/g, '');
   if (!c)
     return null;
@@ -93,7 +99,7 @@ export function moltiplicatore(cat) {
   return null;
 }
 /** IMU annua stimata: rendita × 1,05 × moltiplicatore × aliquota ‰; null se mancano dati. */
-export function imuImmobile(m, cfg) {
+export function imuImmobile(m: Immobile, cfg: LocazioniCfg) {
   const molt = moltiplicatore(m.categoria);
   const aliquota = aliquotaComune(cfg, m.comune);
   if (!m.rc || molt == null || aliquota == null)
@@ -101,60 +107,60 @@ export function imuImmobile(m, cfg) {
   return { imu: Math.round(m.rc * 1.05 * molt * aliquota) / 1000, aliquota, molt };
 }
 // ---------- Normalizzazione ----------
-export const locVuote = () => ({ proprietari: [], inquilini: [], immobili: [], contratti: [] });
-export function nuovoSoggetto(extra = {}) {
+export const locVuote = (): Locazioni => ({ proprietari: [], inquilini: [], immobili: [], contratti: [] });
+export function nuovoSoggetto(extra: Partial<Soggetto> = {}): Soggetto {
   return { id: uid(), nome: '', tipo: 'Persona fisica', doc: '', tel: '', email: '', residenza: '', note: '', ...extra };
 }
-export function nuovoImmobile(extra = {}) {
+export function nuovoImmobile(extra: Partial<Immobile> = {}): Immobile {
   return { id: uid(), proprietari: [], indirizzo: '', civico: '', comune: '', tipologia: '', piano: '', mq: null, vani: '', classe: '', categoria: '', rc: null, foglio: '', particella: '', sub: '', note: '', ...extra };
 }
-function soggetto(x) {
+function soggetto(x: Grezzo): Soggetto {
   return {
     id: str(x.id) || uid(), nome: str(x.nome ?? x.name), tipo: (x.tipo === 'Società' ? 'Società' : 'Persona fisica'),
     doc: str(x.doc), tel: str(x.tel), email: str(x.email), residenza: str(x.residenza), note: str(x.note),
   };
 }
 /** Proprietari con quota; fino alla 2.5 c'era un solo `proprietarioId` (quota 100%). */
-function quote(x) {
+function quote(x: Grezzo): QuotaProprieta[] {
   if (Array.isArray(x.proprietari)) {
-    return x.proprietari.filter(q => q && str(q.id))
+    return (x.proprietari as Grezzo[]).filter(q => q && str(q.id))
       .map(q => ({ id: str(q.id), quota: Number.isFinite(+q.quota) ? Math.max(0, Math.min(100, +q.quota)) : 0 }));
   }
   return str(x.proprietarioId) ? [{ id: str(x.proprietarioId), quota: 100 }] : [];
 }
-function immobile(x) {
-  const { proprietarioId: _old, ...base } = { ...nuovoImmobile(), ...Object.fromEntries(Object.entries(x).filter(([, v]) => typeof v === 'string')) };
+function immobile(x: Grezzo): Immobile {
+  const { proprietarioId: _old, ...base } = { ...nuovoImmobile(), ...Object.fromEntries(Object.entries(x).filter(([, v]) => typeof v === 'string')) } as Immobile & { proprietarioId?: string };
   return { ...base, id: str(x.id) || uid(), proprietari: quote(x), mq: numN(x.mq), rc: numN(x.rc) };
 }
-const STATI_AD = ['da_fare', 'in_corso', 'completato'];
-function adempimento(x) {
-  const stato = STATI_AD.includes(x.stato) ? x.stato : 'da_fare';
+const STATI_AD: StatoAdempimento[] = ['da_fare', 'in_corso', 'completato'];
+function adempimento(x: Grezzo): Adempimento {
+  const stato: StatoAdempimento = STATI_AD.includes(x.stato) ? x.stato : 'da_fare';
   return {
     id: str(x.id) || uid(), tipo: str(x.tipo) || 'custom', etichetta: str(x.etichetta), scadenza: str(x.scadenza),
     stato, completatoIl: stato === 'completato' ? str(x.completatoIl) || null : null, note: str(x.note),
   };
 }
-function contratto(x) {
+function contratto(x: Grezzo): Contratto {
   return {
     id: str(x.id) || uid(), rif: str(x.rif), immobileId: str(x.immobileId), tipo: str(x.tipo),
     // fino alla 2.5 un solo `inquilinoId`
-    inquilini: Array.isArray(x.inquilini) ? [...new Set(x.inquilini.map(v => str(v)).filter(Boolean))] : str(x.inquilinoId) ? [str(x.inquilinoId)] : [],
+    inquilini: Array.isArray(x.inquilini) ? [...new Set((x.inquilini as unknown[]).map(v => str(v)).filter(Boolean))] : str(x.inquilinoId) ? [str(x.inquilinoId)] : [],
     canone: +x.canone || 0, deposito: numN(x.deposito), cedolare: !!x.cedolare,
     inizio: str(x.inizio), scadenza: str(x.scadenza), codiceReg: str(x.codiceReg), stato: x.stato === 'cessato' ? 'cessato' : 'attivo',
     praticaId: str(x.praticaId), note: str(x.note), identificativo: x.identificativo ? str(x.identificativo) : undefined,
-    istatPct: numN(x.istatPct) != null ? Math.max(0, Math.min(100, numN(x.istatPct))) : undefined,
+    istatPct: numN(x.istatPct) != null ? Math.max(0, Math.min(100, numN(x.istatPct)!)) : undefined,
     ultimoIstat: x.ultimoIstat ? str(x.ultimoIstat) : undefined,
-    registro: x.registro && typeof x.registro === 'object' ? (r => ({
-      tipo: TIPI_LOCAZIONE.some(t => t.key === r.tipo) ? r.tipo : 'abitativo', concordato: !!r.concordato, unica: !!r.unica,
+    registro: x.registro && typeof x.registro === 'object' ? ((r: Grezzo) => ({
+      tipo: (TIPI_LOCAZIONE.some(t => t.key === r.tipo) ? r.tipo : 'abitativo') as TipoLocazione, concordato: !!r.concordato, unica: !!r.unica,
     }))(x.registro) : undefined,
-    allegati: Array.isArray(x.allegati) ? x.allegati.filter(a => a && a.file).map(a => ({ nome: str(a.nome), file: str(a.file) })) : undefined,
-    adempimenti: Array.isArray(x.adempimenti) ? x.adempimenti.map(a => adempimento(a)) : [],
-    storico: Array.isArray(x.storico) ? x.storico.map(s => ({ data: str(s.data), testo: str(s.testo) })) : [],
+    allegati: Array.isArray(x.allegati) ? (x.allegati as Grezzo[]).filter(a => a && a.file).map(a => ({ nome: str(a.nome), file: str(a.file) })) : undefined,
+    adempimenti: Array.isArray(x.adempimenti) ? (x.adempimenti as Grezzo[]).map(a => adempimento(a)) : [],
+    storico: Array.isArray(x.storico) ? (x.storico as Grezzo[]).map(s => ({ data: str(s.data), testo: str(s.testo) })) : [],
   };
 }
-export function normalizzaLoc(x) {
-  const o = (x && typeof x === 'object' ? x : {});
-  const arr = (k) => (Array.isArray(o[k]) ? o[k] : []);
+export function normalizzaLoc(x: unknown): Locazioni {
+  const o = (x && typeof x === 'object' ? x : {}) as Record<string, unknown>;
+  const arr = (k: string): Grezzo[] => (Array.isArray(o[k]) ? o[k] : []);
   return {
     proprietari: arr('proprietari').map(soggetto),
     inquilini: arr('inquilini').map(soggetto),
@@ -164,49 +170,56 @@ export function normalizzaLoc(x) {
 }
 export const normalizza = { soggetto, immobile, contratto };
 // ---------- Etichette e ricerche ----------
-export const indirizzoImmobile = (m) => m ? [m.indirizzo, m.civico].filter(Boolean).join(' ') : '—';
-export const etichettaImmobile = (m) => m ? `${indirizzoImmobile(m)}${m.comune ? ', ' + m.comune : ''}` : 'Immobile non trovato';
+export const indirizzoImmobile = (m: Immobile | null | undefined) => m ? [m.indirizzo, m.civico].filter(Boolean).join(' ') : '—';
+export const etichettaImmobile = (m: Immobile | null | undefined) => m ? `${indirizzoImmobile(m)}${m.comune ? ', ' + m.comune : ''}` : 'Immobile non trovato';
 /** Elenco di nomi leggibile: "A", "A e B", "A, B e C". */
-export function elencoNomi(xs, vuoto = '—') {
-  const n = xs.filter((x) => !!x).map(x => x.nome || 'Senza nome');
+export function elencoNomi(xs: (Soggetto | null | undefined)[], vuoto = '—') {
+  const n = xs.filter((x): x is Soggetto => !!x).map(x => x.nome || 'Senza nome');
   return !n.length ? vuoto : n.length === 1 ? n[0] : `${n.slice(0, -1).join(', ')} e ${n[n.length - 1]}`;
 }
 /** Proprietari dell'immobile con la loro quota (in %). */
-export function proprietariDi(loc, imm) {
+export function proprietariDi(loc: Locazioni, imm: Immobile | null | undefined): { s: Soggetto; quota: number }[] {
   return (imm?.proprietari || []).flatMap(q => {
     const s = loc.proprietari.find(p => p.id === q.id);
     return s ? [{ s, quota: q.quota }] : [];
   });
 }
-export const inquiliniDi = (loc, c) => (c?.inquilini || []).map(id => loc.inquilini.find(t => t.id === id)).filter((t) => !!t);
-export const haProprietario = (imm, id) => imm.proprietari.some(q => q.id === id);
-export const haInquilino = (c, id) => c.inquilini.includes(id);
+export const inquiliniDi = (loc: Locazioni, c: Contratto | null | undefined) => (c?.inquilini || []).map(id => loc.inquilini.find(t => t.id === id)).filter((t): t is Soggetto => !!t);
+export const haProprietario = (imm: Immobile, id: string) => imm.proprietari.some(q => q.id === id);
+export const haInquilino = (c: Contratto, id: string) => c.inquilini.includes(id);
 /** Etichetta di quota: "50%", "33,33%". */
-export const fmtQuota = (q) => `${String(Math.round(q * 100) / 100).replace('.', ',')}%`;
-export const sommaQuote = (qs) => Math.round(qs.reduce((a, q) => a + (+q.quota || 0), 0) * 100) / 100;
+export const fmtQuota = (q: number) => `${String(Math.round(q * 100) / 100).replace('.', ',')}%`;
+export const sommaQuote = (qs: QuotaProprieta[]) => Math.round(qs.reduce((a, q) => a + (+q.quota || 0), 0) * 100) / 100;
 /** Quote uguali che sommano 100 (l'ultimo assorbe l'arrotondamento). */
-export function quoteUguali(ids) {
+export function quoteUguali(ids: string[]): QuotaProprieta[] {
   const base = Math.floor((100 / Math.max(1, ids.length)) * 100) / 100;
   return ids.map((id, i) => ({ id, quota: i === ids.length - 1 ? Math.round((100 - base * (ids.length - 1)) * 100) / 100 : base }));
 }
-export function contesto(loc, c) {
+export type Contesto = ReturnType<typeof contesto>;
+export function contesto(loc: Locazioni, c: Contratto) {
   const imm = loc.immobili.find(m => m.id === c.immobileId);
   const props = proprietariDi(loc, imm).map(x => x.s);
   const inqs = inquiliniDi(loc, c);
   // prop/inq: primo intestatario; propNomi/inqNomi: tutti, per le etichette
   return { imm, props, inqs, prop: props[0], inq: inqs[0], propNomi: elencoNomi(props), inqNomi: elencoNomi(inqs) };
 }
-export function labelAdempimento(cfg, a) {
+/** Adempimento con il suo contratto e il contesto (immobile, parti). */
+export interface AdRef extends Contesto {
+  a: Adempimento;
+  c: Contratto;
+}
+export function labelAdempimento(cfg: LocazioniCfg, a: Adempimento) {
   if (a.tipo === 'custom')
     return a.etichetta || 'Adempimento';
   return cfg.adempimenti.find(t => t.key === a.tipo)?.label || TIPI_ADEMPIMENTO_DEFAULT.find(t => t.key === a.tipo)?.label || a.etichetta || a.tipo;
 }
-export const STATO_AD = {
+export const STATO_AD: Record<StatoAdempimento, { label: string; color: string; bg: string }> = {
   da_fare: { label: 'Da fare', color: 'var(--ink-600)', bg: 'var(--paper-100)' },
   in_corso: { label: 'In corso', color: 'var(--info)', bg: 'var(--info-bg)' },
   completato: { label: 'Completato', color: 'var(--success)', bg: 'var(--success-bg)' },
 };
-export const GRUPPI_URGENZA = [
+export type ChiaveUrgenza = 'scadute' | 'settimana' | 'mese' | 'prossime' | 'completate';
+export const GRUPPI_URGENZA: { key: ChiaveUrgenza; label: string; color: string }[] = [
   { key: 'scadute', label: 'Scadute', color: 'var(--danger)' },
   { key: 'settimana', label: 'Questa settimana', color: 'var(--warning)' },
   { key: 'mese', label: 'Entro il mese', color: 'var(--info)' },
@@ -214,7 +227,7 @@ export const GRUPPI_URGENZA = [
   { key: 'completate', label: 'Completate', color: 'var(--success)' },
 ];
 /** Urgenza: giorni residui rispetto a oggi (<0 scaduto; 0 oggi; ≤7 settimana; ≤30 mese). */
-export function urgenza(a, today) {
+export function urgenza(a: Adempimento, today: string): { key: ChiaveUrgenza; label: string; color: string; giorni: number } {
   const d = days(today, a.scadenza);
   if (a.stato === 'completato')
     return { key: 'completate', label: a.completatoIl ? `Completato il ${fmtD(a.completatoIl)}` : 'Completato', color: 'var(--success)', giorni: d };
@@ -229,7 +242,7 @@ export function urgenza(a, today) {
   return { key: 'prossime', label: `Tra ${d} gg`, color: 'var(--ink-500)', giorni: d };
 }
 /** Stato sintetico del contratto (badge nel dettaglio e negli elenchi). */
-export function statoContratto(c, today) {
+export function statoContratto(c: Contratto, today: string) {
   if (c.stato === 'cessato')
     return { label: 'Cessato', color: 'var(--ink-500)', bg: 'var(--paper-100)' };
   const aperti = c.adempimenti.filter(a => a.stato !== 'completato');
@@ -239,20 +252,20 @@ export function statoContratto(c, today) {
     return { label: 'In scadenza', color: 'var(--warning)', bg: 'var(--warning-bg)' };
   return { label: 'In regola', color: 'var(--success)', bg: 'var(--success-bg)' };
 }
-export function tuttiAdempimenti(loc) {
-  const out = [];
+export function tuttiAdempimenti(loc: Locazioni): AdRef[] {
+  const out: AdRef[] = [];
   loc.contratti.forEach(c => {
     const ctx = contesto(loc, c);
     c.adempimenti.forEach(a => out.push({ a, c, ...ctx }));
   });
   return out;
 }
-export function nextRifContratto(contratti) {
+export function nextRifContratto(contratti: Contratto[]) {
   const n = Math.max(0, ...contratti.map(c => parseInt(c.rif.replace(/\D/g, '')) || 0));
   return `Rif. ${n + 1}`;
 }
 /** Impostazioni del registro del contratto; se non indicate si deducono da tipo di contratto e categoria dell'immobile. */
-export function registroContratto(c, imm) {
+export function registroContratto(c: Contratto, imm: Immobile | null | undefined): NonNullable<Contratto['registro']> {
   if (c.registro)
     return c.registro;
   const t = c.tipo.toLowerCase();
@@ -261,7 +274,7 @@ export function registroContratto(c, imm) {
   return { tipo: abit && !/commerc/.test(t) ? 'abitativo' : 'non_abitativo', concordato: /3\s*\+\s*2|concordat|student/.test(t), unica: false };
 }
 /** Durata del contratto in mesi (senza scadenza: 12). */
-export const durataMesi = (c) => {
+export const durataMesi = (c: Contratto) => {
   if (!c.inizio || !c.scadenza || c.scadenza <= c.inizio)
     return 12;
   return Math.max(1, mesiTra(c.inizio, addDays(c.scadenza, 1)));
@@ -270,7 +283,7 @@ export const durataMesi = (c) => {
  * Imposta di registro di un adempimento (registrazione o annualità), con i parametri fiscali:
  * arrotondata all'euro, minimo solo sulla prima annualità, concordato e unica soluzione.
  */
-export function impostaAdempimento(c, a, imm, P = PARAMETRI_DEFAULT) {
+export function impostaAdempimento(c: Contratto, a: Adempimento, imm: Immobile | null | undefined, P: ParametriFiscali = PARAMETRI_DEFAULT) {
   if (c.cedolare || !(c.canone > 0) || !/^\d{4}-\d{2}-\d{2}$/.test(c.inizio) || !/^\d{4}-\d{2}-\d{2}$/.test(a.scadenza))
     return null;
   const rg = registroContratto(c, imm);
@@ -284,11 +297,11 @@ export function impostaAdempimento(c, a, imm, P = PARAMETRI_DEFAULT) {
   return r.annualita[k - 1].imposta;
 }
 // ---------- Operazioni ----------
-export function nuovoAdempimento(extra = {}) {
+export function nuovoAdempimento(extra: Partial<Adempimento> = {}): Adempimento {
   return { id: uid(), tipo: 'comunicazione', etichetta: '', scadenza: '', stato: 'da_fare', completatoIl: null, note: '', ...extra };
 }
 /** Prima annualità successiva a `dopo` (anniversario della decorrenza), entro la scadenza. */
-export function prossimaAnnualita(c, dopo) {
+export function prossimaAnnualita(c: Pick<Contratto, 'inizio' | 'scadenza'>, dopo: string) {
   if (!c.inizio)
     return null;
   const [y, m, d] = c.inizio.split('-').map(Number);
@@ -303,8 +316,8 @@ export function prossimaAnnualita(c, dopo) {
   return null;
 }
 /** Adempimenti proposti alla creazione di un contratto. */
-export function adempimentiIniziali(c, cfg, today) {
-  const out = [];
+export function adempimentiIniziali(c: Contratto, cfg: LocazioniCfg, today: string): Adempimento[] {
+  const out: Adempimento[] = [];
   const registrato = !!c.codiceReg.trim();
   out.push(nuovoAdempimento({
     tipo: 'registrazione', scadenza: slittaAlLavorativo(addDays(c.inizio || today, cfg.giorniRegistrazione)),
@@ -321,12 +334,12 @@ export function adempimentiIniziali(c, cfg, today) {
     out.push(nuovoAdempimento({ tipo: 'scadenza', scadenza: c.scadenza, note: 'Verificare le intenzioni di rinnovo o disdetta' }));
   return out;
 }
-const prossimo = (s) => (s === 'da_fare' ? 'in_corso' : s === 'in_corso' ? 'completato' : 'da_fare');
+const prossimo = (s: StatoAdempimento): StatoAdempimento => (s === 'da_fare' ? 'in_corso' : s === 'in_corso' ? 'completato' : 'da_fare');
 /**
  * Cambia lo stato di un adempimento (senza `stato`: ciclo Da fare → In corso → Completato).
  * Al completamento scrive lo storico e, per i tipi annuali, crea l'annualità successiva.
  */
-export function cambiaStato(c, aid, cfg, today, stato) {
+export function cambiaStato(c: Contratto, aid: string, cfg: LocazioniCfg, today: string, stato?: StatoAdempimento): Contratto {
   const a = c.adempimenti.find(x => x.id === aid);
   if (!a)
     return c;
@@ -355,26 +368,37 @@ export function cambiaStato(c, aid, cfg, today, stato) {
 }
 // ---------- Adeguamento ISTAT ----------
 /** Quota della variazione FOI applicata al canone (0 = nessun adeguamento). Con la cedolare secca non si applica. */
-export const istatPct = (c) => (c.cedolare ? 0 : c.istatPct ?? 75);
+export const istatPct = (c: Contratto) => (c.cedolare ? 0 : c.istatPct ?? 75);
 /** Mese dell'indice di riferimento: quello precedente l'anniversario (es. anniversario 01/11 → ottobre). */
-export function meseRiferimento(ann) {
+export function meseRiferimento(ann: string) {
   const [y, m] = ann.split('-').map(Number);
   const d = new Date(y, m - 2, 1);
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
 }
-export const nomeMese = (mese) => {
+export const nomeMese = (mese: string) => {
   const [y, m] = mese.split('-').map(Number);
   return new Date(y, m - 1, 1).toLocaleDateString('it-IT', { month: 'long', year: 'numeric' });
 };
-export const variazioneIstat = (cfg, mese) => cfg.indiciIstat.find(x => x.mese === mese)?.variazione ?? null;
+export const variazioneIstat = (cfg: LocazioniCfg, mese: string) => cfg.indiciIstat.find(x => x.mese === mese)?.variazione ?? null;
 /** Nuovo canone mensile: canone × (1 + variazione% × quota%), arrotondato ai centesimi. Una variazione negativa riduce il canone solo se `negativo`. */
-export const canoneAdeguato = (canone, variazione, pct, negativo = false) => Math.round(canone * (1 + (Math.max(variazione, negativo ? -Infinity : 0) / 100) * (pct / 100)) * 100) / 100;
+export const canoneAdeguato = (canone: number, variazione: number, pct: number, negativo = false) => Math.round(canone * (1 + (Math.max(variazione, negativo ? -Infinity : 0) / 100) * (pct / 100)) * 100) / 100;
 /**
  * Adeguamenti ISTAT da applicare: per ogni contratto attivo con adeguamento previsto, il primo anniversario
  * non ancora gestito entro i prossimi 30 giorni. Senza storico si considerano solo gli ultimi 60 giorni.
  */
-export function proposteIstat(loc, cfg, today, negativo = false) {
-  const out = [];
+/** Adeguamento ISTAT proposto per un contratto. */
+export interface PropostaIstat {
+  c: Contratto;
+  /** Anniversario da cui decorre l'adeguamento. */
+  ann: string;
+  /** Mese dell'indice FOI di riferimento (AAAA-MM). */
+  mese: string;
+  variazione: number | null;
+  pct: number;
+  nuovo: number | null;
+}
+export function proposteIstat(loc: Locazioni, cfg: LocazioniCfg, today: string, negativo = false): PropostaIstat[] {
+  const out: PropostaIstat[] = [];
   const limite = addDays(today, 30);
   loc.contratti.forEach(c => {
     const pct = istatPct(c);
@@ -391,29 +415,29 @@ export function proposteIstat(loc, cfg, today, negativo = false) {
   return out.sort((a, b) => a.ann.localeCompare(b.ann));
 }
 /** Chiude l'eventuale adempimento ISTAT aperto vicino all'anniversario (con creazione dell'annualità successiva). */
-function chiudiAdempimentoIstat(c, ann, cfg, today) {
+function chiudiAdempimentoIstat(c: Contratto, ann: string, cfg: LocazioniCfg, today: string) {
   const a = c.adempimenti.find(x => x.tipo === 'istat' && x.stato !== 'completato' && Math.abs(days(x.scadenza, ann)) <= 45);
   return a ? cambiaStato(c, a.id, cfg, today, 'completato') : c;
 }
 /** Applica l'adeguamento: nuovo canone, storico e anniversario registrato. */
-export function applicaIstat(c, p, cfg, today, negativo = false) {
+export function applicaIstat(c: Contratto, p: PropostaIstat, cfg: LocazioniCfg, today: string, negativo = false): Contratto {
   if (p.variazione == null)
     return c;
   const nuovo = canoneAdeguato(c.canone, p.variazione, p.pct, negativo);
   const v = String(p.variazione).replace('.', ',');
-  const x = {
+  const x: Contratto = {
     ...c, canone: nuovo, ultimoIstat: p.ann,
     storico: [...c.storico, { data: today, testo: `Canone adeguato ISTAT dal ${fmtD(p.ann)}: da € ${numIt(c.canone, 2)} a € ${numIt(nuovo, 2)} al mese (FOI ${nomeMese(p.mese)} ${p.variazione >= 0 ? '+' : ''}${v}% × ${p.pct}%)` }],
   };
   return chiudiAdempimentoIstat(x, p.ann, cfg, today);
 }
 /** Salta l'adeguamento di quest'anno (canone invariato). */
-export function saltaIstat(c, ann, cfg, today) {
-  const x = { ...c, ultimoIstat: ann, storico: [...c.storico, { data: today, testo: `Adeguamento ISTAT del ${fmtD(ann)} non applicato` }] };
+export function saltaIstat(c: Contratto, ann: string, cfg: LocazioniCfg, today: string): Contratto {
+  const x: Contratto = { ...c, ultimoIstat: ann, storico: [...c.storico, { data: today, testo: `Adeguamento ISTAT del ${fmtD(ann)} non applicato` }] };
   return chiudiAdempimentoIstat(x, ann, cfg, today);
 }
 /** Notifiche ISTAT: il giorno dell'anniversario e 7 giorni prima. */
-export function daNotificareIstat(loc, cfg, today, negativo = false) {
+export function daNotificareIstat(loc: Locazioni, cfg: LocazioniCfg, today: string, negativo = false) {
   return proposteIstat(loc, cfg, today, negativo)
     .map(p => ({ p, n: days(today, p.ann) }))
     .filter(x => x.n === 0 || x.n === 7)
@@ -424,10 +448,10 @@ export function daNotificareIstat(loc, cfg, today, negativo = false) {
   }));
 }
 // ---------- Calendario (.ics) ----------
-const ymd = (iso) => iso.replace(/-/g, '');
-const escIcs = (t) => String(t).replace(/([,;\\])/g, '\\$1').replace(/\n/g, '\\n');
+const ymd = (iso: string) => iso.replace(/-/g, '');
+const escIcs = (t: unknown) => String(t).replace(/([,;\\])/g, '\\$1').replace(/\n/g, '\\n');
 /** File .ics con un evento per adempimento (allarme 7 giorni prima). */
-export function icsAdempimenti(refs, cfg) {
+export function icsAdempimenti(refs: AdRef[], cfg: LocazioniCfg) {
   const stamp = new Date().toISOString().replace(/[-:]/g, '').split('.')[0] + 'Z';
   const ev = refs.flatMap(({ a, c, imm, prop, inq, propNomi, inqNomi }) => {
     const summary = escIcs(`${labelAdempimento(cfg, a)} — ${prop ? propNomi : inq ? inqNomi : c.rif}`);
@@ -443,7 +467,7 @@ export function icsAdempimenti(refs, cfg) {
 }
 // ---------- Notifiche ----------
 /** Adempimenti da notificare oggi: in scadenza oggi o tra 7 giorni. */
-export function daNotificareLoc(loc, cfg, today) {
+export function daNotificareLoc(loc: Locazioni, cfg: LocazioniCfg, today: string) {
   return tuttiAdempimenti(loc)
     .filter(r => r.a.stato !== 'completato' && r.c.stato === 'attivo' && r.a.scadenza)
     .map(r => ({ r, n: days(today, r.a.scadenza) }))
@@ -455,11 +479,11 @@ export function daNotificareLoc(loc, cfg, today) {
   }));
 }
 // ---------- Dati di esempio ----------
-export function seedLocazioni(today) {
+export function seedLocazioni(today: string): Locazioni {
   const cfg = locCfgDefault();
   const persone = ['Rossi Giovanni', 'Ferrero Anna', 'Bianco Piero', 'Gallo Marta', 'Vietti Carlo', 'Bosio Elena', 'Marengo Luca', 'Cravero Silvia'];
   const societa = ['Immobiliare Langhe S.r.l.', 'Tenuta Pollenzo S.s.'];
-  const vie = [
+  const vie: [string, string, string][] = [
     ['Via Rambaudi', '7', 'Bra'], ['Via Vittorio Emanuele', '42', 'Bra'], ['Via Cavour', '18', 'Bra'], ['Piazza Roma', '3', 'Bra'],
     ['Corso IV Novembre', '7', 'Bra'], ['Via Mandelli', '1', 'Alba'], ['Corso Langhe', '60', 'Alba'], ['Via Maestra', '12', 'Alba'],
     ['Via Cuneo', '8', 'Alba'], ['Via Vittorio Veneto', '5', 'Cherasco'], ['Via Roma', '14', 'Pollenzo'], ['Via San Michele', '9', 'Sanfrè'],
@@ -478,7 +502,7 @@ export function seedLocazioni(today) {
   });
   const tipologie = ['Appartamento', 'Appartamento', 'Negozio', 'Ufficio', 'Villetta', 'Box auto', 'Appartamento', 'Magazzino'];
   const quanti = [2, 1, 2, 1, 1, 2, 1, 1, 3, 1];
-  const immobili = [];
+  const immobili: Immobile[] = [];
   let k = 0;
   proprietari.forEach((p, pi) => {
     for (let j = 0; j < quanti[pi]; j++, k++) {
@@ -508,7 +532,7 @@ export function seedLocazioni(today) {
     });
   });
   const scadOff = [-20, 40, 95, 160, 330, 620, 900, 1200];
-  const contratti = [];
+  const contratti: Contratto[] = [];
   let n = 0;
   immobili.forEach((imm, i) => {
     if (i % 7 === 3)
@@ -519,13 +543,13 @@ export function seedLocazioni(today) {
     const cedolare = !comm && i % 3 !== 0;
     const scadenza = addDays(today, scadOff[i % scadOff.length]);
     const inizio = addDays(scadenza, -(comm ? 2190 : 1460));
-    const c = {
+    const c: Contratto = {
       id: uid(), rif: `Rif. ${300 + n}`, immobileId: imm.id, inquilini: [inquilini[n % inquilini.length].id], tipo, canone, deposito: canone * 2, cedolare,
       inizio, scadenza, codiceReg: `${1 + n % 3}T/${String(4000 + (n * 137) % 5800).padStart(6, '0')}/${inizio.slice(0, 4)}`, stato: 'attivo', praticaId: '', note: '',
       adempimenti: [], storico: [{ data: inizio, testo: 'Contratto stipulato e archiviato' }],
     };
     const ad = [nuovoAdempimento({ tipo: 'registrazione', scadenza: addDays(inizio, 18), stato: 'completato', completatoIl: addDays(inizio, 16), note: 'Registrata telematicamente presso l\'Agenzia delle Entrate' })];
-    const pool = [['imposta', -9, 'da_fare'], ['istat', 5, 'da_fare'], ['comunicazione', 2, 'in_corso'], ['cedolare', 14, 'in_corso'], ['imposta', 40, 'da_fare'], ['istat', -3, 'in_corso'], ['comunicazione', 9, 'da_fare'], ['imposta', 75, 'da_fare']];
+    const pool: [string, number, StatoAdempimento][] = [['imposta', -9, 'da_fare'], ['istat', 5, 'da_fare'], ['comunicazione', 2, 'in_corso'], ['cedolare', 14, 'in_corso'], ['imposta', 40, 'da_fare'], ['istat', -3, 'in_corso'], ['comunicazione', 9, 'da_fare'], ['imposta', 75, 'da_fare']];
     for (let j = 0; j < 1 + (n % 2); j++) {
       const [t, off, st] = pool[(n * 3 + j) % pool.length];
       if (t === 'imposta' && cedolare)

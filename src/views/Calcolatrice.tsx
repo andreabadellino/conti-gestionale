@@ -8,7 +8,7 @@ import { indirizzoCv, prezzoCv } from '../compravendite';
 import {
   avvisoTassoLegale, capitaleDaRata, imposteCompravendita, imposteCompromesso, interessiLegali, pianoMutuo, ravvedimentoCompromesso,
   ravvedimentoRegistrazione, ravvedimentoVersamento, registroLocazione, registroProroga, registroRisoluzione, scadenzaRegistrazioneAtto,
-  scadenzeRegistro, sostitutivaMutuo, TIPI_LOCAZIONE, VENDITORI, type TipoLocazione, type Venditore,
+  scadenzeRegistro, sostitutivaMutuo, TIPI_LOCAZIONE, VENDITORI, type MetodoAmmortamento, type TipoLocazione, type Venditore,
 } from '../calcoli';
 import type { Adempimento, Contratto } from '../types';
 import { calcoloVuoto, LocCalcolatrice, type StatoCalcolo } from './LocCalcolatrice';
@@ -759,7 +759,8 @@ function TabMutuo({ s, set }: { s: StatoMutuo; set: (s: StatoMutuo) => void }) {
   let piano: ReturnType<typeof pianoMutuo> | null = null;
   let errore: Error | null = null;
   try {
-    if (s.capitale > 0 && s.anni > 0) piano = pianoMutuo({ capitale: s.capitale, tan: s.tan, anni: s.anni, rateAnno: s.rateAnno, metodo: s.metodo, spese: s.spese });
+    // nel bundle il metodo a quota capitale costante è 'italiano' (pianoMutuo distingue solo 'francese')
+    if (s.capitale > 0 && s.anni > 0) piano = pianoMutuo({ capitale: s.capitale, tan: s.tan, anni: s.anni, rateAnno: s.rateAnno, metodo: s.metodo as MetodoAmmortamento, spese: s.spese });
   } catch (e) {
     errore = e as Error;
   }
