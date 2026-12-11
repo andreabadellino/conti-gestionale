@@ -2,9 +2,16 @@ import { days, fmtD, nextRif, numIt, uid } from './logic';
 import { addDays } from './scad';
 import { normalizzaModelli } from './documenti';
 import { PARAMETRI_DEFAULT, imposteCompravendita, imposteCompromesso, scadenzaRegistrazioneAtto, sostitutivaMutuo } from './calcoli';
+import type { ParametriFiscali, RisultatoAcquisto, Venditore } from './calcoli';
+import type { AppData, Compravendita, CompravenditeCfg, DocumentoCv, ImmobileCv, ModelloContratto, Parte, ParteCv, Pratica, PropostaCv, StatoCv, StatoDoc, VisitaCv, Voce } from './types';
+
+/** Dati grezzi letti dall'archivio (forma non verificata). */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Grezzo = any;
+type FaseCv = CompravenditeCfg['fasi'][number];
 // Compravendite: trattative di vendita con fasi, documenti, visite, proposte e scadenze.
 // ---------- Impostazioni ----------
-export const FASI_DEFAULT = [
+export const FASI_DEFAULT: FaseCv[] = [
   { key: 'incarico', label: 'Incarico', gruppo: 'Acquisizione' },
   { key: 'pubblicazione', label: 'Pubblicato', gruppo: 'Acquisizione' },
   { key: 'visite', label: 'Visite', gruppo: 'In trattativa' },
@@ -16,8 +23,8 @@ export const FASI_DEFAULT = [
   { key: 'concluso', label: 'Rogitato', gruppo: 'Rogitate' },
 ];
 /** Colonne della vista Trattative: fasi consecutive con lo stesso gruppo. */
-export function gruppiFasi(cfg) {
-  const out = [];
+export function gruppiFasi(cfg: CompravenditeCfg) {
+  const out: { nome: string; fasi: FaseCv[] }[] = [];
   cfg.fasi.forEach(f => {
     const g = f.gruppo.trim() || f.label;
     const ult = out[out.length - 1];
@@ -28,8 +35,8 @@ export function gruppiFasi(cfg) {
   });
   return out;
 }
-const D = (gruppo, nome, fornitore, perFase) => ({ gruppo, nome, fornitore, perFase });
-export const DOCUMENTI_DEFAULT = [
+const D = (gruppo: string, nome: string, fornitore: string, perFase: string) => ({ gruppo, nome, fornitore, perFase });
+export const DOCUMENTI_DEFAULT: CompravenditeCfg['documenti'] = [
   D('Immobile', 'Atto di provenienza', 'venditore', 'incarico'),
   D('Immobile', 'Visura catastale', 'agenzia', 'incarico'),
   D('Immobile', 'Planimetria catastale', 'agenzia', 'incarico'),
@@ -46,15 +53,15 @@ export const DOCUMENTI_DEFAULT = [
   D('Acquirente', 'Perizia della banca', 'banca', 'rogito'),
 ];
 export const FORNITORI = ['venditore', 'acquirente', 'agenzia', 'tecnico', 'amministratore', 'notaio', 'banca'];
-export const STATO_DOC = {
+export const STATO_DOC: Record<StatoDoc, { label: string; color: string; bg: string }> = {
   mancante: { label: 'Mancante', color: 'var(--danger)', bg: 'var(--danger-bg, #F6E3DE)' },
   richiesto: { label: 'Richiesto', color: 'var(--warning)', bg: 'var(--warning-bg)' },
   ricevuto: { label: 'Ricevuto', color: 'var(--success)', bg: 'var(--success-bg)' },
   non_necessario: { label: 'Non necessario', color: 'var(--ink-500)', bg: 'var(--paper-100)' },
 };
-export const ESITO_VISITA = { interessato: 'Interessato', da_ricontattare: 'Da ricontattare', non_interessato: 'Non interessato' };
-export const ESITO_PROPOSTA = { in_attesa: 'In attesa', accettata: 'Accettata', rifiutata: 'Rifiutata', controproposta: 'Controproposta', scaduta: 'Scaduta' };
-export const cvCfgDefault = () => ({
+export const ESITO_VISITA: Record<VisitaCv['esito'], string> = { interessato: 'Interessato', da_ricontattare: 'Da ricontattare', non_interessato: 'Non interessato' };
+export const ESITO_PROPOSTA: Record<PropostaCv['esito'], string> = { in_attesa: 'In attesa', accettata: 'Accettata', rifiutata: 'Rifiutata', controproposta: 'Controproposta', scaduta: 'Scaduta' };
+export const cvCfgDefault = (): CompravenditeCfg => ({
   fasi: FASI_DEFAULT.map(f => ({ ...f })),
   documenti: DOCUMENTI_DEFAULT.map(d => ({ ...d })),
   tipologie: ['Appartamento', 'Villetta', 'Casa indipendente', 'Rustico', 'Negozio', 'Ufficio', 'Box auto', 'Terreno'],
@@ -64,22 +71,26 @@ export const cvCfgDefault = () => ({
   notifiche: true,
   modelli: modelliCvDefault(),
 });
-const str = (v) => (typeof v === 'string' ? v : v == null ? '' : String(v));
-const numN = (v) => (v === null || v === undefined || v === '' || !Number.isFinite(+v) ? null : +v);
-const arr = (v, f) => (Array.isArray(v) ? v.filter(x => x && typeof x === 'object').map(x => f(x)) : []);
-export function normalizzaCvCfg(x) {
+const str = (v: unknown): string => (typeof v === 'string' ? v : v == null ? '' : String(v));
+const numN = (v: unknown): number | null => (v === null || v === undefined || v === '' || !Number.isFinite(+(v as number)) ? null : +(v as number));
+const arr = <T>(v: unknown, f: (x: Grezzo) => T): T[] => (Array.isArray(v) ? v.filter(x => x && typeof x === 'object').map(x => f(x)) : []);
+export function normalizzaCvCfg(x: unknown): CompravenditeCfg {
   const d = cvCfgDefault();
   if (!x || typeof x !== 'object')
     return d;
-  const o = x;
+  const o = x as Grezzo;
   // fino alla 2.9.0 le fasi non avevano un gruppo: predefinito per quelle note, altrimenti quello della fase precedente
   let prec = '';
   const fasi = arr(o.fasi, f => ({ key: str(f.key), label: str(f.label), gruppo: str(f.gruppo) })).filter(f => f.key && f.label)
-    .map(f => { const g = f.gruppo.trim() || FASI_DEFAULT.find(x => x.key === f.key)?.gruppo || prec || f.label; prec = g; return { ...f, gruppo: g }; });
+    .map(f => {
+      const g = f.gruppo.trim() || FASI_DEFAULT.find(x => x.key === f.key)?.gruppo || prec || f.label;
+      prec = g;
+      return { ...f, gruppo: g };
+    });
   return {
     fasi: fasi.length ? fasi : d.fasi,
     documenti: Array.isArray(o.documenti) ? arr(o.documenti, z => ({ gruppo: str(z.gruppo) || 'Altro', nome: str(z.nome), fornitore: str(z.fornitore), perFase: str(z.perFase) })).filter(z => z.nome.trim()) : d.documenti,
-    tipologie: Array.isArray(o.tipologie) ? o.tipologie.filter(t => typeof t === 'string' && t.trim()) : d.tipologie,
+    tipologie: Array.isArray(o.tipologie) ? (o.tipologie as unknown[]).filter((t): t is string => typeof t === 'string' && !!t.trim()) : d.tipologie,
     giorniSollecito: Math.max(1, Math.min(120, Math.round(numN(o.giorniSollecito) ?? d.giorniSollecito))),
     provvigionePct: Math.max(0, Math.min(20, numN(o.provvigionePct) ?? d.provvigionePct)),
     faseProvvigioni: typeof o.faseProvvigioni === 'string' ? o.faseProvvigioni : d.faseProvvigioni,
@@ -88,16 +99,16 @@ export function normalizzaCvCfg(x) {
   };
 }
 // ---------- Nuova compravendita e normalizzazione ----------
-export const immobileVuoto = () => ({ indirizzo: '', civico: '', comune: '', tipologia: '', piano: '', mq: null, vani: '', classe: '', categoria: '', rc: null, foglio: '', particella: '', sub: '' });
-export const nuovaParte = (ruolo, extra = {}) => ({ id: uid(), ruolo, nome: '', tipo: 'Persona fisica', doc: '', tel: '', email: '', residenza: '', quota: null, ...extra });
-export const nuovaVisita = (today) => ({ id: uid(), data: today, cliente: '', tel: '', esito: 'interessato', note: '' });
-export const nuovaPropostaCv = (today) => ({ id: uid(), data: today, acquirente: '', importo: 0, deposito: null, validaFino: addDays(today, 7), condizioni: '', esito: 'in_attesa', controproposta: null, note: '' });
-export const documentiDa = (cfg) => cfg.documenti.map(d => ({ id: uid(), ...d, stato: 'mancante', richiestoIl: null, ricevutoIl: null, note: '' }));
-export function nextRifCv(cv) {
+export const immobileVuoto = (): ImmobileCv => ({ indirizzo: '', civico: '', comune: '', tipologia: '', piano: '', mq: null, vani: '', classe: '', categoria: '', rc: null, foglio: '', particella: '', sub: '' });
+export const nuovaParte = (ruolo: ParteCv['ruolo'], extra: Partial<ParteCv> = {}): ParteCv => ({ id: uid(), ruolo, nome: '', tipo: 'Persona fisica', doc: '', tel: '', email: '', residenza: '', quota: null, ...extra });
+export const nuovaVisita = (today: string): VisitaCv => ({ id: uid(), data: today, cliente: '', tel: '', esito: 'interessato', note: '' });
+export const nuovaPropostaCv = (today: string): PropostaCv => ({ id: uid(), data: today, acquirente: '', importo: 0, deposito: null, validaFino: addDays(today, 7), condizioni: '', esito: 'in_attesa', controproposta: null, note: '' });
+export const documentiDa = (cfg: CompravenditeCfg): DocumentoCv[] => cfg.documenti.map(d => ({ id: uid(), ...d, stato: 'mancante', richiestoIl: null, ricevutoIl: null, note: '' }));
+export function nextRifCv(cv: Compravendita[]) {
   const n = Math.max(0, ...cv.map(c => +(c.rif.match(/(\d+)\s*$/)?.[1] || 0)));
   return `CV ${String(n + 1).padStart(3, '0')}`;
 }
-export function nuovaCompravendita(cfg, all, today, extra = {}) {
+export function nuovaCompravendita(cfg: CompravenditeCfg, all: Compravendita[], today: string, extra: Partial<Compravendita> = {}): Compravendita {
   const f0 = cfg.fasi[0]?.key || 'incarico';
   return {
     id: uid(), rif: nextRifCv(all), praticaId: '', agente: '', immobile: { ...immobileVuoto(), tipologia: cfg.tipologie[0] || '' },
@@ -109,11 +120,11 @@ export function nuovaCompravendita(cfg, all, today, extra = {}) {
     ...extra,
   };
 }
-const STATI_CV = ['attiva', 'conclusa', 'persa', 'ritirata'];
-const STATI_DOC = Object.keys(STATO_DOC);
-export function normalizzaCv(x) {
-  const im = (x.immobile && typeof x.immobile === 'object' ? x.immobile : {});
-  const o = (k) => (x[k] && typeof x[k] === 'object' ? x[k] : {});
+const STATI_CV: StatoCv[] = ['attiva', 'conclusa', 'persa', 'ritirata'];
+const STATI_DOC = Object.keys(STATO_DOC) as StatoDoc[];
+export function normalizzaCv(x: Grezzo): Compravendita {
+  const im: Grezzo = (x.immobile && typeof x.immobile === 'object' ? x.immobile : {});
+  const o = (k: string): Grezzo => (x[k] && typeof x[k] === 'object' ? x[k] : {});
   const v = immobileVuoto();
   return {
     id: str(x.id) || uid(), rif: str(x.rif), praticaId: str(x.praticaId), agente: str(x.agente),
@@ -123,7 +134,7 @@ export function normalizzaCv(x) {
     provvigioneVenditore: numN(x.provvigioneVenditore), provvigioneAcquirente: numN(x.provvigioneAcquirente),
     fase: str(x.fase) || 'incarico',
     date: Object.fromEntries(Object.entries(o('date')).filter(([, d]) => typeof d === 'string' && d)),
-    stato: (STATI_CV.includes(str(x.stato)) ? x.stato : 'attiva'), motivo: str(x.motivo),
+    stato: (STATI_CV.includes(str(x.stato) as StatoCv) ? x.stato : 'attiva'), motivo: str(x.motivo),
     incarico: { scadenza: str(o('incarico').scadenza), esclusiva: o('incarico').esclusiva !== false },
     compromesso: { data: str(o('compromesso').data), caparra: numN(o('compromesso').caparra), acconti: numN(o('compromesso').acconti), rogitoEntro: str(o('compromesso').rogitoEntro), registratoIl: str(o('compromesso').registratoIl) },
     rogito: { data: str(o('rogito').data), ora: str(o('rogito').ora), notaio: str(o('rogito').notaio) },
@@ -134,12 +145,12 @@ export function normalizzaCv(x) {
       esito: (Object.keys(ESITO_PROPOSTA).includes(str(z.esito)) ? z.esito : 'in_attesa'), controproposta: numN(z.controproposta), note: str(z.note),
     })),
     documenti: arr(x.documenti, z => ({
-      id: str(z.id) || uid(), gruppo: str(z.gruppo) || 'Altro', nome: str(z.nome), stato: (STATI_DOC.includes(str(z.stato)) ? z.stato : 'mancante'),
+      id: str(z.id) || uid(), gruppo: str(z.gruppo) || 'Altro', nome: str(z.nome), stato: (STATI_DOC.includes(str(z.stato) as StatoDoc) ? z.stato : 'mancante'),
       fornitore: str(z.fornitore), perFase: str(z.perFase), richiestoIl: z.richiestoIl ? str(z.richiestoIl) : null, ricevutoIl: z.ricevutoIl ? str(z.ricevutoIl) : null, note: str(z.note),
       ...(z.allegato && typeof z.allegato === 'object' && z.allegato.file ? { allegato: { nome: str(z.allegato.nome), file: str(z.allegato.file) } } : {}),
     })),
-    fiscale: x.fiscale && typeof x.fiscale === 'object' ? (f => ({
-      venditore: (['privato', 'impresa_esente', 'impresa_iva'].includes(str(f.venditore)) ? f.venditore : 'privato'),
+    fiscale: x.fiscale && typeof x.fiscale === 'object' ? ((f: Grezzo) => ({
+      venditore: (['privato', 'impresa_esente', 'impresa_iva'].includes(str(f.venditore)) ? f.venditore : 'privato') as Venditore,
       primaCasa: f.primaCasa !== false, prezzoValore: f.prezzoValore !== false,
       pertinenze: arr(f.pertinenze, z => ({ categoria: str(z.categoria) || 'C/6', rendita: numN(z.rendita) })),
       notaio: numN(f.notaio),
@@ -148,13 +159,16 @@ export function normalizzaCv(x) {
     storico: arr(x.storico, z => ({ data: str(z.data), testo: str(z.testo) })),
   };
 }
-export const normalizzaCompravendite = (x) => arr(x, normalizzaCv);
+export const normalizzaCompravendite = (x: unknown) => arr(x, normalizzaCv);
 // ---------- Fasi ----------
-export const labelFase = (cfg, key) => cfg.fasi.find(f => f.key === key)?.label || FASI_DEFAULT.find(f => f.key === key)?.label || key;
-export const indiceFase = (cfg, key) => { const i = cfg.fasi.findIndex(f => f.key === key); return i < 0 ? cfg.fasi.length : i; };
-export const prossimaFase = (cfg, c) => cfg.fasi[indiceFase(cfg, c.fase) + 1];
+export const labelFase = (cfg: CompravenditeCfg, key: string) => cfg.fasi.find(f => f.key === key)?.label || FASI_DEFAULT.find(f => f.key === key)?.label || key;
+export const indiceFase = (cfg: CompravenditeCfg, key: string) => {
+  const i = cfg.fasi.findIndex(f => f.key === key);
+  return i < 0 ? cfg.fasi.length : i;
+};
+export const prossimaFase = (cfg: CompravenditeCfg, c: Compravendita): FaseCv | undefined => cfg.fasi[indiceFase(cfg, c.fase) + 1];
 /** Porta la trattativa a una fase: data di raggiungimento, storico, stato concluso all'ultima fase. */
-export function impostaFase(c, cfg, key, today) {
+export function impostaFase(c: Compravendita, cfg: CompravenditeCfg, key: string, today: string): Compravendita {
   if (key === c.fase)
     return c;
   const ultima = cfg.fasi[cfg.fasi.length - 1]?.key;
@@ -166,39 +180,46 @@ export function impostaFase(c, cfg, key, today) {
   };
 }
 // ---------- Documenti ----------
-export const docOk = (d) => d.stato === 'ricevuto' || d.stato === 'non_necessario';
+export const docOk = (d: DocumentoCv) => d.stato === 'ricevuto' || d.stato === 'non_necessario';
 /** Documenti ancora da avere entro la fase indicata (compresi quelli delle fasi precedenti). */
-export function docMancantiPer(c, cfg, fase) {
+export function docMancantiPer(c: Compravendita, cfg: CompravenditeCfg, fase: string) {
   const lim = indiceFase(cfg, fase);
   return c.documenti.filter(d => !docOk(d) && (!d.perFase || indiceFase(cfg, d.perFase) <= lim));
 }
 /** Documenti mancanti per arrivare alla prossima fase (o per la fase attuale se è l'ultima). */
-export const docMancantiProssima = (c, cfg) => docMancantiPer(c, cfg, prossimaFase(cfg, c)?.key || c.fase);
-export const docDaSollecitare = (c, cfg, today) => c.documenti.filter(d => d.stato === 'richiesto' && d.richiestoIl && days(d.richiestoIl, today) >= cfg.giorniSollecito);
+export const docMancantiProssima = (c: Compravendita, cfg: CompravenditeCfg) => docMancantiPer(c, cfg, prossimaFase(cfg, c)?.key || c.fase);
+export const docDaSollecitare = (c: Compravendita, cfg: CompravenditeCfg, today: string) => c.documenti.filter(d => d.stato === 'richiesto' && d.richiestoIl && days(d.richiestoIl, today) >= cfg.giorniSollecito);
 /** Nuovo stato di un documento, con le date di richiesta e ricevimento. */
-export function statoDocumento(d, stato, today) {
+export function statoDocumento(d: DocumentoCv, stato: StatoDoc, today: string): DocumentoCv {
   return { ...d, stato, richiestoIl: stato === 'richiesto' ? d.richiestoIl || today : stato === 'mancante' ? null : d.richiestoIl, ricevutoIl: stato === 'ricevuto' ? d.ricevutoIl || today : null };
 }
 // ---------- Etichette ----------
-export const indirizzoCv = (c) => [c.immobile.indirizzo, c.immobile.civico].filter(Boolean).join(' ') || 'Immobile senza indirizzo';
-export const etichettaCv = (c) => `${indirizzoCv(c)}${c.immobile.comune ? ', ' + c.immobile.comune : ''}`;
-export const partiCv = (c, r) => c.parti.filter(p => p.ruolo === r && p.nome.trim());
-export const nomiParti = (c, r, vuoto = '—') => {
+export const indirizzoCv = (c: Compravendita) => [c.immobile.indirizzo, c.immobile.civico].filter(Boolean).join(' ') || 'Immobile senza indirizzo';
+export const etichettaCv = (c: Compravendita) => `${indirizzoCv(c)}${c.immobile.comune ? ', ' + c.immobile.comune : ''}`;
+export const partiCv = (c: Compravendita, r: ParteCv['ruolo']) => c.parti.filter(p => p.ruolo === r && p.nome.trim());
+export const nomiParti = (c: Compravendita, r: ParteCv['ruolo'], vuoto = '—') => {
   const n = partiCv(c, r).map(p => p.nome);
   return !n.length ? vuoto : n.length === 1 ? n[0] : `${n.slice(0, -1).join(', ')} e ${n[n.length - 1]}`;
 };
-export const prezzoCv = (c) => c.prezzoTrattato ?? c.prezzoRichiesto;
-export const STATO_CV = {
+export const prezzoCv = (c: Compravendita) => c.prezzoTrattato ?? c.prezzoRichiesto;
+export const STATO_CV: Record<StatoCv, { label: string; color: string; bg: string }> = {
   attiva: { label: 'In corso', color: 'var(--info)', bg: 'var(--info-bg)' },
   conclusa: { label: 'Rogitata', color: 'var(--success)', bg: 'var(--success-bg)' },
   persa: { label: 'Persa', color: 'var(--danger)', bg: 'var(--paper-100)' },
   ritirata: { label: 'Ritirata', color: 'var(--ink-500)', bg: 'var(--paper-100)' },
 };
 /** Scadenze delle trattative in corso (incarico, proposte, rogito, mutuo, solleciti dei documenti). */
-export function scadenzeCv(cv, cfg, today) {
-  const out = [];
+/** Scadenza di una trattativa (vista Scadenziario e notifiche). */
+export interface ScadenzaCv {
+  c: Compravendita;
+  data: string;
+  titolo: string;
+  tipo: 'incarico' | 'proposta' | 'registrazione' | 'rogitoEntro' | 'rogito' | 'mutuo' | 'sollecito';
+}
+export function scadenzeCv(cv: Compravendita[], cfg: CompravenditeCfg, today: string): ScadenzaCv[] {
+  const out: ScadenzaCv[] = [];
   cv.filter(c => c.stato === 'attiva').forEach(c => {
-    const prima = (k) => indiceFase(cfg, c.fase) < indiceFase(cfg, k);
+    const prima = (k: string) => indiceFase(cfg, c.fase) < indiceFase(cfg, k);
     if (c.incarico.scadenza && prima('accettazione'))
       out.push({ c, data: c.incarico.scadenza, titolo: `Scadenza incarico${c.incarico.esclusiva ? ' in esclusiva' : ''}`, tipo: 'incarico' });
     c.proposte.filter(p => p.esito === 'in_attesa' && p.validaFino).forEach(p => out.push({ c, data: p.validaFino, titolo: `Validità proposta${p.acquirente ? ' di ' + p.acquirente : ''} (€ ${numIt(p.importo)})`, tipo: 'proposta' }));
@@ -212,12 +233,12 @@ export function scadenzeCv(cv, cfg, today) {
       out.push({ c, data: c.mutuo.scadenzaDelibera, titolo: `Delibera del mutuo${c.mutuo.banca ? ' — ' + c.mutuo.banca : ''}`, tipo: 'mutuo' });
     const sol = docDaSollecitare(c, cfg, today);
     if (sol.length)
-      out.push({ c, data: addDays(sol.map(d => d.richiestoIl).sort()[0], cfg.giorniSollecito), titolo: `Sollecitare ${sol.length === 1 ? sol[0].nome.toLowerCase() : `${sol.length} documenti richiesti`}`, tipo: 'sollecito' });
+      out.push({ c, data: addDays(sol.map(d => d.richiestoIl as string).sort()[0], cfg.giorniSollecito), titolo: `Sollecitare ${sol.length === 1 ? sol[0].nome.toLowerCase() : `${sol.length} documenti richiesti`}`, tipo: 'sollecito' });
   });
   return out.sort((a, b) => a.data.localeCompare(b.data));
 }
 /** Notifiche: scadenze di oggi e tra 7 giorni (solleciti solo il giorno stesso). */
-export function daNotificareCv(cv, cfg, today) {
+export function daNotificareCv(cv: Compravendita[], cfg: CompravenditeCfg, today: string) {
   return scadenzeCv(cv, cfg, today)
     .map(s => ({ s, n: days(today, s.data) }))
     .filter(x => x.n === 0 || (x.n === 7 && x.s.tipo !== 'sollecito'))
@@ -229,17 +250,17 @@ export function daNotificareCv(cv, cfg, today) {
 }
 // ---------- Provvigioni ----------
 /** Voci di provvigione da proporre nella pratica collegata (una per parte con importo). */
-export function vociProvvigione(c) {
-  return [['Venditore', c.provvigioneVenditore, 'venditore'], ['Acquirente', c.provvigioneAcquirente, 'acquirente']]
+export function vociProvvigione(c: Compravendita) {
+  return ([['Venditore', c.provvigioneVenditore, 'venditore'], ['Acquirente', c.provvigioneAcquirente, 'acquirente']] as [string, number | null, ParteCv['ruolo']][])
     .filter(([, imp]) => (imp || 0) > 0)
-    .map(([ruolo, imp, r]) => ({ ruolo, importo: imp, nome: nomiParti(c, r, '') }));
+    .map(([ruolo, imp, r]) => ({ ruolo, importo: imp as number, nome: nomiParti(c, r, '') }));
 }
-export const provvigioneProposta = (c, cfg) => {
+export const provvigioneProposta = (c: Compravendita, cfg: CompravenditeCfg) => {
   const p = prezzoCv(c);
   return p ? Math.round((p * cfg.provvigionePct) / 100) : null;
 };
 // ---------- Stampa unione ----------
-export const CAMPI_CV = [
+export const CAMPI_CV: { k: string; d: string }[] = [
   { k: 'venditori', d: 'Tutti i venditori con C.F. e residenza' }, { k: 'acquirenti', d: 'Tutti gli acquirenti con C.F. e residenza' },
   { k: 'venditore.nome', d: 'Nome del (primo) venditore' }, { k: 'acquirente.nome', d: 'Nome del (primo) acquirente' },
   { k: 'immobile.indirizzo', d: 'Via' }, { k: 'immobile.civico', d: 'Civico' }, { k: 'immobile.comune', d: 'Comune' }, { k: 'immobile.tipologia', d: 'Tipologia' },
@@ -254,11 +275,11 @@ export const CAMPI_CV = [
   { k: 'costi.imposte', d: 'Imposte d\'acquisto stimate (registro, ipotecaria, catastale, IVA)' }, { k: 'costi.totale', d: 'Costi stimati per l\'acquirente (imposte, mutuo, provvigione, notaio)' },
   { k: 'documenti.mancanti', d: 'Elenco dei documenti mancanti' }, { k: 'agente', d: 'Agente' }, { k: 'rif', d: 'Riferimento' }, { k: 'oggi', d: 'Data odierna' },
 ];
-const cf = (doc) => doc.replace(/^\s*(C\.F\.|P\.?\s*IVA)\s*/i, '').trim();
-const parte = (p) => [p.nome, cf(p.doc) ? ` (${p.tipo === 'Società' ? 'P. IVA' : 'C.F.'} ${cf(p.doc)})` : '', p.residenza ? `, ${p.tipo === 'Società' ? 'con sede in' : 'residente in'} ${p.residenza}` : '', p.quota != null ? `, per la quota del ${numIt(p.quota)}%` : ''].join('');
-const elenco = (xs) => (xs.length <= 1 ? xs[0] || '' : `${xs.slice(0, -1).join('; ')} e ${xs[xs.length - 1]}`);
-const eur = (n) => (n == null ? '' : numIt(n, 2));
-export function valoriUnioneCv(c, today, P = PARAMETRI_DEFAULT) {
+const cf = (doc: string) => doc.replace(/^\s*(C\.F\.|P\.?\s*IVA)\s*/i, '').trim();
+const parte = (p: ParteCv) => [p.nome, cf(p.doc) ? ` (${p.tipo === 'Società' ? 'P. IVA' : 'C.F.'} ${cf(p.doc)})` : '', p.residenza ? `, ${p.tipo === 'Società' ? 'con sede in' : 'residente in'} ${p.residenza}` : '', p.quota != null ? `, per la quota del ${numIt(p.quota)}%` : ''].join('');
+const elenco = (xs: string[]) => (xs.length <= 1 ? xs[0] || '' : `${xs.slice(0, -1).join('; ')} e ${xs[xs.length - 1]}`);
+const eur = (n: number | null | undefined) => (n == null ? '' : numIt(n, 2));
+export function valoriUnioneCv(c: Compravendita, today: string, P: ParametriFiscali = PARAMETRI_DEFAULT): Record<string, string> {
   const im = c.immobile;
   const costi = costiAcquirente(c, P);
   const ult = [...c.proposte].sort((a, b) => b.data.localeCompare(a.data))[0];
@@ -280,8 +301,8 @@ export function valoriUnioneCv(c, today, P = PARAMETRI_DEFAULT) {
   };
 }
 let nSez = 0;
-const sz = (label, testo, attiva = true) => ({ id: `c${++nSez}`, label, attiva, testo });
-export function modelliCvDefault() {
+const sz = (label: string, testo: string, attiva = true) => ({ id: `c${++nSez}`, label, attiva, testo });
+export function modelliCvDefault(): ModelloContratto[] {
   nSez = 0;
   return [
     {
@@ -314,8 +335,8 @@ export function modelliCvDefault() {
   ];
 }
 // ---------- Dati di esempio ----------
-export function seedCompravendite(today, cfg = cvCfgDefault()) {
-  const base = [
+export function seedCompravendite(today: string, cfg: CompravenditeCfg = cvCfgDefault()): Compravendita[] {
+  const base: [string, string, string, string, number, number, string, number, string[]][] = [
     ['Via Vittorio Emanuele', '84', 'Bra', 'Appartamento', 95, 189000, 'incarico', -5, ['Gallo Renata']],
     ['Strada Montenera', '12', 'Pocapaglia', 'Casa indipendente', 180, 265000, 'visite', -40, ['Bertola Mauro', 'Bertola Lucia']],
     ['Corso Garibaldi', '7', 'Bra', 'Appartamento', 72, 128000, 'proposta', -60, ['Cravero Paolo']],
@@ -335,11 +356,13 @@ export function seedCompravendite(today, cfg = cvCfgDefault()) {
     });
     let x = c;
     const idx = indiceFase(cfg, fase);
-    cfg.fasi.slice(1, idx + 1).forEach((f, k) => { x = impostaFase(x, cfg, f.key, addDays(ini, 10 * (k + 1))); });
+    cfg.fasi.slice(1, idx + 1).forEach((f, k) => {
+      x = impostaFase(x, cfg, f.key, addDays(ini, 10 * (k + 1)));
+    });
     // documenti: quelli delle fasi già superate ricevuti, uno richiesto da tempo
     x.documenti = x.documenti.map((d, k) => (indiceFase(cfg, d.perFase) <= idx - 1 || (k % 3 === 0 && indiceFase(cfg, d.perFase) <= idx) ? statoDocumento(d, 'ricevuto', addDays(ini, 5)) : k % 4 === 1 ? statoDocumento(d, 'richiesto', addDays(today, -14)) : d));
     if (idx >= indiceFase(cfg, 'visite'))
-      x.visite = [0, 1, 2].slice(0, 1 + (i % 3)).map(k => ({ ...nuovaVisita(addDays(today, -30 + k * 6)), cliente: acquirenti[k], tel: `347 ${2200000 + k * 1111}`, esito: ['interessato', 'da_ricontattare', 'non_interessato'][(i + k) % 3], note: k === 0 ? 'Chiede margine sul prezzo' : '' }));
+      x.visite = [0, 1, 2].slice(0, 1 + (i % 3)).map(k => ({ ...nuovaVisita(addDays(today, -30 + k * 6)), cliente: acquirenti[k], tel: `347 ${2200000 + k * 1111}`, esito: (['interessato', 'da_ricontattare', 'non_interessato'] as const)[(i + k) % 3], note: k === 0 ? 'Chiede margine sul prezzo' : '' }));
     if (idx >= indiceFase(cfg, 'proposta')) {
       const acc = idx >= indiceFase(cfg, 'accettazione');
       x.proposte = [{ ...nuovaPropostaCv(addDays(today, -12)), acquirente: acquirenti[i % 3], importo: Math.round(prezzo * 0.94), deposito: 5000, validaFino: acc ? addDays(today, -5) : addDays(today, 3), condizioni: 'Subordinata alla concessione del mutuo', esito: acc ? 'accettata' : 'in_attesa' }];
@@ -359,18 +382,18 @@ export function seedCompravendite(today, cfg = cvCfgDefault()) {
   });
 }
 /** Aggiunge le provvigioni pattuite alla pratica collegata (creandola se manca) e la collega alla compravendita. */
-export function aggiungiProvvigioni(d, id, today) {
+export function aggiungiProvvigioni(d: AppData, id: string, today: string): AppData {
   const c = d.cv.find(x => x.id === id);
   if (!c)
     return d;
   const voci = vociProvvigione(c);
   const scadenza = c.rogito.data || c.compromesso.rogitoEntro || addDays(today, 30);
-  const voce = (importo) => ({ id: uid(), voce: 'Provvigione', descr: `Compravendita ${c.rif} — ${etichettaCv(c)}`, importo, scadenza, fattura: null, incasso: null, rimborso: 0, modalita: null, agente: null });
+  const voce = (importo: number): Voce => ({ id: uid(), voce: 'Provvigione', descr: `Compravendita ${c.rif} — ${etichettaCv(c)}`, importo, scadenza, fattura: null, incasso: null, rimborso: 0, modalita: null, agente: null });
   let pratiche = d.pratiche;
   let praticaId = c.praticaId;
   const esistente = d.pratiche.find(p => p.id === c.praticaId);
   if (esistente) {
-    let parti = [...esistente.parti];
+    let parti: Parte[] = [...esistente.parti];
     voci.forEach(v => {
       const i = parti.findIndex(pt => pt.ruolo.toLowerCase() === v.ruolo.toLowerCase());
       if (i >= 0)
@@ -381,26 +404,26 @@ export function aggiungiProvvigioni(d, id, today) {
     pratiche = d.pratiche.map(p => (p.id === esistente.id ? { ...p, parti } : p));
   }
   else {
-    const p = {
+    const p: Pratica = {
       id: uid(), rif: nextRif(d.pratiche, today), tipo: 'Compravendita', immobile: etichettaCv(c), agente: c.agente || d.config.agenti[0] || '', aperta: today,
       parti: voci.map(v => ({ ruolo: v.ruolo, nome: v.nome, prov: v.importo, perc: null, rate: [voce(v.importo)] })),
     };
     pratiche = [...d.pratiche, p];
     praticaId = p.id;
   }
-  const rif = pratiche.find(p => p.id === praticaId).rif;
+  const rif = pratiche.find(p => p.id === praticaId)!.rif;
   return {
     ...d, pratiche,
     cv: d.cv.map(x => (x.id === id ? { ...x, praticaId, provvigioniCreate: true, storico: [...x.storico, { data: today, testo: `Provvigioni aggiunte nella pratica ${rif}: ${voci.map(v => `${v.ruolo.toLowerCase()} € ${numIt(v.importo)}`).join(', ')}` }] } : x)),
   };
 }
 // ---------- Costi per l'acquirente ----------
-export const fiscaleCv = (c) => c.fiscale || { venditore: 'privato', primaCasa: true, prezzoValore: true, pertinenze: [], notaio: null };
+export const fiscaleCv = (c: Compravendita): NonNullable<Compravendita['fiscale']> => c.fiscale || { venditore: 'privato', primaCasa: true, prezzoValore: true, pertinenze: [], notaio: null };
 /** Imposte d'acquisto, imposta sostitutiva sul mutuo, provvigione e notaio della trattativa. */
-export function costiAcquirente(c, P = PARAMETRI_DEFAULT) {
+export function costiAcquirente(c: Compravendita, P: ParametriFiscali = PARAMETRI_DEFAULT) {
   const f = fiscaleCv(c);
   const prezzo = prezzoCv(c);
-  let imposte = null, errore = '';
+  let imposte: RisultatoAcquisto | null = null, errore = '';
   if (!prezzo)
     errore = 'Manca il prezzo.';
   else if (!c.immobile.categoria)
@@ -410,7 +433,7 @@ export function costiAcquirente(c, P = PARAMETRI_DEFAULT) {
       imposte = imposteCompravendita({ venditore: f.venditore, prezzo, primaCasa: f.primaCasa, prezzoValore: f.prezzoValore, unita: [{ categoria: c.immobile.categoria, rendita: c.immobile.rc }, ...f.pertinenze] }, P);
     }
     catch (e) {
-      errore = e.message;
+      errore = (e as Error).message;
     }
   }
   const sostitutiva = c.mutuo.necessario && c.mutuo.importo ? sostitutivaMutuo(c.mutuo.importo, f.primaCasa, P) : 0;
