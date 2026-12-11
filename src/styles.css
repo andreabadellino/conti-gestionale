@@ -4692,3 +4692,4 @@ button {
 .cg-voce { display: grid; grid-template-columns: minmax(0, 1fr) 130px 32px; gap: 8px; align-items: center; }
 .cg-tot { display: grid; grid-template-columns: minmax(0, 1fr) 130px; gap: 10px 8px; align-items: center; padding: 12px 0 4px; border-top: var(--border-hairline); }
 .cg-tot b { text-align: right; font-weight: 500; padding-right: 12px; }
+.ad-oltre { display: flex; gap: 10px; align-items: center; justify-content: center; padding: 14px 20px; border-top: var(--border-hairline); }

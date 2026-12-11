@@ -6,9 +6,9 @@ import type { InputHTMLAttributes, ReactNode } from 'react';
 import { Plus, Trash, X } from 'lucide-react';
 import type { Ctx } from '../App';
 import type { Adempimento, AppData, Contratto, Immobile, QuotaProprieta, Soggetto } from '../types';
-import { TIPI_LOCAZIONE } from '../calcoli';
+import { TIPI_LOCAZIONE, aggiungiMesi as aggiungiMesiIso } from '../calcoli';
 import type { TipoLocazione } from '../calcoli';
-import { fmtE2, todayISO, uid } from '../logic';
+import { fmtD, fmtE2, todayISO, uid } from '../logic';
 import { addDays } from '../scad';
 import {
   CATEGORIE_CATASTALI, STATO_AD, adempimentiIniziali, categoriaPerTipologia, contesto, elencoNomi, etichettaImmobile, fmtQuota,
@@ -438,7 +438,6 @@ export function LocForms({ ctx, pila, setPila }: { ctx: Ctx; pila: FormLoc[]; se
         </label>
         <label className="field">Canone mensile (€)<Num value={b.canone || 0} onChange={v => aggiorna({ canone: v ?? 0 })} /></label>
         <label className="field">Deposito cauzionale (€)<Num value={b.deposito ?? null} opzionale onChange={deposito => aggiorna({ deposito })} /></label>
-        <label className="field">Acconto spese mensile (€)<Num value={b.accontoSpese ?? null} opzionale placeholder="nessuno" onChange={n => aggiorna({ accontoSpese: n == null ? undefined : Math.max(0, n) })} /></label>
         <label className="field">
           Data inizio *
           <input className="input" type="date" value={val('inizio')} onChange={e => aggiorna({
@@ -447,6 +446,11 @@ export function LocForms({ ctx, pila, setPila }: { ctx: Ctx; pila: FormLoc[]; se
           })} />
         </label>
         <label className="field">Data scadenza *<input className="input" type="date" value={val('scadenza')} onChange={e => aggiorna({ scadenza: e.target.value })} /></label>
+        <label className="field">Acconto spese mensile (€)<Num value={b.accontoSpese ?? null} opzionale placeholder="nessuno" onChange={n => aggiorna({ accontoSpese: n == null ? undefined : Math.max(0, n) })} /></label>
+        <label className="field">Primo conguaglio spese
+          <input className="input" type="date" value={b.conguaglioDal || ''} onChange={e => aggiorna({ conguaglioDal: e.target.value || undefined })} />
+          <span className="note" style={{ fontSize: 11.5 }}>{b.conguaglioDal ? 'poi ogni 12 mesi' : `vuoto = 12 mesi dall'inizio${/^\d{4}-\d{2}-\d{2}$/.test(val('inizio')) ? ` (${fmtD(aggiungiMesiIso(val('inizio'), 12))})` : ''}`}</span>
+        </label>
         <div className="field">Cedolare secca{scelta('cedolare', [['true', 'Sì'], ['false', 'No']])}</div>
         <label className="field">
           Adeguamento ISTAT

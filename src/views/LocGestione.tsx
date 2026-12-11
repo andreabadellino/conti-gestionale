@@ -4,7 +4,7 @@ import { Plus, Printer, RefreshCw, Trash, Wallet, X } from 'lucide-react';
 import type { Ctx } from '../App';
 import { aggiungiAnni } from '../calcoli';
 import { fmtD, fmtE2 } from '../logic';
-import { contesto, etichettaImmobile, regolaContratto, rinnovaContratto, terminiDisdetta } from '../locazioni';
+import { contesto, etichettaImmobile, primoConguaglio, regolaContratto, rinnovaContratto, terminiDisdetta } from '../locazioni';
 import { addDays } from '../scad';
 import {
   conguagliSpese, gestito, importoRestituzione, interessiDeposito, morosita, nomeMeseBreve, pianoCanoni, registraRestituzione, salvaConguaglio, segnaInteressi,
@@ -210,11 +210,11 @@ export function DepositoContratto({ ctx, c }: { ctx: Ctx; c: Contratto }) {
 /** Prospetto del conguaglio da consegnare all'inquilino (giustificativo). */
 export function stampaConguaglio(ctx: Ctx, c: Contratto, r: Conguaglio) {
   const cx = contesto(ctx.data.loc, c);
-  const mesi = c.accontoSpese ? ` (acconto mensile ${fmtE2(c.accontoSpese)} dal ${fmtD(r.dal)} al ${fmtD(r.al)})` : '';
+  const mesi = c.accontoSpese ? ` (acconto mensile ${fmtE2(c.accontoSpese)})` : '';
   const saldo = r.differenza ?? 0;
   ctx.stampaElenco({
-    titolo: `Conguaglio spese ${r.anno}`,
-    intestazione: [etichettaImmobile(cx.imm), `Locatore: ${cx.propNomi}`, `Conduttore: ${cx.inqNomi}`, `Contratto ${c.rif}${c.codiceReg ? ` · registrato ${c.codiceReg}` : ''} · periodo ${fmtD(r.dal)} – ${fmtD(r.al)}`],
+    titolo: `Conguaglio spese del ${fmtD(r.data)}`,
+    intestazione: [etichettaImmobile(cx.imm), `Locatore: ${cx.propNomi}`, `Conduttore: ${cx.inqNomi}`, `Contratto ${c.rif}${c.codiceReg ? ` · registrato ${c.codiceReg}` : ''}`, `Periodo dal ${fmtD(r.dal)} al ${fmtD(r.al)}`],
     cols: ['Voce', 'Importo'], numeriche: [1],
     righe: [
       ...r.voci.map(v => [v.voce || 'Spesa', fmtE2(v.importo)]),
@@ -231,6 +231,7 @@ function ConguaglioEditor({ ctx, c, r, chiudi }: { ctx: Ctx; c: Contratto; r: Co
   const [voci, setVoci] = useState(r.voci.length ? r.voci : [{ voce: ctx.data.locCfg.vociSpese[0] || '', importo: 0 }]);
   const [acconti, setAcconti] = useState<number | null>(r.accontiManuali ? r.acconti : null);
   const [note, setNote] = useState(r.note);
+  const [data, setData] = useState(r.data);
   useEffect(() => {
     const h = (e: KeyboardEvent) => { if (e.key === 'Escape') chiudi(); };
     window.addEventListener('keydown', h);
@@ -241,20 +242,21 @@ function ConguaglioEditor({ ctx, c, r, chiudi }: { ctx: Ctx; c: Contratto; r: Co
   const saldo = Math.round((totale - acc) * 100) / 100;
   const setVoce = (i: number, patch: Partial<{ voce: string; importo: number }>) => setVoci(voci.map((v, j) => (j === i ? { ...v, ...patch } : v)));
   const salva = () => {
-    aggiorna(ctx, c.id, x => salvaConguaglio(x, r.anno, { voci: voci.filter(v => v.voce.trim() || v.importo), acconti, note: note.trim() }), `Conguaglio ${r.anno} salvato`);
+    aggiorna(ctx, c.id, x => salvaConguaglio(x, r.anno, { voci: voci.filter(v => v.voce.trim() || v.importo), acconti, note: note.trim(), data: data || r.prevista }), 'Conguaglio salvato');
     chiudi();
   };
   return (
     <div className="overlay" onMouseDown={chiudi}>
-      <div className="modal" role="dialog" aria-modal="true" aria-label={`Conguaglio spese ${r.anno}`} onMouseDown={e => e.stopPropagation()} style={{ maxWidth: 620 }}>
+      <div className="modal" role="dialog" aria-modal="true" aria-label={`Conguaglio spese del ${fmtD(r.data)}`} onMouseDown={e => e.stopPropagation()} style={{ maxWidth: 620 }}>
         <div className="modal-head">
           <div className="stack" style={{ gap: 4 }}>
-            <h3>Conguaglio spese {r.anno}</h3>
-            <span className="note">Periodo {fmtD(r.dal)} – {fmtD(r.al)}. Inserisci le spese effettive a carico dell'inquilino, voce per voce.</span>
+            <h3>Conguaglio spese</h3>
+            <span className="note">Periodo dal {fmtD(r.dal)} al {fmtD(r.al)}. Inserisci le spese effettive a carico dell'inquilino, voce per voce.</span>
           </div>
           <button className="icon-btn" onClick={chiudi} aria-label="Chiudi"><X size={18} strokeWidth={1.5} /></button>
         </div>
         <div className="modal-body">
+          <label className="field" style={{ maxWidth: 220 }}>Data del conguaglio<input className="input h36" type="date" value={data} onChange={e => setData(e.target.value)} /></label>
           <datalist id="voci-spese">{ctx.data.locCfg.vociSpese.map(v => <option key={v} value={v} />)}</datalist>
           <div className="cg-voci">
             {voci.map((v, i) => (
@@ -299,15 +301,18 @@ export function SpeseContratto({ ctx, c }: { ctx: Ctx; c: Contratto }) {
       <div className="stack" style={{ gap: 4 }}>
         <h2 className="h2">Spese accessorie e conguaglio</h2>
         <span className="note">
-          {c.accontoSpese ? `Acconto spese ${fmtE2(c.accontoSpese)} al mese, conguagliato per anno solare.` : 'Nessun acconto spese mensile (si imposta da Modifica); il conguaglio si può fare comunque.'}
+          {c.accontoSpese ? `Acconto spese ${fmtE2(c.accontoSpese)} al mese, conguagliato ogni 12 mesi (primo conguaglio il ${fmtD(primoConguaglio(c) || '')}).` : 'Nessun acconto spese mensile (si imposta da Modifica); il conguaglio si può fare comunque.'}
           {' '}Gli acconti si considerano versati per i mesi di contratto; il totale si può correggere.
         </span>
       </div>
       <div className="card">
-        <div className="thead" style={{ gridTemplateColumns: GRIGLIA_SPESE, padding: '10px 20px' }}><span>Anno</span><span className="r">Acconti versati</span><span className="r">Spese effettive</span><span className="r">Conguaglio</span><span /></div>
+        <div className="thead" style={{ gridTemplateColumns: GRIGLIA_SPESE, padding: '10px 20px' }}><span>Conguaglio</span><span className="r">Acconti versati</span><span className="r">Spese effettive</span><span className="r">Saldo</span><span /></div>
         {righe.map(r => (
           <div key={r.anno} className="trow" style={{ gridTemplateColumns: GRIGLIA_SPESE, padding: '8px 20px' }}>
-            <span>{r.anno}</span>
+            <span className="stack" style={{ gap: 0 }}>
+              <span>{fmtD(r.data)}{!r.consuntivo && r.data > ctx.today && <span className="small muted"> · in corso</span>}</span>
+              <span className="small muted">{fmtD(r.dal)} – {fmtD(r.al)}</span>
+            </span>
             <span className="r">{fmtE2(r.acconti)}{r.accontiManuali && <span className="small muted"> *</span>}</span>
             <span className="r">{r.consuntivo == null ? <span className="muted">—</span> : <>{fmtE2(r.consuntivo)}<span className="small muted"> · {r.voci.length === 1 ? '1 voce' : `${r.voci.length} voci`}</span></>}</span>
             <span className="r" style={{ color: r.differenza == null || r.regolatoIl ? undefined : r.differenza > 0 ? 'var(--danger)' : 'var(--success)' }}>
@@ -315,7 +320,7 @@ export function SpeseContratto({ ctx, c }: { ctx: Ctx; c: Contratto }) {
             </span>
             <span style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: 8 }}>
               <button className="btn btn-secondary xs" onClick={() => setAperto(r.anno)}>{r.consuntivo == null ? 'Inserisci spese' : 'Modifica'}</button>
-              {r.consuntivo != null && <button className="btn btn-secondary xs" onClick={() => stampaConguaglio(ctx, c, r)} aria-label={`Stampa prospetto ${r.anno}`}><Printer size={14} strokeWidth={1.5} />Prospetto</button>}
+              {r.consuntivo != null && <button className="btn btn-secondary xs" onClick={() => stampaConguaglio(ctx, c, r)} aria-label={`Stampa prospetto ${fmtD(r.data)}`}><Printer size={14} strokeWidth={1.5} />Prospetto</button>}
               {r.consuntivo != null && (r.regolatoIl
                 ? <button className="link muted" title="Clic per annullare" onClick={() => aggiorna(ctx, c.id, x => salvaConguaglio(x, r.anno, { regolatoIl: null }))}>regolato il {fmtD(r.regolatoIl)}</button>
                 : <button className="btn btn-secondary xs" onClick={() => aggiorna(ctx, c.id, x => salvaConguaglio(x, r.anno, { regolatoIl: ctx.today }), 'Conguaglio regolato')}>Segna regolato</button>)}
@@ -327,4 +332,4 @@ export function SpeseContratto({ ctx, c }: { ctx: Ctx; c: Contratto }) {
     </section>
   );
 }
-const GRIGLIA_SPESE = '70px 130px 190px minmax(0,1fr) 330px';
+const GRIGLIA_SPESE = '190px 120px 180px minmax(0,1fr) 330px';

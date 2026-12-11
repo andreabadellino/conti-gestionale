@@ -2,7 +2,7 @@
 import { days, fmtD, numIt, uid } from './logic';
 import { addDays } from './scad';
 import { modelliDefault, normalizzaModelli } from './documenti';
-import { PARAMETRI_DEFAULT, TIPI_LOCAZIONE, aggiungiAnni, aggiungiMesi, mesiTra, registroLocazione, scadenzaAnnualita, slittaAlLavorativo } from './calcoli';
+import { PARAMETRI_DEFAULT, TIPI_LOCAZIONE, aggiungiAnni, aggiungiGiorni, aggiungiMesi, mesiTra, registroLocazione, scadenzaAnnualita, slittaAlLavorativo } from './calcoli';
 import type { ParametriFiscali, TipoLocazione } from './calcoli';
 import type { Adempimento, Contratto, GestioneContratto, Immobile, Locazioni, LocazioniCfg, QuotaProprieta, RegolaContratto, Soggetto, StatoAdempimento } from './types';
 
@@ -80,7 +80,6 @@ export const locCfgDefault = (): LocazioniCfg => ({
   gestioneDefault: { compensoTipo: 'percentuale', compenso: 8, giorno: 5 },
   avvisoAvvio: true,
   vociSpese: [...VOCI_SPESE_DEFAULT],
-  conguaglioEntro: '03-31',
 });
 const str = (v: unknown, def = ''): string => (typeof v === 'string' ? v : v == null ? def : String(v));
 const lista = (v: unknown, def: string[]): string[] => {
@@ -129,7 +128,6 @@ export function normalizzaLocCfg(x: unknown): LocazioniCfg {
     },
     avvisoAvvio: typeof o.avvisoAvvio === 'boolean' ? o.avvisoAvvio : d.avvisoAvvio,
     vociSpese: Array.isArray(o.vociSpese) ? [...new Set((o.vociSpese as unknown[]).map(v => str(v).trim()).filter(Boolean))] : d.vociSpese,
-    conguaglioEntro: /^(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(str(o.conguaglioEntro)) ? str(o.conguaglioEntro) : d.conguaglioEntro,
   };
 }
 /** Aliquota IMU (‰) del comune: quella dell'anno più recente; null se non impostata. */
@@ -218,13 +216,16 @@ function contratto(x: Grezzo): Contratto {
     allegati: Array.isArray(x.allegati) ? (x.allegati as Grezzo[]).filter(a => a && a.file).map(a => ({ nome: str(a.nome), file: str(a.file) })) : undefined,
     // fino alla 2.12.1 l'acconto spese stava nella gestione degli incassi
     accontoSpese: numN(x.accontoSpese) != null ? Math.max(0, numN(x.accontoSpese)!) : x.gestione && +x.gestione.accontoSpese > 0 ? +x.gestione.accontoSpese : undefined,
+    conguaglioDal: /^\d{4}-\d{2}-\d{2}$/.test(str(x.conguaglioDal)) ? str(x.conguaglioDal) : undefined,
     gestione: x.gestione && typeof x.gestione === 'object' ? gestione(x.gestione) : undefined,
     incassi: Array.isArray(x.incassi) ? (x.incassi as Grezzo[]).filter(i => i && /^\d{4}-\d{2}$/.test(str(i.mese))).map(i => ({
       id: str(i.id) || uid(), mese: str(i.mese), data: str(i.data), importo: +i.importo || 0, modalita: str(i.modalita), note: str(i.note), versatoIl: i.versatoIl ? str(i.versatoIl) : null,
     })) : undefined,
     solleciti: Array.isArray(x.solleciti) ? (x.solleciti as Grezzo[]).filter(z => z && z.data).map(z => ({ data: str(z.data), mesi: Array.isArray(z.mesi) ? z.mesi.map((m: unknown) => str(m)) : [], note: str(z.note) })) : undefined,
     conguagli: Array.isArray(x.conguagli) ? (x.conguagli as Grezzo[]).filter(z => z && Number.isFinite(+z.anno)).map(z => ({
-      anno: Math.round(+z.anno), consuntivo: +z.consuntivo || 0, regolatoIl: z.regolatoIl ? str(z.regolatoIl) : null, note: str(z.note),
+      // 2.12.2: conguaglio per anno solare (anno = anno delle spese), fatto l'anno dopo
+      anno: Math.round(+z.anno) + (/^\d{4}-\d{2}-\d{2}$/.test(str(z.data)) ? 0 : 1), data: /^\d{4}-\d{2}-\d{2}$/.test(str(z.data)) ? str(z.data) : undefined,
+      consuntivo: +z.consuntivo || 0, regolatoIl: z.regolatoIl ? str(z.regolatoIl) : null, note: str(z.note),
       voci: Array.isArray(z.voci) ? (z.voci as Grezzo[]).filter(v => v && typeof v === 'object').map(v => ({ voce: str(v.voce), importo: +v.importo || 0 })) : undefined,
       acconti: numN(z.acconti),
     })) : undefined,
@@ -514,6 +515,48 @@ export function fineContratto(c: Contratto): string {
   return segnato && (!c.scadenza || segnato < c.scadenza) ? segnato : c.scadenza;
 }
 
+/** Data del primo conguaglio delle spese: quella impostata o 12 mesi dopo l'inizio. */
+export function primoConguaglio(c: Contratto): string | null {
+  if (c.conguaglioDal)
+    return c.conguaglioDal;
+  return /^\d{4}-\d{2}-\d{2}$/.test(c.inizio) ? aggiungiMesi(c.inizio, 12) : null;
+}
+
+export interface PeriodoConguaglio {
+  /** Anno della data del conguaglio. */
+  anno: number;
+  /** Data prevista del conguaglio. */
+  data: string;
+  /** Periodo coperto: i 12 mesi che finiscono il giorno prima (il primo parte dall'inizio del contratto). */
+  dal: string;
+  al: string;
+}
+
+/** Annualità di conguaglio iniziate fino a oggi (o fino alla fine del contratto), dalla più vecchia. */
+export function periodiConguaglio(c: Contratto, today: string): PeriodoConguaglio[] {
+  const primo = primoConguaglio(c);
+  if (!primo)
+    return [];
+  const fine = fineContratto(c);
+  const limite = fine && fine < today ? fine : today;
+  const out: PeriodoConguaglio[] = [];
+  for (let k = 0; k < 200; k++) {
+    const data = aggiungiMesi(primo, 12 * k);
+    const dal = k === 0 ? c.inizio : aggiungiMesi(primo, 12 * (k - 1));
+    if (dal > limite)
+      break;
+    const fineP = aggiungiGiorni(data, -1);
+    const al = fine && fine < fineP ? fine : fineP;
+    if (al >= dal)
+      out.push({ anno: +data.slice(0, 4), data, dal, al });
+  }
+  return out;
+}
+
+/** Promemoria di un conguaglio: alla data prevista, o 30 giorni dopo la fine se il contratto termina prima. */
+export const scadenzaConguaglio = (p: PeriodoConguaglio) => (p.al < aggiungiGiorni(p.data, -1) ? aggiungiGiorni(p.al, 30) : p.data);
+export const promemoriaDi = (a: Adempimento, p: PeriodoConguaglio) => a.tipo === 'conguaglio' && (a.note.includes(fmtD(p.dal)) || a.scadenza === scadenzaConguaglio(p));
+
 /** Data di uscita della 2.12.0: i promemoria di disdetta scaduti prima di questa data li aveva creati l'allineamento. */
 const DISDETTE_2_12 = '2026-12-12';
 export function allineaLocazioni(loc: Locazioni, cfg: LocazioniCfg, today: string): { loc: Locazioni; modifiche: number } {
@@ -537,18 +580,12 @@ export function allineaLocazioni(loc: Locazioni, cfg: LocazioniCfg, today: strin
       modifiche += vecchi.length;
       x = { ...x, adempimenti: x.adempimenti.filter(a => !vecchi.includes(a)) };
     }
-    // promemoria del conguaglio spese: anno in corso e anno precedente (se non ancora scaduto)
+    // promemoria del conguaglio spese dell'annualità in corso (non per quelle il cui conguaglio è già passato)
     if (x.accontoSpese) {
-      const anno = +today.slice(0, 4);
-      const fine = fineContratto(x);
-      for (const y of [anno - 1, anno]) {
-        const scad = `${y + 1}-${cfg.conguaglioEntro}`;
-        const tocca = x.inizio && x.inizio <= `${y}-12-31` && (!fine || fine >= `${y}-01-01`);
-        const regolato = x.conguagli?.some(k => k.anno === y && k.regolatoIl);
-        if (!tocca || regolato || (y < anno && scad < today) || x.adempimenti.some(a => a.tipo === 'conguaglio' && a.scadenza.startsWith(`${y + 1}-`)))
-          continue;
+      const p = periodiConguaglio(x, today).at(-1);
+      if (p && scadenzaConguaglio(p) >= today && !x.conguagli?.some(k => k.anno === p.anno && k.regolatoIl) && !x.adempimenti.some(a => promemoriaDi(a, p))) {
         modifiche++;
-        x = { ...x, adempimenti: [...x.adempimenti, nuovoAdempimento({ tipo: 'conguaglio', scadenza: scad, note: `Conguaglio spese ${y}: inserire le spese effettive e consegnare il prospetto all'inquilino` })] };
+        x = { ...x, adempimenti: [...x.adempimenti, nuovoAdempimento({ tipo: 'conguaglio', scadenza: scadenzaConguaglio(p), note: `Conguaglio spese dal ${fmtD(p.dal)} al ${fmtD(p.al)}: inserire le spese effettive e consegnare il prospetto all'inquilino` })] };
       }
     }
     const t = x.stato === 'attivo' && x.scadenza >= today ? terminiDisdetta(x, cfg) : null;
@@ -788,8 +825,10 @@ export function seedLocazioni(today: string): Locazioni {
     if (!comm && imm.tipologia !== 'Box auto' && n % 2 === 0) {
       c.accontoSpese = 40 + (n % 4) * 10;
       if (n === 0) {
-        const y = +today.slice(0, 4) - 1;
-        c.conguagli = [{ anno: y, consuntivo: 642.3, voci: [{ voce: 'Spese condominiali', importo: 318.4 }, { voce: 'Riscaldamento', importo: 241.9 }, { voce: 'Rifiuti (TARI)', importo: 82 }], acconti: null, regolatoIl: `${y + 1}-03-20`, note: '' }];
+        // ultimo conguaglio già passato (anniversario dell'inizio), regolato pochi giorni dopo
+        let data = `${today.slice(0, 4)}${inizio.slice(4)}`;
+        if (data > today) data = `${+today.slice(0, 4) - 1}${inizio.slice(4)}`;
+        c.conguagli = [{ anno: +data.slice(0, 4), data, consuntivo: 642.3, voci: [{ voce: 'Spese condominiali', importo: 318.4 }, { voce: 'Riscaldamento', importo: 241.9 }, { voce: 'Rifiuti (TARI)', importo: 82 }], acconti: null, regolatoIl: addDays(data, 6), note: '' }];
       }
     }
     const ad = [nuovoAdempimento({ tipo: 'registrazione', scadenza: addDays(inizio, 18), stato: 'completato', completatoIl: addDays(inizio, 16), note: 'Registrata telematicamente presso l\'Agenzia delle Entrate' })];

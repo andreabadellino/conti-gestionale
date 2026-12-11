@@ -75,10 +75,15 @@ const FILTRI: [FiltroAdempimenti, string][] = [
   ['completato', 'Completate'],
 ];
 
+/** Orizzonte delle scadenze future mostrate (0 = tutte); le scadute si vedono sempre. */
+const ORIZZONTI: [number, string][] = [[30, '30 giorni'], [60, '60 giorni'], [90, '90 giorni'], [0, 'Tutte']];
+
 export function LocAdempimenti({ ctx }: { ctx: Ctx }) {
   const { data, today } = ctx;
   const [{ filtro }, setFiltri] = usePersistente<{ filtro: FiltroAdempimenti }>('filtri-adempimenti', { filtro: 'presidiare' });
   const [q, setQ] = useState('');
+  const [{ giorni }, setOrizzonte] = usePersistente<{ giorni: number }>('orizzonte-adempimenti', { giorni: 30 });
+  const conOrizzonte = filtro !== 'completato' && giorni > 0;
   // dei contratti cessati restano solo gli adempimenti già avviati o completati
   const tutti: AdRef[] = tuttiAdempimenti(data.loc).filter((r: AdRef) => r.c.stato === 'attivo' || r.a.stato !== 'da_fare');
   const conUrgenza = tutti.map(r => ({ r, u: urgenza(r.a, today) }));
@@ -90,14 +95,16 @@ export function LocAdempimenti({ ctx }: { ctx: Ctx }) {
     fatte: tutti.filter(r => r.a.stato === 'completato' && r.a.completatoIl?.startsWith(meseCorrente)).length,
   };
   const cerca = q.trim().toLowerCase();
-  const visibili = conUrgenza.filter(({ r }) => {
+  const nelFiltro = conUrgenza.filter(({ r }) => {
     if (filtro === 'presidiare' ? r.a.stato === 'completato' : r.a.stato !== filtro) return false;
     return !cerca || `${labelAdempimento(data.locCfg, r.a)} ${r.propNomi} ${r.inqNomi} ${etichettaImmobile(r.imm)} ${r.c.codiceReg} ${r.c.rif} ${r.a.note}`.toLowerCase().includes(cerca);
-  }).sort((x, y) => {
+  });
+  const visibili = nelFiltro.filter(x => !conOrizzonte || x.u.giorni <= giorni).sort((x, y) => {
     if (filtro === 'completato') return (y.r.a.completatoIl || '').localeCompare(x.r.a.completatoIl || '');
     return x.r.a.scadenza.localeCompare(y.r.a.scadenza);
   });
-  const gruppi = GRUPPI_URGENZA.map(g => ({ ...g, items: visibili.filter(x => x.u.key === g.key) })).filter(g => g.items.length);
+  const oltre = nelFiltro.length - visibili.length;
+  const gruppi = GRUPPI_URGENZA.map(g => ({ ...g, label: g.key === 'prossime' && conOrizzonte ? `Entro ${giorni} giorni` : g.label, items: visibili.filter(x => x.u.key === g.key) })).filter(g => g.items.length);
 
   const riquadro = (n: number, label: string, color: string) => (
     <div className="card ad-kpi" style={{ borderLeftColor: color }}>
@@ -116,7 +123,7 @@ export function LocAdempimenti({ ctx }: { ctx: Ctx }) {
         </div>
         <div style={{ display: 'flex', gap: 8 }}>
           <button className="btn btn-secondary pg-btn" onClick={() => ctx.stampaElenco({
-            titolo: 'Adempimenti', intestazione: [`${visibili.length} adempimenti${cerca ? ` · ricerca "${q}"` : ''}`],
+            titolo: 'Adempimenti', intestazione: [`${visibili.length} adempimenti${conOrizzonte ? ` · scadute ed entro ${giorni} giorni` : ''}${cerca ? ` · ricerca "${q}"` : ''}`],
             cols: ['Scadenza', 'Adempimento', 'Contratto', 'Immobile', 'Proprietari', 'Stato', 'Note'],
             righe: [...visibili].sort((x, y) => x.r.a.scadenza.localeCompare(y.r.a.scadenza)).map(({ r }) => [fmtD(r.a.scadenza), labelAdempimento(data.locCfg, r.a), r.c.rif, etichettaImmobile(r.imm), r.propNomi, STATO_AD[r.a.stato].label, r.a.note]),
           })}><Printer size={16} strokeWidth={1.5} />Stampa</button>
@@ -135,6 +142,11 @@ export function LocAdempimenti({ ctx }: { ctx: Ctx }) {
         <div className="seg">
           {FILTRI.map(([k, label]) => <button key={k} className={filtro === k ? 'on' : ''} onClick={() => setFiltri({ filtro: k })}>{label}</button>)}
         </div>
+        {filtro !== 'completato' && (
+          <div className="seg-soft" title="Scadenze future mostrate (le scadute si vedono sempre)">
+            {ORIZZONTI.map(([n, label]) => <button key={n} className={giorni === n ? 'on' : ''} onClick={() => setOrizzonte({ giorni: n })}>{label}</button>)}
+          </div>
+        )}
         <div className="search">
           <Search size={16} strokeWidth={1.5} />
           <input className="input" value={q} onChange={e => setQ(e.target.value)} placeholder="Cerca proprietario, inquilino, via, cod. registrazione…" />
@@ -166,7 +178,13 @@ export function LocAdempimenti({ ctx }: { ctx: Ctx }) {
               {g.items.map(({ r }) => <RigaAdempimento key={r.a.id} ctx={ctx} r={r} />)}
             </div>
           ))}
-          {!gruppi.length && <div className="empty">{cerca ? 'Nessun adempimento corrisponde alla ricerca.' : 'Nessun adempimento in questo stato.'}</div>}
+          {!gruppi.length && <div className="empty">{cerca ? 'Nessun adempimento corrisponde alla ricerca.' : conOrizzonte && oltre ? `Nessun adempimento entro ${giorni} giorni.` : 'Nessun adempimento in questo stato.'}</div>}
+          {conOrizzonte && oltre > 0 && (
+            <div className="ad-oltre">
+              <span className="small muted">{oltre === 1 ? 'Un altro adempimento scade' : `Altri ${oltre} adempimenti scadono`} oltre i {giorni} giorni.</span>
+              <button className="link" onClick={() => setOrizzonte({ giorni: 0 })}>Mostra tutte</button>
+            </div>
+          )}
         </div>
       )}
     </div>

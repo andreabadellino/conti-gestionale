@@ -228,8 +228,10 @@ export interface Contratto {
   registro?: { tipo: TipoLocazione; concordato: boolean; unica: boolean };
   /** Documenti allegati (PDF del contratto, ricevute…) salvati nella cartella dati. */
   allegati?: { nome: string; file: string }[];
-  /** Acconto mensile per le spese accessorie (condominio, utenze…), conguagliato a fine anno. */
+  /** Acconto mensile per le spese accessorie (condominio, utenze…), conguagliato ogni 12 mesi. */
   accontoSpese?: number;
+  /** Data del primo conguaglio delle spese (assente = 12 mesi dopo l'inizio); poi ogni 12 mesi. */
+  conguaglioDal?: string;
   /** Gestione degli incassi del canone (assente = non seguita). */
   gestione?: GestioneContratto;
   /** Pagamenti dei canoni (e degli acconti spese) registrati. */
@@ -273,7 +275,10 @@ export interface IncassoCanone {
   versatoIl: string | null;
 }
 export interface ConguaglioSpese {
+  /** Anno della data del conguaglio (identifica l'annualità). */
   anno: number;
+  /** Data in cui si fa il conguaglio (assente solo negli archivi della 2.12.2, per anno solare). */
+  data?: string;
   /** Spese effettive a carico dell'inquilino (consuntivo): somma delle voci, se presenti. */
   consuntivo: number;
   /** Voci delle spese effettive (condominio, luce, gas, rifiuti…). */
@@ -335,8 +340,6 @@ export interface LocazioniCfg {
   avvisoAvvio: boolean;
   /** Voci proposte per le spese effettive del conguaglio. */
   vociSpese: string[];
-  /** Promemoria del conguaglio dell'anno: entro questo giorno (MM-GG) dell'anno successivo. */
-  conguaglioEntro: string;
 }
 
 // ---------- Compravendite ----------

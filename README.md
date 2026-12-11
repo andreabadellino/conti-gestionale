@@ -32,6 +32,10 @@ Il sorgente originale della versione 2.11.0 è andato perso ed è stato ricostru
 la logica è stata ricompilata in modo identico all'originale e le schermate sono state confrontate pixel per pixel con quelle della 2.11.0 (37 su 38 identiche, l'ultima differiva solo per il percorso della cartella di prova).
 I file recuperati e il bundle decompilato restano in `recuperato/` come riferimento; la procedura è descritta in `tools/RICOSTRUZIONE.md`.
 
+### 2.12.3
+- Conguaglio spese per annualità del contratto: data del primo conguaglio nel contratto (predefinita 12 mesi dopo l'inizio), poi ogni 12 mesi; in ogni conguaglio la data in cui si fa, riportata nel prospetto. Il promemoria scade alla data del conguaglio (tolta l'impostazione generale «entro il 31 marzo»). I conguagli salvati con la 2.12.2 passano all'annualità dell'anno dopo.
+- Adempimenti: si sceglie fino a quando mostrare le prossime scadenze (30, 60, 90 giorni o tutte); le scadute si vedono sempre.
+
 ### 2.12.2
 - Spese accessorie e conguaglio indipendenti dalla gestione incassi: acconto spese mensile nel contratto; conguaglio per anno solare con acconti considerati versati (correggibili), spese effettive per voci (elenco in Impostazioni › Locazioni) e prospetto da stampare per l'inquilino.
 - Promemoria «Conguaglio spese» dell'anno (scadenza impostabile, predefinita 31 marzo dell'anno successivo), completato quando il conguaglio è segnato regolato.

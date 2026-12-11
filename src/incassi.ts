@@ -2,7 +2,8 @@
 // rendiconto per proprietario con il compenso dell'agenzia, deposito cauzionale e conguaglio delle spese.
 import { interessiLegali, PARAMETRI_DEFAULT, type ParametriFiscali } from './calcoli';
 import { days, fmtD, numIt, uid } from './logic';
-import { canoneAl, contesto, etichettaImmobile, fineContratto, proprietariDi, registroContratto, tuttiAdempimenti, type AdRef } from './locazioni';
+import { canoneAl, contesto, etichettaImmobile, fineContratto, periodiConguaglio, primoConguaglio, promemoriaDi, proprietariDi, registroContratto, tuttiAdempimenti, type AdRef, type PeriodoConguaglio } from './locazioni';
+import { aggiungiGiorni, aggiungiMesi } from './calcoli';
 export { fineContratto };
 import type { Contratto, GestioneContratto, Immobile, IncassoCanone, Locazioni, LocazioniCfg, Soggetto } from './types';
 
@@ -266,15 +267,18 @@ export function registraRestituzione(c: Contratto, data: string, trattenute: { n
 // ---------- Spese accessorie: conguaglio annuale ----------
 
 /** Acconti spese incassati nell'anno (quota delle spese su ciascun pagamento). */
-/** Acconti spese dovuti nell'anno: mesi di contratto × acconto mensile (a giorni nei mesi parziali). */
-export function accontiDovutiAnno(c: Contratto, anno: number) {
-  const per = periodoAnno(c, anno);
-  return per && c.accontoSpese ? r2(proRata(per.dal, per.al, () => c.accontoSpese!)) : 0;
+/** Acconti spese dovuti nel periodo: mesi di contratto × acconto mensile (a giorni nei mesi parziali). */
+export function accontiDovuti(c: Contratto, dal: string, al: string) {
+  return c.accontoSpese && al >= dal ? r2(proRata(dal, al, () => c.accontoSpese!)) : 0;
 }
 
 export interface Conguaglio {
+  /** Anno della data del conguaglio (chiave dell'annualità). */
   anno: number;
-  /** Periodo di contratto nell'anno. */
+  /** Data prevista e data effettiva del conguaglio. */
+  prevista: string;
+  data: string;
+  /** Periodo coperto. */
   dal: string;
   al: string;
   /** Acconti calcolati (dovuti = versati) e acconti considerati (eventualmente corretti a mano). */
@@ -289,42 +293,50 @@ export interface Conguaglio {
   note: string;
 }
 
-/** Conguagli per anno solare, dal più recente (ultimi 6 anni di contratto fino all'anno in corso). */
+/** Periodo di un conguaglio salvato fuori dal calendario attuale (es. data del primo conguaglio cambiata). */
+const periodoDaData = (c: Contratto, anno: number, data?: string): PeriodoConguaglio => {
+  const d = data || `${anno}-${(primoConguaglio(c) || '0000-01-01').slice(5)}`;
+  const dal = aggiungiMesi(d, -12);
+  return { anno, data: d, dal: c.inizio > dal ? c.inizio : dal, al: aggiungiGiorni(d, -1) };
+};
+
+/** Conguagli per annualità del contratto, dal più recente (ultime 6 fino a oggi, più quelli salvati). */
 export function conguagliSpese(c: Contratto, today: string): Conguaglio[] {
-  const oggi = +today.slice(0, 4);
-  const anni = new Set<number>((c.conguagli || []).map(x => x.anno));
-  for (let a = Math.max(+c.inizio.slice(0, 4) || oggi, oggi - 5); a <= oggi; a++)
-    if (periodoAnno(c, a))
-      anni.add(a);
-  return [...anni].sort((a, b) => b - a).map(anno => {
-    const k = (c.conguagli || []).find(x => x.anno === anno);
-    const per = periodoAnno(c, anno) ?? { dal: `${anno}-01-01`, al: `${anno}-12-31` };
-    const accontiCalcolati = accontiDovutiAnno(c, anno);
+  const periodi = periodiConguaglio(c, today).slice(-6);
+  (c.conguagli || []).forEach(k => {
+    if (!periodi.some(p => p.anno === k.anno))
+      periodi.push(periodoDaData(c, k.anno, k.data));
+  });
+  return periodi.sort((a, b) => b.anno - a.anno).map(p => {
+    const k = (c.conguagli || []).find(x => x.anno === p.anno);
+    const accontiCalcolati = accontiDovuti(c, p.dal, p.al);
     const acconti = k?.acconti ?? accontiCalcolati;
     const consuntivo = k ? k.consuntivo : null;
     return {
-      anno, ...per, accontiCalcolati, acconti, accontiManuali: k?.acconti != null, voci: k?.voci ?? (k && k.consuntivo ? [{ voce: 'Spese effettive', importo: k.consuntivo }] : []),
+      anno: p.anno, prevista: p.data, data: k?.data || p.data, dal: p.dal, al: p.al, accontiCalcolati, acconti, accontiManuali: k?.acconti != null,
+      voci: k?.voci ?? (k && k.consuntivo ? [{ voce: 'Spese effettive', importo: k.consuntivo }] : []),
       consuntivo, differenza: consuntivo == null ? null : r2(consuntivo - acconti), regolatoIl: k?.regolatoIl ?? null, note: k?.note ?? '',
     };
   });
 }
 
 /**
- * Salva il conguaglio di un anno (voci → spese effettive). Segnandolo regolato si completa il promemoria
- * «Conguaglio spese» dell'anno (quello che scade l'anno successivo).
+ * Salva il conguaglio di un'annualità (voci → spese effettive). Segnandolo regolato si completa
+ * il promemoria «Conguaglio spese» dello stesso periodo.
  */
-export function salvaConguaglio(c: Contratto, anno: number, patch: { voci?: { voce: string; importo: number }[]; acconti?: number | null; regolatoIl?: string | null; note?: string }): Contratto {
+export function salvaConguaglio(c: Contratto, anno: number, patch: { voci?: { voce: string; importo: number }[]; acconti?: number | null; regolatoIl?: string | null; note?: string; data?: string }): Contratto {
   const lista = c.conguagli || [];
+  const p = periodiConguaglio(c, '9999-12-31').find(x => x.anno === anno) ?? periodoDaData(c, anno, lista.find(x => x.anno === anno)?.data);
   const v = lista.find(x => x.anno === anno) || { anno, consuntivo: 0, regolatoIl: null, note: '' };
-  const nuovo = { ...v, ...patch };
+  const nuovo = { ...v, ...patch, data: patch.data || v.data || p.data };
   if (patch.voci)
     nuovo.consuntivo = r2(patch.voci.reduce((t, x) => t + x.importo, 0));
   let adempimenti = c.adempimenti;
   if (patch.regolatoIl !== undefined)
-    adempimenti = adempimenti.map(a => (a.tipo === 'conguaglio' && a.scadenza.startsWith(`${anno + 1}-`)
+    adempimenti = adempimenti.map(a => (promemoriaDi(a, p)
       ? (patch.regolatoIl ? { ...a, stato: 'completato' as const, completatoIl: patch.regolatoIl } : { ...a, stato: 'da_fare' as const, completatoIl: null })
       : a));
-  const storico = patch.regolatoIl ? [...c.storico, { data: patch.regolatoIl, testo: `Conguaglio spese ${anno} regolato` }] : c.storico;
+  const storico = patch.regolatoIl ? [...c.storico, { data: patch.regolatoIl, testo: `Conguaglio spese dal ${fmtD(p.dal)} al ${fmtD(p.al)} regolato` }] : c.storico;
   return { ...c, adempimenti, storico, conguagli: [...lista.filter(x => x.anno !== anno), nuovo].sort((a, b) => a.anno - b.anno) };
 }
 
