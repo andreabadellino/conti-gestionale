@@ -5,10 +5,14 @@ import { Store } from './store';
 import { agenteVoce, fmtD, pill, rimborsoVoce, statoVoce, todayISO, utileVoce } from '../src/logic';
 import { daNotificare } from '../src/scad';
 import { createWorker } from 'tesseract.js';
+import type { Worker } from 'tesseract.js';
 import { daNotificareIstat, daNotificareLoc } from '../src/locazioni';
 import { daNotificareCv } from '../src/compravendite';
 import { backupDovuto, eseguiBackup, normalizzaBackupAuto } from './backupAuto';
+import type { ConfigBackupAuto } from './backupAuto';
 import { Assistente } from './assistente';
+import type { EventoAi } from './assistente';
+import type { AppData, BackupAuto } from '../src/types';
 const TITLE = 'CONTI Gestionale';
 const NOME = 'CONTI Gestionale';
 // %APPDATA%\ContiPagamenti\conti-pagamenti.db
@@ -19,8 +23,8 @@ app.setPath('userData', path.join(app.getPath('appData'), 'Conti Pagamenti'));
 const ICON = path.join(__dirname, '../../build/icon.png');
 // Avviato da Windows all'accesso: resta nell'area di notifica senza aprire la finestra
 const AVVIO_NASCOSTO = process.argv.includes('--nascosto');
-let win = null;
-let tray = null;
+let win: BrowserWindow | null = null;
+let tray: Tray | null = null;
 let uscita = false; // true quando l'utente chiede davvero di chiudere il programma
 let avvisoTrayMostrato = false;
 if (!app.requestSingleInstanceLock())
@@ -56,10 +60,12 @@ function createWindow(mostra = true) {
     },
   });
   // all'avvio la finestra si apre a tutto schermo
-  win.once('ready-to-show', () => { if (mostra) {
-    win?.maximize();
-    win?.show();
-  } });
+  win.once('ready-to-show', () => {
+    if (mostra) {
+      win?.maximize();
+      win?.show();
+    }
+  });
   // Con l'esecuzione in background la chiusura della finestra la nasconde soltanto
   win.on('close', e => {
     if (uscita || !inBackground())
@@ -91,7 +97,7 @@ const inBackground = () => {
     return false;
   }
 };
-function applicaImpostazioni(data) {
+function applicaImpostazioni(data: AppData) {
   const bg = data.scad.avvioAutomatico;
   if (process.platform === 'win32' && app.isPackaged) {
     app.setLoginItemSettings({ openAtLogin: bg, args: ['--nascosto'] });
@@ -110,7 +116,12 @@ function creaTray() {
     tray.setContextMenu(Menu.buildFromTemplate([
       { label: `Apri ${NOME}`, click: () => mostraFinestra() },
       { type: 'separator' },
-      { label: 'Esci', click: () => { uscita = true; app.quit(); } },
+      {
+        label: 'Esci', click: () => {
+          uscita = true;
+          app.quit();
+        },
+      },
     ]));
     tray.on('click', () => mostraFinestra());
   }
@@ -120,7 +131,7 @@ function creaTray() {
 }
 /** Notifiche già inviate oggi, per non ripeterle (file accanto all'archivio). */
 const NOTIF_FILE = path.join(DATA_DIR, 'notifiche-inviate.json');
-function inviate(today) {
+function inviate(today: string): Set<string> {
   try {
     const j = JSON.parse(fs.readFileSync(NOTIF_FILE, 'utf8'));
     if (j.data === today && Array.isArray(j.inviate))
@@ -130,8 +141,8 @@ function inviate(today) {
   return new Set();
 }
 // ---- Riconoscimento del testo (OCR) offline, lingua italiana: il motore resta attivo per qualche minuto
-let ocrW = null;
-let ocrT;
+let ocrW: Promise<Worker> | null = null;
+let ocrT: ReturnType<typeof setTimeout> | undefined;
 function workerOcr() {
   clearTimeout(ocrT);
   if (!ocrW) {
@@ -151,10 +162,14 @@ function workerOcr() {
 }
 function rilasciaOcr() {
   clearTimeout(ocrT);
-  ocrT = setTimeout(() => { const w = ocrW; ocrW = null; w?.then(x => x.terminate()).catch(() => { }); }, 3 * 60_000);
+  ocrT = setTimeout(() => {
+    const w = ocrW;
+    ocrW = null;
+    w?.then(x => x.terminate()).catch(() => { });
+  }, 3 * 60_000);
 }
 function controllaNotifiche() {
-  let data;
+  let data: AppData;
   try {
     data = store.read();
   }
@@ -174,7 +189,7 @@ function controllaNotifiche() {
   ].filter(n => !sent.has(n.id));
   if (!nuove.length)
     return;
-  const apri = (id) => () => {
+  const apri = (id?: string) => () => {
     mostraFinestra();
     const invia = () => win?.webContents.send('apri-attivita', id ?? null);
     if (win?.webContents.isLoading())
@@ -212,14 +227,14 @@ function leggiBackupAuto() {
     return normalizzaBackupAuto(null);
   }
 }
-function scriviBackupAuto(c) {
+function scriviBackupAuto(c: ConfigBackupAuto) {
   try {
     fs.writeFileSync(BACKUP_AUTO_FILE, JSON.stringify(c, null, 2));
   }
   catch { /* ignora */ }
 }
 /** Esegue il backup se è il momento (o subito con `forza`); un nuovo errore viene segnalato con una notifica. */
-function backupAutomatico(forza = false) {
+function backupAutomatico(forza = false): ConfigBackupAuto {
   const c = leggiBackupAuto();
   if (!forza && !backupDovuto(c, new Date()))
     return c;
@@ -234,9 +249,9 @@ function backupAutomatico(forza = false) {
   }
   return r;
 }
-function csv(data) {
+function csv(data: AppData) {
   const today = todayISO();
-  const q = (v) => {
+  const q = (v: unknown) => {
     const s = String(v);
     return /[";\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
   };
@@ -259,13 +274,13 @@ function csv(data) {
 }
 function registerIpc() {
   ipcMain.handle('data:load', () => ({ ...store.read(), dbPath: store.file }));
-  ipcMain.handle('data:save', (_e, data) => {
+  ipcMain.handle('data:save', (_e, data: AppData) => {
     store.write(data);
     applicaImpostazioni(data);
     return true;
   });
   // Salvataggio sincrono usato alla chiusura della finestra (modifiche ancora in attesa)
-  ipcMain.on('data:saveSync', (e, data) => {
+  ipcMain.on('data:saveSync', (e, data: AppData) => {
     try {
       store.write(data);
       e.returnValue = true;
@@ -274,8 +289,8 @@ function registerIpc() {
       e.returnValue = false;
     }
   });
-  ipcMain.handle('scad:export', async (_e, json) => {
-    const r = await dialog.showSaveDialog(win, {
+  ipcMain.handle('scad:export', async (_e, json: unknown) => {
+    const r = await dialog.showSaveDialog(win!, {
       title: 'Esporta attività',
       defaultPath: path.join(app.getPath('documents'), `scadenziario-${todayISO()}.json`),
       filters: [{ name: 'JSON', extensions: ['json'] }],
@@ -286,8 +301,8 @@ function registerIpc() {
     return r.filePath;
   });
   // File JSON generici (backup dei progetti)
-  ipcMain.handle('json:save', async (_e, nome, titolo, json) => {
-    const r = await dialog.showSaveDialog(win, {
+  ipcMain.handle('json:save', async (_e, nome: string, titolo: string, json: unknown) => {
+    const r = await dialog.showSaveDialog(win!, {
       title: titolo,
       defaultPath: path.join(app.getPath('documents'), nome),
       filters: [{ name: 'JSON', extensions: ['json'] }],
@@ -297,8 +312,8 @@ function registerIpc() {
     fs.writeFileSync(r.filePath, JSON.stringify(json, null, 2), 'utf8');
     return r.filePath;
   });
-  ipcMain.handle('ics:save', async (_e, nome, testo) => {
-    const r = await dialog.showSaveDialog(win, {
+  ipcMain.handle('ics:save', async (_e, nome: string, testo: string) => {
+    const r = await dialog.showSaveDialog(win!, {
       title: 'Esporta promemoria per il calendario',
       defaultPath: path.join(app.getPath('documents'), nome),
       filters: [{ name: 'Calendario (iCalendar)', extensions: ['ics'] }],
@@ -308,17 +323,17 @@ function registerIpc() {
     fs.writeFileSync(r.filePath, testo, 'utf8');
     return r.filePath;
   });
-  ipcMain.handle('file:save', async (_e, nome, titolo, dati, filtro) => {
-    const r = await dialog.showSaveDialog(win, { title: titolo, defaultPath: path.join(app.getPath('documents'), nome), filters: [filtro] });
+  ipcMain.handle('file:save', async (_e, nome: string, titolo: string, dati: Uint8Array | string, filtro: Electron.FileFilter) => {
+    const r = await dialog.showSaveDialog(win!, { title: titolo, defaultPath: path.join(app.getPath('documents'), nome), filters: [filtro] });
     if (r.canceled || !r.filePath)
       return null;
-    fs.writeFileSync(r.filePath, Buffer.from(dati));
+    fs.writeFileSync(r.filePath, Buffer.from(dati as Uint8Array));
     return r.filePath;
   });
-  ipcMain.handle('file:open-path', async (_e, p) => shell.openPath(p));
+  ipcMain.handle('file:open-path', async (_e, p: string) => shell.openPath(p));
   // ---- Importazione contratti: lettura file, riconoscimento del testo (OCR) e documenti allegati
   ipcMain.handle('pdf:scegli', async () => {
-    const r = await dialog.showOpenDialog(win, {
+    const r = await dialog.showOpenDialog(win!, {
       title: 'Scegli contratto, ricevuta di registrazione o proroga', properties: ['openFile', 'multiSelections'],
       filters: [{ name: 'PDF o immagini', extensions: ['pdf', 'png', 'jpg', 'jpeg', 'tif', 'tiff'] }],
     });
@@ -326,14 +341,14 @@ function registerIpc() {
       return [];
     return r.filePaths.map(p => ({ nome: path.basename(p), percorso: p, dati: new Uint8Array(fs.readFileSync(p)) }));
   });
-  ipcMain.handle('ocr', async (_e, img) => {
+  ipcMain.handle('ocr', async (_e, img: Uint8Array) => {
     const w = await workerOcr();
     const { data } = await w.recognize(Buffer.from(img));
     rilasciaOcr();
     return { testo: data.text, confidenza: Math.round(data.confidence) };
   });
   const DOC_DIR = path.join(store.dir, 'documenti');
-  ipcMain.handle('allegati:salva', (_e, contrattoId, files) => {
+  ipcMain.handle('allegati:salva', (_e, contrattoId: string, files: { nome: string; percorso?: string; dati?: Uint8Array }[]) => {
     const dir = path.join(DOC_DIR, contrattoId.replace(/[^\w-]/g, ''));
     fs.mkdirSync(dir, { recursive: true });
     return files.map(f => {
@@ -344,16 +359,26 @@ function registerIpc() {
       if (f.percorso)
         fs.copyFileSync(f.percorso, path.join(dir, nome));
       else
-        fs.writeFileSync(path.join(dir, nome), Buffer.from(f.dati));
+        fs.writeFileSync(path.join(dir, nome), Buffer.from(f.dati!));
       return { nome, file: path.relative(DOC_DIR, path.join(dir, nome)) };
     });
   });
-  const dentro = (rel) => { const p = path.resolve(DOC_DIR, rel); return p.startsWith(DOC_DIR + path.sep) ? p : null; };
-  ipcMain.handle('allegati:apri', (_e, rel) => { const p = dentro(rel); return p ? shell.openPath(p) : 'percorso non valido'; });
-  ipcMain.handle('allegati:elimina', (_e, rel) => { const p = dentro(rel); if (p && fs.existsSync(p))
-    fs.unlinkSync(p); return true; });
-  ipcMain.handle('json:open', async (_e, titolo) => {
-    const r = await dialog.showOpenDialog(win, { title: titolo, properties: ['openFile'], filters: [{ name: 'JSON', extensions: ['json'] }] });
+  const dentro = (rel: string) => {
+    const p = path.resolve(DOC_DIR, rel);
+    return p.startsWith(DOC_DIR + path.sep) ? p : null;
+  };
+  ipcMain.handle('allegati:apri', (_e, rel: string) => {
+    const p = dentro(rel);
+    return p ? shell.openPath(p) : 'percorso non valido';
+  });
+  ipcMain.handle('allegati:elimina', (_e, rel: string) => {
+    const p = dentro(rel);
+    if (p && fs.existsSync(p))
+      fs.unlinkSync(p);
+    return true;
+  });
+  ipcMain.handle('json:open', async (_e, titolo: string) => {
+    const r = await dialog.showOpenDialog(win!, { title: titolo, properties: ['openFile'], filters: [{ name: 'JSON', extensions: ['json'] }] });
     if (r.canceled || !r.filePaths[0])
       return null;
     try {
@@ -364,7 +389,7 @@ function registerIpc() {
     }
   });
   ipcMain.handle('scad:import', async () => {
-    const r = await dialog.showOpenDialog(win, {
+    const r = await dialog.showOpenDialog(win!, {
       title: 'Importa attività',
       properties: ['openFile'],
       filters: [{ name: 'JSON', extensions: ['json'] }],
@@ -380,7 +405,7 @@ function registerIpc() {
   });
   ipcMain.handle('data:openFolder', () => shell.openPath(store.dir));
   ipcMain.handle('backup:export', async () => {
-    const r = await dialog.showSaveDialog(win, {
+    const r = await dialog.showSaveDialog(win!, {
       title: 'Esporta backup',
       defaultPath: path.join(app.getPath('documents'), `Backup CONTI Gestionale ${stamp()}.db`),
       filters: [{ name: 'Archivio CONTI Gestionale', extensions: ['db'] }],
@@ -391,14 +416,14 @@ function registerIpc() {
     return r.filePath;
   });
   ipcMain.handle('backup:import', async () => {
-    const r = await dialog.showOpenDialog(win, {
+    const r = await dialog.showOpenDialog(win!, {
       title: 'Ripristina da backup',
       properties: ['openFile'],
       filters: [{ name: 'Archivio CONTI Gestionale', extensions: ['db'] }],
     });
     if (r.canceled || !r.filePaths[0])
       return null;
-    const conferma = await dialog.showMessageBox(win, {
+    const conferma = await dialog.showMessageBox(win!, {
       type: 'warning',
       title: 'Ripristina da backup',
       message: 'Sostituire l\'archivio attuale con il backup selezionato?',
@@ -417,20 +442,23 @@ function registerIpc() {
     }
   });
   ipcMain.handle('backupAuto:get', () => ({ ...leggiBackupAuto(), esiste: !!leggiBackupAuto().cartella && fs.existsSync(leggiBackupAuto().cartella) }));
-  ipcMain.handle('backupAuto:set', (_e, patch) => {
+  ipcMain.handle('backupAuto:set', (_e, patch: Partial<BackupAuto>) => {
     const c = normalizzaBackupAuto({ ...leggiBackupAuto(), ...patch, ultimo: leggiBackupAuto().ultimo, errore: patch.cartella !== undefined ? null : leggiBackupAuto().errore });
     scriviBackupAuto(c);
     const r = c.attivo ? backupAutomatico() : c;
     return { ...r, esiste: !!r.cartella && fs.existsSync(r.cartella) };
   });
   ipcMain.handle('backupAuto:cartella', async () => {
-    const r = await dialog.showOpenDialog(win, { title: 'Cartella per il backup automatico', properties: ['openDirectory', 'createDirectory'], defaultPath: leggiBackupAuto().cartella || app.getPath('documents') });
+    const r = await dialog.showOpenDialog(win!, { title: 'Cartella per il backup automatico', properties: ['openDirectory', 'createDirectory'], defaultPath: leggiBackupAuto().cartella || app.getPath('documents') });
     return r.canceled || !r.filePaths[0] ? null : r.filePaths[0];
   });
-  ipcMain.handle('backupAuto:esegui', () => { const r = backupAutomatico(true); return { ...r, esiste: !!r.cartella && fs.existsSync(r.cartella) }; });
+  ipcMain.handle('backupAuto:esegui', () => {
+    const r = backupAutomatico(true);
+    return { ...r, esiste: !!r.cartella && fs.existsSync(r.cartella) };
+  });
   ipcMain.handle('backupAuto:apri', () => shell.openPath(leggiBackupAuto().cartella));
   ipcMain.handle('ai:stato', () => assistente.stato());
-  ipcMain.handle('ai:chiave', async (_e, k) => {
+  ipcMain.handle('ai:chiave', async (_e, k: string | null) => {
     try {
       return await assistente.impostaChiave(k);
     }
@@ -438,12 +466,20 @@ function registerIpc() {
       return { errore: e instanceof Error ? e.message : String(e) };
     }
   });
-  ipcMain.handle('ai:modello', (_e, m) => assistente.impostaModello(m));
-  ipcMain.handle('ai:nuova', () => { assistente.nuova(); return true; });
-  ipcMain.handle('ai:interrompi', () => { assistente.interrompi(); return true; });
-  ipcMain.handle('ai:invia', async (e, testo, dati, today) => {
-    await assistente.invia(testo, dati, today, ev => { if (!e.sender.isDestroyed())
-      e.sender.send('ai:evento', ev); });
+  ipcMain.handle('ai:modello', (_e, m: string) => assistente.impostaModello(m));
+  ipcMain.handle('ai:nuova', () => {
+    assistente.nuova();
+    return true;
+  });
+  ipcMain.handle('ai:interrompi', () => {
+    assistente.interrompi();
+    return true;
+  });
+  ipcMain.handle('ai:invia', async (e, testo: string, dati: AppData, today: string) => {
+    await assistente.invia(testo, dati, today, (ev: EventoAi) => {
+      if (!e.sender.isDestroyed())
+        e.sender.send('ai:evento', ev);
+    });
     return true;
   });
   ipcMain.handle('export:csv', async () => {
@@ -477,7 +513,9 @@ app.whenReady().then(async () => {
   setTimeout(() => backupAutomatico(), 60_000);
   setInterval(() => backupAutomatico(), 60 * 60_000);
 });
-app.on('before-quit', () => { uscita = true; });
+app.on('before-quit', () => {
+  uscita = true;
+});
 app.on('window-all-closed', () => {
   if (!inBackground())
     app.quit();
