@@ -4,7 +4,10 @@ import { api, isDesktop } from './api';
 import { days, fmtD, fmtE, praticheAnno, statoVoce, todayISO } from './logic';
 import { addDays, dd, nuovaAttivita as creaAttivitaScad } from './scad';
 import { impostaCfgProgetti, progettoVuoto, statoMeta } from './progetti';
-import { cambiaStato, icsAdempimenti, proposteIstat, seedLocazioni, tuttiAdempimenti } from './locazioni';
+import { allineaLocazioni, cambiaStato, icsAdempimenti, proposteIstat, seedLocazioni, tuttiAdempimenti } from './locazioni';
+import { morosita } from './incassi';
+import { LocIncassi } from './views/LocIncassi';
+import { LocReport } from './views/LocReport';
 import { aggiungiProvvigioni, etichettaCv, impostaFase, indiceFase, labelFase, nuovaCompravendita, seedCompravendite, vociProvvigione } from './compravendite';
 import type { AppData, Attivita, Compravendita, Contratto, Progetto, Soggetto } from './types';
 import type { Ctx, View } from './ctx';
@@ -20,7 +23,7 @@ import { Portafoglio } from './views/Portafoglio';
 import { Home } from './views/Home';
 import { ProgettoScheda } from './views/ProgettoScheda';
 import { ProgettoEditor } from './views/ProgettoEditor';
-import { AreaStampa, type TipoStampa } from './views/Stampa';
+import { AreaStampa, type ElencoStampa, type TipoStampa } from './views/Stampa';
 import { MenuNuovo } from './views/MenuNuovo';
 import { calcoloVuoto, precompila, type StatoCalcolo } from './views/LocCalcolatrice';
 import { acqDaCv, Calcolatrice, prelDaCv, ravDaAdempimento, statoCalcVuoto, type StatoCalc } from './views/Calcolatrice';
@@ -51,7 +54,7 @@ function useToday() {
   return today;
 }
 
-type Stampa = { tipo: TipoStampa; id?: string; modo?: 'situazione' | 'storico'; calcolo?: StatoCalcolo; doc?: DocContratto };
+type Stampa = { tipo: TipoStampa; id?: string; modo?: 'situazione' | 'storico'; calcolo?: StatoCalcolo; doc?: DocContratto; elenco?: ElencoStampa };
 
 export default function App() {
   const today = useToday();
@@ -98,9 +101,13 @@ export default function App() {
 
   useEffect(() => {
     api.load().then(({ dbPath, ...rest }) => {
-      dataRef.current = rest;
-      setData(rest);
+      // dati salvati con versioni precedenti: scadenze dell'imposta annuale e promemoria della disdetta
+      const { loc, modifiche } = allineaLocazioni(rest.loc, rest.locCfg, todayISO());
+      const d = modifiche ? { ...rest, loc } : rest;
+      dataRef.current = d;
+      setData(d);
       setDbPath(dbPath);
+      if (modifiche) api.save(d);
     }, e => setLoadError(String(e)));
   }, []);
 
@@ -247,6 +254,7 @@ export default function App() {
     nuovaAttivita: creaAttivita,
     attSel,
     vaiA: v => go(v),
+    stampaElenco: elenco => setStampa({ tipo: 'elenco', elenco }),
     progetti: {
       apri: id => go('prog-scheda', undefined, id),
       nuovo: () => setProgEdit({ p: progettoVuoto(today), nuovo: true }),
@@ -446,6 +454,7 @@ export default function App() {
           : view;
   const adScaduti = tuttiAdempimenti(L).filter(r => r.c.stato === 'attivo' && r.a.stato !== 'completato' && r.a.scadenza < today).length;
   const nIstat = proposteIstat(L, data.locCfg, today).length;
+  const nMorosi = morosita(L, today).length;
   const cvAttive = data.cv.filter(c => c.stato === 'attiva').length;
   const cvCorrente = data.cv.find(c => c.id === cvSel);
   const schedaLoc = effView === 'loc-scheda' ? locSel?.kind : undefined;
@@ -510,13 +519,15 @@ export default function App() {
             cvAttive ? <span className="nav-count">{cvAttive}</span> : null, () => ctx.cv.nuova(), 'Nuova compravendita', <>
               {navBtn('cv-trattative', null, 'Trattative', effView === 'cv-trattative' || effView === 'cv-scheda' || effView === 'cv-documento', cvAttive ? <span className="nav-count">{cvAttive}</span> : null, true)}
             </>)}
-          {gruppo('loc', <KeyRound {...ic} />, 'Locazioni', 'loc-adempimenti', ['loc-adempimenti', 'loc-contratti', 'loc-immobili', 'loc-anagrafiche', 'loc-scheda', 'loc-documento', 'loc-importa', 'loc-istat'],
+          {gruppo('loc', <KeyRound {...ic} />, 'Locazioni', 'loc-adempimenti', ['loc-adempimenti', 'loc-contratti', 'loc-immobili', 'loc-anagrafiche', 'loc-scheda', 'loc-documento', 'loc-importa', 'loc-istat', 'loc-incassi', 'loc-report'],
             adScaduti > 0 ? <span className="nav-badge">{adScaduti}</span> : null, () => ctx.loc.nuovo('contratto'), 'Nuovo contratto', <>
               {navBtn('loc-adempimenti', null, 'Adempimenti', effView === 'loc-adempimenti', adScaduti > 0 ? <span className="nav-badge">{adScaduti}</span> : null, true)}
               {navBtn('loc-contratti', null, 'Contratti', effView === 'loc-contratti' || effView === 'loc-documento' || effView === 'loc-importa' || schedaLoc === 'contratto', L.contratti.length ? <span className="nav-count">{L.contratti.filter(c => c.stato === 'attivo').length}</span> : null, true)}
               {navBtn('loc-immobili', null, 'Immobili', effView === 'loc-immobili' || schedaLoc === 'immobile', null, true)}
               {navBtn('loc-anagrafiche', null, 'Anagrafiche', effView === 'loc-anagrafiche' || schedaLoc === 'proprietario' || schedaLoc === 'inquilino', null, true)}
+              {navBtn('loc-incassi', null, 'Incassi canoni', effView === 'loc-incassi', nMorosi ? <span className="nav-badge">{nMorosi}</span> : null, true)}
               {navBtn('loc-istat', null, 'Adeguamento ISTAT', effView === 'loc-istat', nIstat ? <span className="nav-count">{nIstat}</span> : null, true)}
+              {navBtn('loc-report', null, 'Report', effView === 'loc-report', null, true)}
             </>)}
           {gruppo('pag', <Folder {...ic} />, 'Pagamenti', 'dashboard', ['dashboard', 'pratiche', 'dettaglio', 'report'],
             badge > 0 ? <span className="nav-badge">{badge}</span> : null, nuovaPratica, 'Nuova pratica', <>
@@ -561,6 +572,8 @@ export default function App() {
           {effView === 'loc-anagrafiche' && <LocAnagrafiche ctx={ctx} />}
           {effView === 'loc-importa' && <LocImporta key={importaN} ctx={ctx} />}
           {effView === 'loc-istat' && <LocIstat ctx={ctx} />}
+          {effView === 'loc-incassi' && <LocIncassi ctx={ctx} />}
+          {effView === 'loc-report' && <LocReport ctx={ctx} />}
           {effView === 'calcolatrice' && <Calcolatrice ctx={ctx} stato={calcolo} setStato={setCalcolo} />}
           {effView === 'loc-documento' && locSel && <LocDocumento key={locSel.id} ctx={ctx} c={schedaLocDati as Contratto} />}
           {schedaLoc === 'contratto' && locSel && <SchedaContratto key={locSel.id} ctx={ctx} c={schedaLocDati as Contratto} />}
@@ -573,7 +586,7 @@ export default function App() {
       {attivitaAperta && <AttivitaPanel ctx={ctx} a={attivitaAperta} nuova={attNuova === attivitaAperta.id} chiudi={chiudiAttivita} />}
       {cvEdit && <CvEditor ctx={ctx} iniziale={cvEdit.c} nuovo={cvEdit.nuovo} chiudi={() => setCvEdit(null)} />}
       {progEdit && <ProgettoEditor ctx={ctx} iniziale={progEdit.p} nuovo={progEdit.nuovo} chiudi={() => setProgEdit(null)} />}
-      {stampa && <AreaStampa tipo={stampa.tipo} progetti={data.progetti} p={data.progetti.find(x => x.id === stampa.id)} today={today} data={data} id={stampa.id} modo={stampa.modo} calcolo={stampa.calcolo} doc={stampa.doc} />}
+      {stampa && <AreaStampa tipo={stampa.tipo} progetti={data.progetti} p={data.progetti.find(x => x.id === stampa.id)} today={today} data={data} id={stampa.id} modo={stampa.modo} calcolo={stampa.calcolo} doc={stampa.doc} elenco={stampa.elenco} />}
       {formLoc.length > 0 && <LocForms ctx={ctx} pila={formLoc} setPila={setFormLoc} />}
       {modal && <ModalHost ctx={ctx} modal={modal} setModal={setModal} />}
       {toastMsg && <div className="toast" role="status">{toastMsg}</div>}

@@ -16,7 +16,20 @@ import { DocumentoStampa } from './LocDocumento';
 export type TipoStampa =
   | 'portafoglio' | 'fiscale' | 'scheda' | 'cantiere'
   | 'loc-contratto' | 'loc-immobile' | 'loc-proprietario' | 'loc-inquilino' | 'loc-calcolo'
-  | 'documento';
+  | 'documento' | 'elenco';
+
+/** Elenco o prospetto già preparato da stampare (elenchi filtrati, rendiconti). */
+export interface ElencoStampa {
+  titolo: string;
+  /** Righe di intestazione sotto il titolo (es. proprietario e periodo). */
+  intestazione?: string[];
+  cols: string[];
+  /** Indici delle colonne numeriche, allineate a destra. */
+  numeriche?: number[];
+  righe: string[][];
+  totali?: string[];
+  nota?: string;
+}
 
 type TipoStampaLoc = 'loc-contratto' | 'loc-immobile' | 'loc-proprietario' | 'loc-inquilino';
 type ModoStampa = 'situazione' | 'storico';
@@ -304,7 +317,7 @@ function ProspettoImposte({ c, d }: { c: StatoCalcolo; d: AppData }) {
 }
 
 /** Area di stampa (#print-area): contenuto del report scelto. */
-export function AreaStampa({ tipo, progetti, p, today, data, id, modo = 'situazione', calcolo, doc }: {
+export function AreaStampa({ tipo, progetti, p, today, data, id, modo = 'situazione', calcolo, doc, elenco }: {
   tipo: TipoStampa;
   progetti: Progetto[];
   p?: Progetto;
@@ -314,14 +327,15 @@ export function AreaStampa({ tipo, progetti, p, today, data, id, modo = 'situazi
   modo?: ModoStampa;
   calcolo?: StatoCalcolo;
   doc?: DocContratto;
+  elenco?: ElencoStampa;
 }) {
   if (tipo === 'documento') {
     if (doc) return <div id="print-area" className="print-doc"><DocumentoStampa doc={doc} /></div>;
     return null;
   }
   const dataStampa = new Date(`${today}T00:00:00`).toLocaleDateString('it-IT', { day: 'numeric', month: 'long', year: 'numeric' });
-  const locazioni = tipo.startsWith('loc-');
-  const titolo = tipo === 'loc-calcolo'
+  const locazioni = tipo.startsWith('loc-') || tipo === 'elenco';
+  const titolo = tipo === 'elenco' ? elenco?.titolo || '' : tipo === 'loc-calcolo'
     ? 'Prospetto imposte'
     : locazioni
       ? `${({ 'loc-contratto': 'Contratto', 'loc-immobile': 'Immobile', 'loc-proprietario': 'Proprietario', 'loc-inquilino': 'Inquilino' } as Record<string, string>)[tipo]} · ${modo === 'storico' ? 'storico completo' : 'situazione attuale'}`
@@ -331,7 +345,23 @@ export function AreaStampa({ tipo, progetti, p, today, data, id, modo = 'situazi
   const nomeProgetto = (x: Progetto) => `${x.comune || 'Senza nome'}${x.ref && x.ref !== 'Rif. ' ? ` · ${x.ref}` : ''}`;
 
   let contenuto: ReactNode = null;
-  if (tipo === 'loc-calcolo') {
+  if (tipo === 'elenco') {
+    const dx = (i: number) => (elenco?.numeriche?.includes(i) ? 'r' : undefined);
+    contenuto = elenco ? (
+      <>
+        {elenco.intestazione?.length ? <div className="ps-prog">{elenco.intestazione.map((t, i) => (i === 0 ? <h2 key={i}>{t}</h2> : <span key={i}>{t}</span>))}</div> : null}
+        <table className="ps-t">
+          <thead><tr>{elenco.cols.map((c, i) => <th key={c} className={dx(i)}>{c}</th>)}</tr></thead>
+          <tbody>
+            {elenco.righe.map((r, i) => <tr key={i}>{r.map((v, j) => <td key={j} className={dx(j)}>{v}</td>)}</tr>)}
+            {!elenco.righe.length && <tr><td colSpan={elenco.cols.length}>Nessun dato.</td></tr>}
+          </tbody>
+          {elenco.totali && <tfoot><tr>{elenco.totali.map((v, j) => <td key={j} className={dx(j)}>{v}</td>)}</tr></tfoot>}
+        </table>
+        {elenco.nota && <p className="ps-nota">{elenco.nota}</p>}
+      </>
+    ) : null;
+  } else if (tipo === 'loc-calcolo') {
     contenuto = calcolo ? <ProspettoImposte c={calcolo} d={data} /> : null;
   } else if (locazioni) {
     contenuto = id ? <SchedaLocazione tipo={tipo as TipoStampaLoc} d={data} id={id} modo={modo} today={today} /> : null;

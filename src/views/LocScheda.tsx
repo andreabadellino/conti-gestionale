@@ -13,6 +13,7 @@ import {
 import { api } from '../api';
 import { AttivitaCollegate } from './AttivitaPratica';
 import { RigaAdempimento } from './LocAdempimenti';
+import { DepositoContratto, IncassiContratto, Rinnovo, SpeseContratto, TestoDisdetta } from './LocGestione';
 import type { KindLoc } from './LocForm';
 
 // ---------- Parti comuni delle schede ----------
@@ -191,6 +192,7 @@ export function SchedaContratto({ ctx, c }: { ctx: Ctx; c: Contratto }) {
         </span>
       )}
     </>],
+    ['Disdetta', <TestoDisdetta ctx={ctx} c={c} />],
     ['Cod. registrazione', <span className="mono" style={{ fontSize: 13 }}>{c.codiceReg || '—'}</span>],
     ...(c.identificativo ? [['Codice identificativo', <span className="mono" style={{ fontSize: 13 }}>{c.identificativo}</span>] as [string, ReactNode]] : []),
     ['Pratica collegata', pratica ? <LinkScheda onClick={() => ctx.openPratica(pratica.id)}>Rif. {pratica.rif} — {pratica.immobile}</LinkScheda> : 'Nessuna'],
@@ -204,6 +206,7 @@ export function SchedaContratto({ ctx, c }: { ctx: Ctx; c: Contratto }) {
         <AzioniScheda ctx={ctx} kind="contratto" id={c.id} extra={<>
           <button className="btn btn-primary sm" onClick={() => ctx.loc.documento(c.id)}><FilePenLine size={15} strokeWidth={1.5} />Genera documento</button>
           <button className="btn btn-secondary sm pg-btn" onClick={() => ctx.loc.calcola(c.immobileId, c.id)}><Calculator size={15} strokeWidth={1.5} />Calcola imposte</button>
+          <Rinnovo ctx={ctx} c={c} />
           <button className="btn btn-secondary sm pg-btn" onClick={() => ctx.loc.cessa(c.id)}>{c.stato === 'attivo' ? 'Segna cessato' : 'Riattiva'}</button>
         </>} />
       </div>
@@ -258,6 +261,10 @@ export function SchedaContratto({ ctx, c }: { ctx: Ctx; c: Contratto }) {
           <span className="note">Collegando una pratica (Modifica) si può addebitare l'imposta di registro come voce da rimborsare.</span>
         )}
       </section>
+
+      <IncassiContratto ctx={ctx} c={c} />
+      <SpeseContratto ctx={ctx} c={c} />
+      <DepositoContratto ctx={ctx} c={c} />
 
       <Allegati ctx={ctx} c={c} />
 

@@ -3,7 +3,7 @@ import type { AdRef } from './locazioni';
 import type { DocContratto } from './docx';
 import type { AppData, Attivita, Compravendita } from './types';
 import type { ModalState } from './views/Modal';
-import type { TipoStampa } from './views/Stampa';
+import type { ElencoStampa, TipoStampa } from './views/Stampa';
 import type { StatoCalcolo } from './views/LocCalcolatrice';
 import type { KindForm, KindLoc } from './views/LocForm';
 
@@ -11,7 +11,7 @@ export type View =
   | 'home' | 'dashboard' | 'pratiche' | 'dettaglio' | 'report' | 'impostazioni'
   | 'att-riepilogo' | 'att-lista' | 'att-kanban' | 'prog-portafoglio' | 'prog-scheda'
   | 'calendario' | 'loc-adempimenti' | 'loc-contratti' | 'loc-immobili' | 'loc-anagrafiche' | 'loc-scheda'
-  | 'calcolatrice' | 'loc-documento' | 'loc-importa' | 'loc-istat' | 'assistente'
+  | 'calcolatrice' | 'loc-documento' | 'loc-importa' | 'loc-istat' | 'loc-incassi' | 'loc-report' | 'assistente'
   | 'cv-trattative' | 'cv-scheda' | 'cv-documento';
 
 export interface MutateOpts {
@@ -38,6 +38,8 @@ export interface Ctx {
   /** Attività aperta nel pannello laterale. */
   attSel: string | null;
   vaiA: (v: View) => void;
+  /** Stampa un elenco o un prospetto già preparato. */
+  stampaElenco: (e: ElencoStampa) => void;
   progetti: {
     apri: (id: string) => void;
     nuovo: () => void;

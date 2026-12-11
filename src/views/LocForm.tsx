@@ -16,6 +16,7 @@ import {
   proprietariDi, quoteUguali, registroContratto, sommaQuote,
 } from '../locazioni';
 import { Cerca } from './Cerca';
+import { nuovaGestione } from '../incassi';
 import { Num } from './ProgettoEditor';
 
 export type KindLoc = 'contratto' | 'immobile' | 'proprietario' | 'inquilino';
@@ -492,6 +493,38 @@ export function LocForms({ ctx, pila, setPila }: { ctx: Ctx; pila: FormLoc[]; se
             sub: `${p.tipo} · ${p.parti.map(pt => pt.nome).filter(Boolean).join(', ')}`,
             gruppo: p.tipo === 'Locazione' ? 'Pratiche di locazione' : 'Altre pratiche',
           }))} />
+      </div>
+      <div className="lf-gest">
+        <label className="pe-check" style={{ margin: 0 }}>
+          <input type="checkbox" checked={!!b.gestione?.attiva} onChange={e => aggiorna({ gestione: e.target.checked ? (b.gestione ? { ...b.gestione, attiva: true } : nuovaGestione(locCfg, today)) : b.gestione ? { ...b.gestione, attiva: false } : undefined })} />
+          Gestione incassi del canone
+        </label>
+        {b.gestione?.attiva && (() => {
+          const g = b.gestione;
+          const setG = (patch: Partial<NonNullable<Contratto['gestione']>>) => aggiorna({ gestione: { ...g, ...patch } });
+          return (
+            <div className="lf-g3">
+              <label className="field">Chi incassa
+                <select className="select" value={g.incassa} onChange={e => setG({ incassa: e.target.value as 'agenzia' | 'proprietario' })}>
+                  <option value="agenzia">L'agenzia (poi versa al proprietario)</option>
+                  <option value="proprietario">Direttamente il proprietario</option>
+                </select>
+              </label>
+              <label className="field">Compenso dell'agenzia
+                <span style={{ display: 'flex', gap: 6 }}>
+                  <select className="select" style={{ flex: 1 }} value={g.compensoTipo} onChange={e => setG({ compensoTipo: e.target.value as 'percentuale' | 'fisso' })}>
+                    <option value="percentuale">% del canone</option>
+                    <option value="fisso">€ al mese</option>
+                  </select>
+                  <Num value={g.compenso} w={90} onChange={n => setG({ compenso: Math.max(0, n ?? 0) })} />
+                </span>
+              </label>
+              <label className="field">Pagamento entro il giorno<Num value={g.giorno} onChange={n => setG({ giorno: Math.max(1, Math.min(28, Math.round(n ?? 5))) })} /></label>
+              <label className="field">Acconto spese mensile (€)<Num value={g.accontoSpese} onChange={n => setG({ accontoSpese: Math.max(0, n ?? 0) })} /></label>
+              <label className="field">Seguito dal mese<input className="input" type="month" value={g.dal} onChange={e => e.target.value && setG({ dal: e.target.value })} /></label>
+            </div>
+          );
+        })()}
       </div>
       <label className="field">Note{campo('note')}</label>
       {s.nuovo && (

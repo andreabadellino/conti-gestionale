@@ -114,6 +114,49 @@ export function ImpostazioniLocazioni({ ctx }: { ctx: Ctx }) {
         </div>
       </section>
 
+      <section className="section">
+        <div className="stack" style={{ gap: 4 }}>
+          <h2 className="h2">{'Locazioni — Disdetta e rinnovi'}</h2>
+          <span className="note">Per ogni tipologia di contratto: mesi di preavviso per la disdetta (il promemoria "Termine per la disdetta" cade a questa distanza dalla scadenza) e durata del rinnovo proposto. Una tipologia senza riga trova la regola per somiglianza (4+4, 3+2, transitorio, commerciale, foresteria, box).</span>
+        </div>
+        <div className="card">
+          <div className="thead" style={{ gridTemplateColumns: 'minmax(0,1fr) 110px 120px 40px', padding: '10px 20px' }}><span>Tipologia</span><span>Preavviso (mesi)</span><span>Rinnovo (anni)</span><span /></div>
+          {cfg.regole.map((r, i) => (
+            <div key={i} className="trow" style={{ gridTemplateColumns: 'minmax(0,1fr) 110px 120px 40px', padding: '6px 20px' }}>
+              <input className="input h36" value={r.tipo} title={r.primaScadenza} onChange={e => salva({ regole: cfg.regole.map((x, j) => (j === i ? { ...x, tipo: e.target.value } : x)) })} />
+              <Num value={r.mesi} w={90} onChange={n => salva({ regole: cfg.regole.map((x, j) => (j === i ? { ...x, mesi: Math.max(0, Math.min(24, Math.round(n ?? 0))) } : x)) })} />
+              <Num value={r.rinnovoAnni} w={90} onChange={n => salva({ regole: cfg.regole.map((x, j) => (j === i ? { ...x, rinnovoAnni: Math.max(0, Math.min(12, Math.round(n ?? 0))) } : x)) })} />
+              <button className="icon-btn" aria-label={`Togli ${r.tipo}`} onClick={() => salva({ regole: cfg.regole.filter((_, j) => j !== i) }, false)}><Trash size={15} strokeWidth={1.5} /></button>
+            </div>
+          ))}
+          <div className="set-foot">
+            <button className="btn btn-secondary md" onClick={() => salva({ regole: [...cfg.regole, { tipo: '', mesi: 3, rinnovoAnni: 0, primaScadenza: 'Verificare il preavviso previsto dal contratto.', scadenzeSuccessive: 'Verificare il preavviso previsto dal contratto.' }] }, false)}>
+              <Plus size={16} strokeWidth={1.5} />Aggiungi tipologia
+            </button>
+            <button className="link muted" onClick={() => salva({ regole: locCfgDefault().regole }, false, 'Regole predefinite ripristinate')}>Ripristina predefinite</button>
+          </div>
+        </div>
+      </section>
+
+      <section className="section">
+        <div className="stack" style={{ gap: 4 }}>
+          <h2 className="h2">{'Locazioni — Gestione degli incassi'}</h2>
+          <span className="note">Valori proposti quando si attiva la gestione degli incassi in un contratto (modificabili contratto per contratto).</span>
+        </div>
+        <div className="card">
+          <Riga titolo="Compenso dell'agenzia" descr="Percentuale sul canone incassato oppure importo fisso mensile.">
+            <select className="select sm" value={cfg.gestioneDefault.compensoTipo} onChange={e => salva({ gestioneDefault: { ...cfg.gestioneDefault, compensoTipo: e.target.value as 'percentuale' | 'fisso' } }, false)}>
+              <option value="percentuale">% del canone</option>
+              <option value="fisso">€ al mese</option>
+            </select>
+            <Num value={cfg.gestioneDefault.compenso} w={80} onChange={n => salva({ gestioneDefault: { ...cfg.gestioneDefault, compenso: Math.max(0, n ?? 0) } })} />
+          </Riga>
+          <Riga titolo="Giorno di pagamento" descr="Il canone si considera scaduto dopo questo giorno del mese.">
+            <Num value={cfg.gestioneDefault.giorno} w={80} onChange={n => salva({ gestioneDefault: { ...cfg.gestioneDefault, giorno: Math.max(1, Math.min(28, Math.round(n ?? 5))) } })} />
+          </Riga>
+        </div>
+      </section>
+
       <Elenco
         titolo="Locazioni — Tipologie di contratto"
         placeholder="Nuova tipologia (es. Residenziale 4+4)"

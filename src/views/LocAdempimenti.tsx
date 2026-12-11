@@ -1,7 +1,7 @@
 // Locazioni · Adempimenti: le azioni da presidiare sui contratti, raggruppate per urgenza.
 import { useState } from 'react';
 import type { ReactNode } from 'react';
-import { CalendarPlus, ChevronRight, Plus, Scale, Search } from 'lucide-react';
+import { CalendarPlus, ChevronRight, Plus, Printer, Scale, Search } from 'lucide-react';
 import type { Ctx } from '../App';
 import type { StatoAdempimento } from '../types';
 import { fmtD, fmtE2 } from '../logic';
@@ -114,7 +114,14 @@ export function LocAdempimenti({ ctx }: { ctx: Ctx }) {
           <h1 className="h1">Adempimenti</h1>
           <span style={{ fontSize: 15, color: 'var(--ink-500)' }}>Le azioni da presidiare, ordinate per urgenza — clic sullo stato per aggiornarlo.</span>
         </div>
-        <button className="btn btn-primary" onClick={() => ctx.loc.nuovo('contratto')}><Plus size={16} strokeWidth={1.5} />Nuovo contratto</button>
+        <div style={{ display: 'flex', gap: 8 }}>
+          <button className="btn btn-secondary pg-btn" onClick={() => ctx.stampaElenco({
+            titolo: 'Adempimenti', intestazione: [`${visibili.length} adempimenti${cerca ? ` · ricerca "${q}"` : ''}`],
+            cols: ['Scadenza', 'Adempimento', 'Contratto', 'Immobile', 'Proprietari', 'Stato', 'Note'],
+            righe: [...visibili].sort((x, y) => x.r.a.scadenza.localeCompare(y.r.a.scadenza)).map(({ r }) => [fmtD(r.a.scadenza), labelAdempimento(data.locCfg, r.a), r.c.rif, etichettaImmobile(r.imm), r.propNomi, STATO_AD[r.a.stato].label, r.a.note]),
+          })}><Printer size={16} strokeWidth={1.5} />Stampa</button>
+          <button className="btn btn-primary" onClick={() => ctx.loc.nuovo('contratto')}><Plus size={16} strokeWidth={1.5} />Nuovo contratto</button>
+        </div>
       </header>
 
       <div className="ad-kpis">

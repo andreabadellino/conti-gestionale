@@ -1,7 +1,7 @@
 // Locazioni · archivio: elenchi di contratti, immobili e anagrafiche (proprietari e inquilini).
 import { useState } from 'react';
 import type { ReactNode } from 'react';
-import { FileUp, Plus, Search } from 'lucide-react';
+import { FileUp, Plus, Printer, Search } from 'lucide-react';
 import type { Ctx } from '../App';
 import type { Soggetto } from '../types';
 import { fmtD, fmtE } from '../logic';
@@ -71,11 +71,17 @@ export function LocContratti({ ctx }: { ctx: Ctx }) {
   const comuni = [...new Set(loc.immobili.map(m => m.comune).filter(Boolean))].sort();
   const griglia = { gridTemplateColumns: 'minmax(0,1.1fr) minmax(0,1fr) minmax(0,1.3fr) 130px minmax(0,0.9fr) 100px 100px 150px' };
   const th = (k: string, label: string, destra = false) => <span><ThOrdina k={k} label={label} ordine={ordine} setOrdine={setOrdine} destra={destra} /></span>;
+  const stampa = () => ctx.stampaElenco({
+    titolo: 'Contratti di locazione', intestazione: [`${righe.length} contratti${filtri.stato ? ` ${filtri.stato === 'attivo' ? 'attivi' : 'cessati'}` : ''}${filtri.tipo ? ` · ${filtri.tipo}` : ''}${filtri.comune ? ` · ${filtri.comune}` : ''}${q ? ` · ricerca "${q}"` : ''}`],
+    cols: ['Proprietario', 'Inquilino', 'Immobile', 'Cod. reg.', 'Tipologia', 'Canone', 'Scadenza', 'Stato'], numeriche: [5],
+    righe: righe.map(x => [x.propNomi, x.inqNomi, `${indirizzoImmobile(x.imm)}${x.imm?.comune ? `, ${x.imm.comune}` : ''}`, x.c.codiceReg, x.c.tipo, fmtE(x.c.canone), fmtD(x.c.scadenza), x.st.label]),
+  });
 
   return (
     <div className="view g24">
       <Intestazione eyebrow="Locazioni · archivio" titolo="Contratti" sotto={`${righe.length} di ${loc.contratti.length} contratti`} azione={
         <div style={{ display: 'flex', gap: 8 }}>
+<button className="btn btn-secondary pg-btn" onClick={stampa}><Printer size={16} strokeWidth={1.5} />Stampa</button>
           <button className="btn btn-secondary pg-btn" onClick={() => ctx.loc.importa()}><FileUp size={16} strokeWidth={1.5} />Importa da PDF</button>
           <button className="btn btn-primary" onClick={() => ctx.loc.nuovo('contratto')}><Plus size={16} strokeWidth={1.5} />Nuovo contratto</button>
         </div>
@@ -171,7 +177,14 @@ export function LocImmobili({ ctx }: { ctx: Ctx }) {
   return (
     <div className="view g24">
       <Intestazione eyebrow="Locazioni · archivio" titolo="Immobili" sotto={`${righe.length} di ${loc.immobili.length} immobili · ${sfitti} sfitti`} azione={
-        <button className="btn btn-primary" onClick={() => ctx.loc.nuovo('immobile')}><Plus size={16} strokeWidth={1.5} />Nuovo immobile</button>
+        <div style={{ display: 'flex', gap: 8 }}>
+          <button className="btn btn-secondary pg-btn" onClick={() => ctx.stampaElenco({
+            titolo: 'Immobili', intestazione: [`${righe.length} immobili${filtri.tipo ? ` · ${filtri.tipo}` : ''}${filtri.comune ? ` · ${filtri.comune}` : ''}${filtri.loc ? ` · ${filtri.loc === 'locato' ? 'locati' : 'sfitti'}` : ''}${q ? ` · ricerca "${q}"` : ''}`],
+            cols: ['Immobile', 'Tipologia', 'm²', 'Dati catastali', 'Proprietari', 'Inquilino', 'Canone'], numeriche: [2, 6],
+            righe: righe.map(x => [`${indirizzoImmobile(x.m)}${x.m.comune ? `, ${x.m.comune}` : ''}`, x.m.tipologia, x.m.mq == null ? '' : String(x.m.mq), [x.m.foglio && `Fg ${x.m.foglio}`, x.m.particella && `Part. ${x.m.particella}`, x.m.sub && `Sub ${x.m.sub}`, x.m.categoria].filter(Boolean).join(' · '), x.prop, x.inq || 'sfitto', x.att ? fmtE(x.att.canone) : '']),
+          })}><Printer size={16} strokeWidth={1.5} />Stampa</button>
+          <button className="btn btn-primary" onClick={() => ctx.loc.nuovo('immobile')}><Plus size={16} strokeWidth={1.5} />Nuovo immobile</button>
+        </div>
       } />
       <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
         <CampoCerca q={q} setQ={setQ} ph="Cerca via, comune, proprietario, inquilino…" />
@@ -269,7 +282,14 @@ export function LocAnagrafiche({ ctx }: { ctx: Ctx }) {
   return (
     <div className="view g24">
       <Intestazione eyebrow="Locazioni · anagrafiche" titolo={proprietari ? 'Proprietari' : 'Inquilini'} sotto={`${loc.proprietari.length} proprietari · ${loc.inquilini.length} inquilini`} azione={
-        <button className="btn btn-primary" onClick={() => ctx.loc.nuovo(filtri.tab)}><Plus size={16} strokeWidth={1.5} />{proprietari ? 'Nuovo proprietario' : 'Nuovo inquilino'}</button>
+        <div style={{ display: 'flex', gap: 8 }}>
+          <button className="btn btn-secondary pg-btn" onClick={() => ctx.stampaElenco({
+            titolo: proprietari ? 'Proprietari' : 'Inquilini', intestazione: [`${righe.length} anagrafiche${q ? ` · ricerca "${q}"` : ''}`],
+            cols: ['Nominativo', 'Tipo', 'C.F. / P. IVA', 'Telefono', 'Email', 'Residenza / sede'],
+            righe: righe.map(x => [x.s.nome, x.s.tipo, x.s.doc, x.s.tel, x.s.email, x.s.residenza]),
+          })}><Printer size={16} strokeWidth={1.5} />Stampa</button>
+          <button className="btn btn-primary" onClick={() => ctx.loc.nuovo(filtri.tab)}><Plus size={16} strokeWidth={1.5} />{proprietari ? 'Nuovo proprietario' : 'Nuovo inquilino'}</button>
+        </div>
       } />
       <div className="pg-tabs" style={{ marginTop: -8 }}>
         <button className={proprietari ? 'on' : ''} onClick={() => setFiltri({ ...filtri, tab: 'proprietario' })}>Proprietari ({loc.proprietari.length})</button>
