@@ -59,7 +59,7 @@ export function Priorita({ a, prefisso = '' }: { a: Attivita; prefisso?: string 
 }
 
 /** Segna come completata un'attività, o la riapre se lo era già. */
-export const completaAttivita = (ctx: Ctx, id: string) => ctx.mutate(d => ({
+export const alternaCompletata = (ctx: Ctx, id: string) => ctx.mutate(d => ({
   ...d,
   attivita: d.attivita.map(a => (a.id === id ? conStato(a, a.status === 'done' ? 'todo' : 'done', ctx.today) : a)),
 }));
@@ -211,7 +211,7 @@ export function Scadenziario({ ctx, vista, cat, setCat, q, setQ }: {
                 const fatta = a.status === 'done';
                 return (
                   <div key={a.id} className={`att-row${ctx.attSel === a.id ? ' sel' : ''}`} onClick={() => ctx.apriAttivita(a.id)}>
-                    <Spunta done={fatta} onClick={() => completaAttivita(ctx, a.id)} />
+                    <Spunta done={fatta} onClick={() => alternaCompletata(ctx, a.id)} />
                     <BloccoData iso={a.date} />
                     <div className="stack" style={{ gap: 5, flex: 1 }}>
                       <span className="att-title" style={{ fontSize: 15, color: fatta ? 'var(--ink-400)' : undefined, textDecoration: fatta ? 'line-through' : undefined }}>{a.title || 'Attività senza titolo'}</span>

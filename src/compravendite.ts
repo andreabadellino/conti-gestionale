@@ -133,7 +133,7 @@ export function normalizzaCv(x: Grezzo): Compravendita {
     prezzoRichiesto: numN(x.prezzoRichiesto), prezzoTrattato: numN(x.prezzoTrattato),
     provvigioneVenditore: numN(x.provvigioneVenditore), provvigioneAcquirente: numN(x.provvigioneAcquirente),
     fase: str(x.fase) || 'incarico',
-    date: Object.fromEntries(Object.entries(o('date')).filter(([, d]) => typeof d === 'string' && d)),
+    date: Object.fromEntries(Object.entries(o('date') as Record<string, unknown>).filter(([, d]) => typeof d === 'string' && d)) as Record<string, string>,
     stato: (STATI_CV.includes(str(x.stato) as StatoCv) ? x.stato : 'attiva'), motivo: str(x.motivo),
     incarico: { scadenza: str(o('incarico').scadenza), esclusiva: o('incarico').esclusiva !== false },
     compromesso: { data: str(o('compromesso').data), caparra: numN(o('compromesso').caparra), acconti: numN(o('compromesso').acconti), rogitoEntro: str(o('compromesso').rogitoEntro), registratoIl: str(o('compromesso').registratoIl) },

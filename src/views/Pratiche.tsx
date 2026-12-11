@@ -2,21 +2,22 @@
 import { Plus, Search } from 'lucide-react';
 import type { Ctx } from '../App';
 import { TIPI, fmtD, fmtE, pill, praticheAnno, statoParte, statoVoce } from '../logic';
-import { ColonnaOrdinabile, confronta, usePersistente } from '../ordinamento';
+import { ThOrdina, confronta, usePersistente } from '../ordinamento';
 import type { Ordine } from '../ordinamento';
 import type { Pratica, TipoPratica } from '../types';
 import { SceltaAnno } from './Dashboard';
 
 export type FiltroStato = 'Tutti' | 'dafatturare' | 'fatturata' | 'incassata';
-export type FiltroTipo = 'Tutte' | TipoPratica;
+/** Filtro per tipo di pratica: 'Tutte' oppure un tipo. */
+export type FiltroTipo = 'Tutte' | TipoPratica | (string & {});
 type ColonnaPratiche = 'rif' | 'immobile' | 'parti' | 'agente' | 'prov' | 'res';
 
 export function Pratiche({ ctx, q, setQ, fTipo, setFTipo, fStato, setFStato }: {
   ctx: Ctx;
   q: string;
   setQ: (q: string) => void;
-  fTipo: FiltroTipo;
-  setFTipo: (t: FiltroTipo) => void;
+  fTipo: string;
+  setFTipo: (t: string) => void;
   fStato: FiltroStato;
   setFStato: (s: FiltroStato) => void;
 }) {
@@ -87,12 +88,12 @@ export function Pratiche({ ctx, q, setQ, fTipo, setFTipo, fStato, setFStato }: {
       <div className="card scroll-x">
         <div style={{ minWidth: 880 }}>
           <div className="thead" style={griglia}>
-            <span><ColonnaOrdinabile k="rif" label="Rif." ordine={ordine} setOrdine={setOrdine} descPrima /></span>
-            <span><ColonnaOrdinabile k="immobile" label="Pratica" ordine={ordine} setOrdine={setOrdine} /></span>
-            <span><ColonnaOrdinabile k="parti" label="Parti" ordine={ordine} setOrdine={setOrdine} /></span>
-            <span>{mostraAgente && <ColonnaOrdinabile k="agente" label="Agente" ordine={ordine} setOrdine={setOrdine} />}</span>
-            <span><ColonnaOrdinabile k="prov" label="Provvigione" ordine={ordine} setOrdine={setOrdine} destra descPrima /></span>
-            <span><ColonnaOrdinabile k="res" label={usaFatture ? 'Da fatturare' : 'Da incassare'} ordine={ordine} setOrdine={setOrdine} destra descPrima /></span>
+            <span><ThOrdina k="rif" label="Rif." ordine={ordine} setOrdine={setOrdine} descPrima /></span>
+            <span><ThOrdina k="immobile" label="Pratica" ordine={ordine} setOrdine={setOrdine} /></span>
+            <span><ThOrdina k="parti" label="Parti" ordine={ordine} setOrdine={setOrdine} /></span>
+            <span>{mostraAgente && <ThOrdina k="agente" label="Agente" ordine={ordine} setOrdine={setOrdine} />}</span>
+            <span><ThOrdina k="prov" label="Provvigione" ordine={ordine} setOrdine={setOrdine} destra descPrima /></span>
+            <span><ThOrdina k="res" label={usaFatture ? 'Da fatturare' : 'Da incassare'} ordine={ordine} setOrdine={setOrdine} destra descPrima /></span>
           </div>
           {elenco.map(p => {
             const res = residuo(p);

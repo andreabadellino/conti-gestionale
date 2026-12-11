@@ -36,7 +36,7 @@ export const confronta = (a: string | number, b: string | number) => {
 };
 
 /** Intestazione di colonna cliccabile: ordina per la colonna, un secondo clic inverte il verso. */
-export function ColonnaOrdinabile<K extends string>({ k, label, ordine, setOrdine, destra, descPrima }: {
+export function ThOrdina<K extends string>({ k, label, ordine, setOrdine, destra, descPrima }: {
   k: K;
   label: string;
   ordine: Ordine<K>;

@@ -4,7 +4,7 @@ import { Undo2 } from 'lucide-react';
 import type { Ctx } from '../App';
 import { addDays, conStato, dataLunga, nuovaAttivita, ordina, relativa, sottoLabel } from '../scad';
 import type { Attivita, Pratica } from '../types';
-import { Priorita, Spunta, completaAttivita } from './Scadenziario';
+import { Priorita, Spunta, alternaCompletata } from './Scadenziario';
 
 /** Attività collegate alla pratica (scheda Dettaglio). */
 export function AttivitaPratica({ ctx, p }: { ctx: Ctx; p: Pratica }) {
@@ -77,7 +77,7 @@ export function AttivitaCollegate({ ctx, filtro, extra, titolo = 'Attività', co
           const rel = relativa(a, today);
           return (
             <div key={a.id} className="ap-row">
-              <Spunta done={false} onClick={() => completaAttivita(ctx, a.id)} />
+              <Spunta done={false} onClick={() => alternaCompletata(ctx, a.id)} />
               <div className="stack" style={{ gap: 2, flex: 1 }}>
                 <input className="inline-input" value={a.title} placeholder="Attività senza titolo" onChange={e => aggiorna(a.id, x => ({ ...x, title: e.target.value }), true)} />
                 <div className="att-meta">
@@ -115,7 +115,7 @@ export function AttivitaCollegate({ ctx, filtro, extra, titolo = 'Attività', co
           </div>
           {fatte.map(a => (
             <div key={a.id} className="ap-row">
-              <Spunta done onClick={() => completaAttivita(ctx, a.id)} title="Annulla completamento" />
+              <Spunta done onClick={() => alternaCompletata(ctx, a.id)} title="Annulla completamento" />
               <div className="stack" style={{ gap: 2, flex: 1 }}>
                 <input className="inline-input done" value={a.title} onChange={e => aggiorna(a.id, x => ({ ...x, title: e.target.value }), true)} />
                 <span style={{ fontSize: 12, color: 'var(--success)' }}>Completata il {a.completedAt ? dataLunga(a.completedAt) : '—'}</span>
