@@ -179,10 +179,7 @@ export function usoAgente(pratiche: Pratica[], a: string) {
   pratiche.forEach(p => {
     if (p.agente === a)
       pr++;
-    p.parti.forEach(pt => pt.rate.forEach(r => {
-      if (r.agente === a)
-        pag++;
-    }));
+    p.parti.forEach(pt => pt.rate.forEach(r => { if (r.agente === a) pag++; }));
   });
   return { pr, pag };
 }
@@ -324,10 +321,7 @@ export function rinominaModalita(pratiche: Pratica[], vecchio: string, nuovo: st
 }
 export function usoModalita(pratiche: Pratica[], m: string) {
   let n = 0;
-  pratiche.forEach(p => p.parti.forEach(pt => pt.rate.forEach(r => {
-    if (r.incasso && r.modalita === m)
-      n++;
-  })));
+  pratiche.forEach(p => p.parti.forEach(pt => pt.rate.forEach(r => { if (r.incasso && r.modalita === m) n++; })));
   return n;
 }
 export function rinominaVoce(pratiche: Pratica[], tipo: TipoPratica, vecchio: string, nuovo: string): Pratica[] {

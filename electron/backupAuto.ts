@@ -1,7 +1,7 @@
+// Backup automatico dell'archivio in una cartella scelta dall'utente (es. OneDrive, Dropbox, disco esterno).
 import path from 'node:path';
 import fs from 'node:fs';
 import type { BackupAuto } from '../src/types';
-// Backup automatico dell'archivio in una cartella scelta dall'utente (es. OneDrive, Dropbox, disco esterno).
 /** Configurazione salvata, con l'esito dell'ultimo tentativo. */
 export interface ConfigBackupAuto extends BackupAuto {
   /** Ultimo errore del backup (null = nessuno). */

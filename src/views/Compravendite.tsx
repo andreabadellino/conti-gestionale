@@ -109,7 +109,7 @@ export function CvTrattative({ ctx }: { ctx: Ctx }) {
         <span className="att-title">{indirizzoCv(c)}</span>
         <span className="small muted ellipsis">{nomiParti(c, 'venditore')}{partiCv(c, 'acquirente').length ? ` → ${nomiParti(c, 'acquirente')}` : ''}</span>
         <div className="cv-card-r">
-          <span className="amount" style={{ fontSize: 14 }}>{prezzoCv(c) ? fmtE(prezzoCv(c)) : '—'}</span>
+          <span className="amount" style={{ fontSize: 14 }}>{prezzoCv(c) ? fmtE(prezzoCv(c)!) : '—'}</span>
           {c.stato === 'attiva' && (mancanti.length
             ? <span className="cv-chip rosso" title={mancanti.map((d: DocumentoCv) => d.nome).join('\n')}>{mancanti.length}{' doc. mancanti'}</span>
             : <span className="cv-chip verde"><Check size={11} strokeWidth={2.5} />{'Documenti ok'}</span>)}
@@ -219,7 +219,7 @@ export function CvTrattative({ ctx }: { ctx: Ctx }) {
                   <span className="ellipsis">{nomiParti(c, 'venditore')}</span>
                   <span className="ellipsis">{nomiParti(c, 'acquirente')}</span>
                   <span>{c.stato === 'attiva' ? labelFase(cfg, c.fase) : <span className="pill" style={{ color: STATO_CV[c.stato].color, background: STATO_CV[c.stato].bg }}>{STATO_CV[c.stato].label}</span>}</span>
-                  <span className="r">{prezzoCv(c) ? fmtE(prezzoCv(c)) : '—'}</span>
+                  <span className="r">{prezzoCv(c) ? fmtE(prezzoCv(c)!) : '—'}</span>
                   <span>{c.stato === 'attiva' ? (mancanti.length ? <span className="cv-chip rosso">{mancanti.length}{' mancanti'}</span> : <span className="cv-chip verde">{'ok'}</span>) : '—'}</span>
                   <span className="small" style={{ color: scad ? coloreGiorni(days(today, scad.data)) : undefined }}>{scad ? `${fmtD(scad.data)} · ${scad.titolo.split(' — ')[0]}` : '—'}</span>
                 </div>

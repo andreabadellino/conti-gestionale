@@ -1,3 +1,4 @@
+// Persistenza su file SQLite locale (sql.js, nessuna dipendenza nativa).
 import fs from 'node:fs';
 import path from 'node:path';
 import initSqlJs from 'sql.js';
@@ -9,7 +10,6 @@ import { cvCfgDefault, normalizzaCv, normalizzaCvCfg } from '../src/compravendit
 import { normalizzaParametri, parametriDefault } from '../src/calcoli/parametri';
 import { locCfgDefault, locVuote, normalizzaLoc, normalizzaLocCfg } from '../src/locazioni';
 import type { AppData, Attivita, Compravendita, Locazioni, Parte, Pratica, Prio, Progetto, SottoAttivita, StatoAttivita, TipoPratica, Voce } from '../src/types';
-// Persistenza su file SQLite locale (sql.js, nessuna dipendenza nativa).
 const SCHEMA_VERSION = '1';
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS meta (chiave TEXT PRIMARY KEY, valore TEXT NOT NULL);

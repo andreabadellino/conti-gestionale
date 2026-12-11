@@ -1,17 +1,39 @@
-# CONTI Gestionale — codice recuperato (versione 2.11.0)
+# CONTI Gestionale
 
-Il sorgente originale (TypeScript/React) è andato perso con l'ambiente di lavoro precedente: non era mai stato salvato su GitHub.
-Questa cartella contiene quello che è stato possibile recuperare dall'installer `CONTI-Gestionale-Setup-2.11.0.exe`.
+Programma interno di Conti Immobiliare (Bra, CN): pratiche e pagamenti, scadenziario, compravendite, locazioni, progetti immobiliari, calcolatrice fiscale e assistente AI. Applicazione desktop per Windows (Electron + React + TypeScript), che lavora offline su un archivio SQLite locale.
 
-## Contenuto
+## Sezioni
+- **Dashboard e Calendario**: scadenze di tutte le sezioni, filtri per sezione.
+- **Scadenziario**: attività con categorie, priorità, promemoria e notifiche di Windows; riepilogo, lista e kanban.
+- **Compravendite**: trattative per fase (vista a colonne ed elenco), documenti presenti e mancanti con solleciti, visite, proposte d'acquisto, compromesso (registrazione e imposte), provvigioni proposte in Pagamenti, costi per l'acquirente, documenti da stampare.
+- **Locazioni**: contratti, immobili, proprietari (con quote) e inquilini; adempimenti con scadenze fiscali, imposta di registro, ravvedimento, adeguamento ISTAT, stampa unione dei contratti, importazione dei contratti da PDF (anche scansioni, con OCR), allegati.
+- **Pagamenti**: pratiche con parti e voci da incassare, fatture, rimborsi, report per mese, agente, modalità, tipo e voce.
+- **Progetti**: operazioni di acquisto, ristrutturazione e vendita con costi, cantiere, cash flow, scenari e fiscalità della plusvalenza.
+- **Calcolatrice**: imposte annue, registro delle locazioni, ravvedimento, compromesso, imposte d'acquisto, mutuo, interessi legali. I valori normativi si modificano in *Impostazioni › Parametri fiscali*.
+- **Assistente AI** (facoltativo, richiede una chiave API): risponde sui dati, propone inserimenti da confermare, scrive lettere, fa i calcoli.
+- **Automazioni**: backup giornaliero e backup automatico in una cartella, notifiche, adeguamento ISTAT.
 
-| Cartella | Cosa contiene | Stato |
-|---|---|---|
-| `recuperato/dist-electron/src/` | Logica dell'app: locazioni, compravendite, progetti, pagamenti, scadenziario, calcoli fiscali, assistente | JavaScript leggibile (compilato da TypeScript, senza tipi) |
-| `recuperato/dist-electron/electron/` | Processo principale Electron: archivio SQLite, backup, notifiche, assistente AI | JavaScript leggibile |
-| `recuperato/dist/` | Interfaccia (React) compilata | Compressa: va ricostruita |
-| `recuperato/package.json` | Nome, versione, dipendenze di esecuzione | Da completare con gli strumenti di sviluppo |
-| `riferimenti/scadenziario-0.2.0/main.js` | Interfaccia del prototipo "Scadenziario CONTI" 0.2.0 (Tauri), per il confronto | Compressa, solo riferimento |
+## Dati
+- Archivio: `%APPDATA%\ContiPagamenti\conti-pagamenti.db` (con backup giornaliero nella stessa cartella).
+- Allegati: nella stessa cartella dati.
 
-## Prossimo passo
-Ricostruire il progetto sorgente completo (TypeScript, viste React, configurazione Vite/Electron, test) partendo da questi file, verificando che l'app ricostruita si comporti come la 2.11.0.
+## Sviluppo
+```bash
+npm install
+npm run dev        # app in sviluppo (Vite + Electron)
+npm test           # compila il processo principale e lancia i test (vitest)
+npm run dist:win   # installer Windows in release/
+```
+- `src/` interfaccia e logica (React/TypeScript); `src/calcoli/` motore dei calcoli fiscali; `electron/` processo principale (archivio, backup, notifiche, OCR, assistente).
+- `build/tessdata/ita.traineddata.gz` dati per l'OCR in italiano.
+
+## Storia del codice
+Il sorgente originale della versione 2.11.0 è andato perso ed è stato ricostruito a dicembre 2026 dall'installer:
+la logica è stata ricompilata in modo identico all'originale e le schermate sono state confrontate pixel per pixel con quelle della 2.11.0 (37 su 38 identiche, l'ultima differiva solo per il percorso della cartella di prova).
+I file recuperati e il bundle decompilato restano in `recuperato/` come riferimento; la procedura è descritta in `tools/RICOSTRUZIONE.md`.
+
+### 2.11.1
+- Sorgente ricostruito (nessuna differenza di funzionamento rispetto alla 2.11.0).
+- Corretto: l'opzione "Solo da avere" dei documenti delle compravendite non veniva ricordata correttamente al riavvio.
+
+Senza Wine (ad esempio su Linux dove non funziona) l'installer si crea con `npm run dist:nsis`: electron-builder prepara il programma e `makensis` (pacchetto `nsis`) costruisce l'installer da `build/installer.nsi`, con la stessa cartella di installazione e la stessa chiave di disinstallazione di electron-builder.

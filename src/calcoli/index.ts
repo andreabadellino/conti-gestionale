@@ -1,10 +1,10 @@
-import { PARAMETRI_DEFAULT, ordinaFasce } from './parametri';
-import type { FasciaRavvedimento, ParametriFiscali, RegimeSanzioni } from './parametri';
 /**
  * Motore di calcolo per locazioni e compravendite: ISTAT, imposta di registro, ravvedimento,
  * imposte d'acquisto, interessi legali, mutuo. Funzioni pure; i valori normativi arrivano da
  * `ParametriFiscali` (Impostazioni → Parametri fiscali). Date ISO 'AAAA-MM-GG'.
  */
+import { PARAMETRI_DEFAULT, ordinaFasce } from './parametri';
+import type { FasciaRavvedimento, ParametriFiscali, RegimeSanzioni } from './parametri';
 export * from './parametri';
 // ---------- Tipi ----------
 export type TipoLocazione = 'abitativo' | 'non_abitativo' | 'strumentale_iva' | 'fondo_rustico';
@@ -121,10 +121,7 @@ export function isFestivo(iso: string) {
     return true;
   return iso === aggiungiGiorni(pasqua(+iso.slice(0, 4)), 1);
 }
-export const isLavorativo = (iso: string) => {
-  const g = parse(iso).getUTCDay();
-  return g !== 0 && g !== 6 && !isFestivo(iso);
-};
+export const isLavorativo = (iso: string) => { const g = parse(iso).getUTCDay(); return g !== 0 && g !== 6 && !isFestivo(iso); };
 /** Termine tributario che cade di sabato o festivo: primo giorno lavorativo successivo (art. 7 D.L. 70/2011). */
 export function slittaAlLavorativo(iso: string) {
   let d = iso;
@@ -244,11 +241,6 @@ export function aliquotaRegistro(tipo: TipoLocazione, P: ParametriFiscali = PARA
 const baseAnnua = (canone: number, tipo: TipoLocazione, concordato: boolean, P: ParametriFiscali) => concordato && tipo === 'abitativo' ? (canone * P.registro.baseConcordato) / 100 : canone;
 /** Bollo sul contratto: importo per foglio ogni N facciate, per copia. */
 export const bolloContratto = (facciate: number, copie = 1, P: ParametriFiscali = PARAMETRI_DEFAULT) => facciate > 0 ? Math.ceil(facciate / P.registro.facciateFoglio) * P.registro.bolloFoglio * Math.max(0, Math.round(copie)) : 0;
-/**
- * Imposta di registro alla registrazione, con il piano delle annualità.
- * Arrotondata all'euro; minimo solo per la prima annualità e per l'unica soluzione; concordato con base ridotta.
- * Unica soluzione: imposta sull'intera durata meno (tasso legale / 2) × numero di annualità.
- */
 export interface AnnualitaRegistro { numero: number; mesi: number; imponibile: number; imposta: number }
 export interface UnicaSoluzione { lorda: number; tasso: number; scontoPct: number; sconto: number; imposta: number }
 export interface RisultatoRegistro {
@@ -264,6 +256,11 @@ export interface RisultatoRegistro {
   totaleAnnuale: number;
   note: string[];
 }
+/**
+ * Imposta di registro alla registrazione, con il piano delle annualità.
+ * Arrotondata all'euro; minimo solo per la prima annualità e per l'unica soluzione; concordato con base ridotta.
+ * Unica soluzione: imposta sull'intera durata meno (tasso legale / 2) × numero di annualità.
+ */
 export function registroLocazione(p: DatiRegistro, P: ParametriFiscali = PARAMETRI_DEFAULT): RisultatoRegistro {
   const tipo = p.tipo || 'abitativo';
   const note: string[] = [];
@@ -306,11 +303,11 @@ export function registroLocazione(p: DatiRegistro, P: ParametriFiscali = PARAMET
   const impostaRegistrazione = unica && unicaSoluzione ? unicaSoluzione.imposta : annualita[0].imposta;
   return { cedolare: false, unica, aliquota, baseAnnua: cent(base), annualita, unicaSoluzione, bollo, impostaRegistrazione, totaleRegistrazione: impostaRegistrazione + bollo, totaleAnnuale, note };
 }
+export interface ScadenzaRegistro { tipo: 'registrazione' | 'annualita'; annualita: number; inizioAnnualita: string; nominale: string; scadenza: string; codice: string }
 /**
  * Scadenze di versamento: registrazione entro N giorni dalla stipula (o dalla decorrenza se anteriore),
  * annualità successive entro N giorni dall'inizio di ciascuna. Sabati e festivi slittano.
  */
-export interface ScadenzaRegistro { tipo: 'registrazione' | 'annualita'; annualita: number; inizioAnnualita: string; nominale: string; scadenza: string; codice: string }
 export function scadenzeRegistro(p: { stipula?: string; decorrenza: string; durataMesi: number; unica?: boolean; giorni?: number }, P: ParametriFiscali = PARAMETRI_DEFAULT) {
   const g = p.giorni ?? GIORNI_REGISTRO;
   const inizio = minData(p.stipula || p.decorrenza, p.decorrenza);
@@ -521,7 +518,6 @@ export const VENDITORI: { key: Venditore; label: string }[] = [
   { key: 'impresa_esente', label: 'Impresa in esenzione IVA (strumentali)' },
   { key: 'impresa_iva', label: 'Impresa con IVA' },
 ];
-/** Imposte d'atto sull'acquisto (registro, ipotecaria, catastale, IVA). */
 export interface DettaglioUnita { categoria: string; agevolata: boolean; moltiplicatore: number | null; base: number; aliquota: number; imposta: number }
 export interface RisultatoAcquisto {
   regime: string;
@@ -538,6 +534,7 @@ export interface RisultatoAcquisto {
   dettaglio: DettaglioUnita[];
   note: string[];
 }
+/** Imposte d'atto sull'acquisto (registro, ipotecaria, catastale, IVA). */
 export function imposteCompravendita(p: DatiAcquisto, P: ParametriFiscali = PARAMETRI_DEFAULT): RisultatoAcquisto {
   const C = P.compravendita;
   if (!(p.prezzo > 0))
@@ -555,13 +552,7 @@ export function imposteCompravendita(p: DatiAcquisto, P: ParametriFiscali = PARA
   const agevolate = new Set<number>();
   if (primaCasa) {
     const viste = new Set<string>();
-    p.unita.slice(1).forEach((u, i) => {
-      const c = normCat(u.categoria);
-      if (pertinenza(c) && !viste.has(c)) {
-        viste.add(c);
-        agevolate.add(i + 1);
-      }
-    });
+    p.unita.slice(1).forEach((u, i) => { const c = normCat(u.categoria); if (pertinenza(c) && !viste.has(c)) { viste.add(c); agevolate.add(i + 1); } });
   }
   const vuoto = { registroLordo: 0, credito: 0, dettaglio: [] as DettaglioUnita[] };
   if (p.venditore === 'impresa_iva') {
@@ -626,8 +617,8 @@ export function rataFrancese(capitale: number, tan: number, rate: number, rateAn
   const i = tan / 100 / rateAnno;
   return i === 0 ? capitale / rate : (capitale * i) / (1 - (1 + i) ** -rate);
 }
+export type MetodoAmmortamento = 'francese' | 'italiano';
 /** Piano di ammortamento alla francese (rata costante) o all'italiana (quota capitale costante), con TAEG indicativo. */
-export type MetodoAmmortamento = 'francese' | 'italiana';
 export function pianoMutuo(p: { capitale: number; tan: number; anni: number; rateAnno?: number; metodo?: MetodoAmmortamento; spese?: number | null; primaRata?: string }) {
   const rateAnno = p.rateAnno || 12, metodo = p.metodo || 'francese';
   if (!(p.capitale > 0))

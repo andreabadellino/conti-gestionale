@@ -4,18 +4,16 @@ import type { ReactNode } from 'react';
 import { Check, Copy, FileDown, LoaderCircle, RotateCcw, Send, Sparkles, Square, X } from 'lucide-react';
 import type { Ctx } from '../App';
 import { api, isDesktop } from '../api';
-import type { Api } from '../api';
+import type { StatoAi } from '../api';
 import { applicaProposta, descriviProposta } from '../assistente';
+import type { Proposta } from '../assistente';
 import { docxTesto } from '../docx';
 import type { AppData } from '../types';
 
-type ApiAi = NonNullable<Api['ai']>;
-type StatoAi = Awaited<ReturnType<ApiAi['stato']>>;
-type PropostaAi = Parameters<typeof descriviProposta>[0];
 
 /** Proposta ricevuta dall'assistente, con la decisione dell'utente. */
 interface PropostaChat {
-  p: PropostaAi;
+  p: Proposta;
   esito?: 'confermata' | 'scartata';
   errore?: string;
   /** Esito già comunicato all'assistente nel messaggio successivo. */
@@ -73,7 +71,8 @@ export function useAssistente(data: AppData | null, today: string): ChatAssisten
     else if (ev.tipo === 'strumento')
       aggiornaUltimo(m => ({ ...m, letture: [...new Set([...m.letture, LETTURE[ev.nome] || ev.nome])] }));
     else if (ev.tipo === 'proposta')
-      aggiornaUltimo(m => ({ ...m, proposte: [...m.proposte, { p: ev.proposta }] }));
+      // il tipo della proposta è già verificato dal processo principale
+      aggiornaUltimo(m => ({ ...m, proposte: [...m.proposte, { p: ev.proposta as Proposta }] }));
     else if (ev.tipo === 'errore') {
       aggiornaUltimo(m => ({ ...m, errore: ev.messaggio }));
       setInCorso(false);

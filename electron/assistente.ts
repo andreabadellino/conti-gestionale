@@ -1,21 +1,33 @@
+// Assistente AI (Claude, Anthropic): conversazione, strumenti sull'archivio e proposte da confermare.
+// La chiave API resta nel processo principale, cifrata con le funzioni di sistema (DPAPI su Windows).
 import fs from 'node:fs';
 import Anthropic from '@anthropic-ai/sdk';
 import { safeStorage } from 'electron';
+import type { BetaMessageParam, BetaToolResultBlockParam, BetaToolUseBlock } from '@anthropic-ai/sdk/resources/beta/messages/messages';
 import { PROPOSTE, STRUMENTI, inputValido, leggi, promptSistema, verificaProposta } from '../src/assistente';
-// Assistente AI (Claude, Anthropic): conversazione, strumenti sull'archivio e proposte da confermare.
-// La chiave API resta nel processo principale, cifrata con le funzioni di sistema (DPAPI su Windows).
+import type { Proposta, TipoProposta } from '../src/assistente';
+import type { AppData } from '../src/types';
+/** Eventi inviati all'interfaccia durante una risposta. */
+export type EventoAi =
+  | { tipo: 'testo'; testo: string }
+  | { tipo: 'strumento'; nome: string }
+  | { tipo: 'proposta'; proposta: Proposta }
+  | { tipo: 'errore'; messaggio: string }
+  | { tipo: 'fine'; token: { ingresso: number; uscita: number } };
+/** Configurazione salvata sul computer: chiave API cifrata (base64) e modello. */
+interface ConfigAi { chiave: string | null; modello: string }
 export const MODELLI = [
   { id: 'claude-opus-5-5', nome: 'Claude Opus 5.5 — il più capace' },
   { id: 'claude-sonnet-5-5', nome: 'Claude Sonnet 5.5 — più veloce ed economico' },
 ];
 export class Assistente {
-  file;
-  storia = [];
-  ctrl = null;
-  constructor(file) {
+  file: string;
+  storia: BetaMessageParam[] = [];
+  ctrl: AbortController | null = null;
+  constructor(file: string) {
     this.file = file;
   }
-  leggiConfig() {
+  leggiConfig(): ConfigAi {
     try {
       const j = JSON.parse(fs.readFileSync(this.file, 'utf8'));
       return { chiave: typeof j.chiave === 'string' ? j.chiave : null, modello: MODELLI.some(m => m.id === j.modello) ? j.modello : MODELLI[0].id };
@@ -24,24 +36,24 @@ export class Assistente {
       return { chiave: null, modello: MODELLI[0].id };
     }
   }
-  scriviConfig(c) { fs.writeFileSync(this.file, JSON.stringify(c)); }
+  scriviConfig(c: ConfigAi) { fs.writeFileSync(this.file, JSON.stringify(c)); }
   stato() {
     const c = this.leggiConfig();
     return { chiave: !!c.chiave || !!process.env.ANTHROPIC_API_KEY, modello: c.modello, modelli: MODELLI, cifratura: safeStorage.isEncryptionAvailable(), inCorso: !!this.ctrl };
   }
-  async impostaChiave(k) {
+  async impostaChiave(k: string | null) {
     const c = this.leggiConfig();
     if (k && !safeStorage.isEncryptionAvailable())
       throw new Error('La cifratura del sistema non è disponibile: impossibile salvare la chiave in modo sicuro.');
     this.scriviConfig({ ...c, chiave: k ? (await safeStorage.encryptStringAsync(k.trim())).toString('base64') : null });
     return this.stato();
   }
-  impostaModello(m) {
+  impostaModello(m: string) {
     if (MODELLI.some(x => x.id === m))
       this.scriviConfig({ ...this.leggiConfig(), modello: m });
     return this.stato();
   }
-  async chiave() {
+  async chiave(): Promise<string | null> {
     const c = this.leggiConfig();
     // in alternativa alla chiave salvata, la variabile d'ambiente standard
     if (!c.chiave)
@@ -51,7 +63,7 @@ export class Assistente {
   nuova() { this.interrompi(); this.storia = []; }
   interrompi() { this.ctrl?.abort(); this.ctrl = null; }
   /** Invia un messaggio dell'utente e prosegue finché l'assistente ha finito (strumenti compresi). */
-  async invia(testo, dati, today, emetti) {
+  async invia(testo: string, dati: AppData, today: string, emetti: (ev: EventoAi) => void) {
     const apiKey = await this.chiave();
     if (!apiKey)
       return emetti({ tipo: 'errore', messaggio: 'Chiave API non impostata: inserirla in Impostazioni › Assistente AI.' });
@@ -76,8 +88,7 @@ export class Assistente {
           messages: this.storia,
         }, { signal: ctrl.signal });
         // un nuovo blocco di testo (anche dopo una lettura dei dati) va a capo rispetto al precedente
-        stream.on('streamEvent', ev => { if (ev.type === 'content_block_start' && ev.content_block.type === 'text' && scritto)
-          emetti({ tipo: 'testo', testo: '\n\n' }); });
+        stream.on('streamEvent', ev => { if (ev.type === 'content_block_start' && ev.content_block.type === 'text' && scritto) emetti({ tipo: 'testo', testo: '\n\n' }); });
         stream.on('text', t => { scritto = true; emetti({ tipo: 'testo', testo: t }); });
         const msg = await stream.finalMessage();
         token.ingresso += (msg.usage.input_tokens || 0) + (msg.usage.cache_read_input_tokens || 0) + (msg.usage.cache_creation_input_tokens || 0);
@@ -90,21 +101,21 @@ export class Assistente {
         }
         if (msg.stop_reason === 'pause_turn')
           continue;
-        const usi = msg.content.filter((b) => b.type === 'tool_use');
+        const usi = msg.content.filter((b): b is BetaToolUseBlock => b.type === 'tool_use');
         if (!usi.length)
           break;
         if (msg.stop_reason === 'max_tokens') {
           emetti({ tipo: 'errore', messaggio: 'Risposta troppo lunga, interrotta: riprovare con una richiesta più specifica.' });
           break;
         }
-        const risultati = usi.map(u => {
+        const risultati: BetaToolResultBlockParam[] = usi.map(u => {
           const err = inputValido(u.name, u.input);
           if (err)
             return { type: 'tool_result', tool_use_id: u.id, is_error: true, content: err };
-          const input = u.input;
+          const input = u.input as Record<string, unknown>;
           try {
-            if (PROPOSTE.includes(u.name)) {
-              const p = { id: u.id, tipo: u.name, dati: input };
+            if ((PROPOSTE as readonly string[]).includes(u.name)) {
+              const p: Proposta = { id: u.id, tipo: u.name as TipoProposta, dati: input };
               const no = verificaProposta(p, dati);
               if (no)
                 return { type: 'tool_result', tool_use_id: u.id, is_error: true, content: no };
@@ -131,7 +142,7 @@ export class Assistente {
     }
   }
 }
-function messaggioErrore(e, interrotto) {
+function messaggioErrore(e: unknown, interrotto: boolean) {
   if (interrotto || e instanceof Anthropic.APIUserAbortError)
     return 'Risposta interrotta.';
   if (e instanceof Anthropic.AuthenticationError)

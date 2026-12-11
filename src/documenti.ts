@@ -1,9 +1,9 @@
+// Stampa unione dei contratti e calcolatrice imposte (dal prototipo "Scadenziario Contratti").
 import { PARAMETRI_DEFAULT, euro as arrotondaEuro } from './calcoli';
 import type { ParametriFiscali } from './calcoli/parametri';
 import { fmtD, numIt, uid } from './logic';
 import { contesto, fmtQuota, moltiplicatore, proprietariDi } from './locazioni';
 import type { Contratto, Locazioni, ModelloContratto, Soggetto } from './types';
-// Stampa unione dei contratti e calcolatrice imposte (dal prototipo "Scadenziario Contratti").
 // ---------- Modelli di contratto ----------
 // id fissi per i modelli predefiniti (confrontabili tra un avvio e l'altro)
 let nSez = 0;
@@ -109,7 +109,6 @@ export const DESCR_CATEGORIE: Record<string, string> = {
   'B/1': 'Collegi, scuole, uffici pubblici', 'C/1': 'Negozi e botteghe', 'C/2': 'Magazzini e depositi', 'C/3': 'Laboratori', 'C/4': 'Fabbricati per esercizi sportivi',
   'C/5': 'Stabilimenti balneari', 'C/6': 'Box e autorimesse', 'C/7': 'Tettoie', 'D': 'Opifici, alberghi, capannoni', 'D/5': 'Istituti di credito',
 };
-/** IMU (rendita × 1,05 × moltiplicatore × aliquota ‰) e imposte sulla locazione. */
 /** Dati della calcolatrice imposte di un immobile locato. */
 export interface DatiCalcolo {
   rc: number;
@@ -121,6 +120,7 @@ export interface DatiCalcolo {
   copie: number;
   pagine: number;
 }
+/** IMU (rendita × 1,05 × moltiplicatore × aliquota ‰) e imposte sulla locazione. */
 export function calcolaImposte(d: DatiCalcolo, P: ParametriFiscali = PARAMETRI_DEFAULT) {
   const molt = moltiplicatore(d.categoria) ?? 160;
   const base = d.rc * 1.05 * molt;

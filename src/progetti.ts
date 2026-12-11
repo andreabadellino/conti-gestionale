@@ -1,6 +1,6 @@
+// Progetti immobiliari: motore di calcolo ripreso dal prototipo "Gestione Progetti" (classe Component).
 import { uid } from './logic';
 import type { CategoriaLavori, FaseLavori, Milestone, Progetto, ProgettiCfg, Sal, StatoFase, StatoProgetto, VoceCosto } from './types';
-// Progetti immobiliari: motore di calcolo ripreso dal prototipo "Gestione Progetti" (classe Component).
 // ---------- Impostazioni ----------
 export const progCfgDefault = (): ProgettiCfg => ({
   aliquotaSostitutiva: 0.26, aliquotaIrpef: 0.43, anniEsenzione: 5, costiTecniciPct: 0.09, scenarioPess: 0.10, scenarioOtt: 0.08,
@@ -24,7 +24,7 @@ export function normalizzaVoci(v: unknown, def: VoceCosto[]): VoceCosto[] {
 }
 export const sommaVoci = (v: VoceCosto[]) => v.reduce((a, x) => a + (+x.importo || 0), 0);
 const num = (v: unknown, def: number, min: number, max: number) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(max, Math.max(min, v)) : def);
-const lista = (v: unknown, def: string[]): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string' && !!x.trim()).map(x => x.trim()) : def);
+const lista = (v: unknown, def: string[]): string[] => (Array.isArray(v) ? v.filter(x => typeof x === 'string' && x.trim()).map(x => x.trim()) : def);
 export function normalizzaProgCfg(x: unknown): ProgettiCfg {
   const d = progCfgDefault();
   if (!x || typeof x !== 'object')
@@ -130,8 +130,8 @@ export function totali(p: Progetto) {
   const breakEven = costoInvestito + uscitaTot;
   return { acquistoTot, lavoriFin, imuAnnua, mantTot, fin, bonus, uscitaTot, costoInvestito, costoTotale, prezzo, ricavoNetto, plusLorda, breakEven };
 }
-/** Esente se abitazione principale o detenzione oltre gli anni di esenzione (5); altrimenti imposta sostitutiva. */
 export type Regime = 'esente' | 'sostitutiva' | 'irpef';
+/** Esente se abitazione principale o detenzione oltre gli anni di esenzione (5); altrimenti imposta sostitutiva. */
 export const regimeApplicabile = (p: Progetto): Regime => (p.abitazionePrincipale || p.durataMesi > CFG.anniEsenzione * 12 ? 'esente' : 'sostitutiva');
 export function imposta(plusLorda: number, regime: Regime) {
   if (plusLorda <= 0 || regime === 'esente')
@@ -164,8 +164,8 @@ export function metriche(p: Progetto, modo: Regime | 'auto' = 'auto') {
   const roi = t.costoInvestito > 0 ? plusNetta / t.costoInvestito : 0;
   return { ...t, regime, imposta: imp, plusNetta, roi, roiAnn: roiAnnualizzato(roi, p.durataMesi) };
 }
-/** Saldo cumulato mese per mese dal rogito alla vendita; picco = massima esposizione. */
 export type Cashflow = ReturnType<typeof cashflow>;
+/** Saldo cumulato mese per mese dal rogito alla vendita; picco = massima esposizione. */
 export function cashflow(p: Progetto) {
   const t = totali(p);
   const N = Math.max(1, p.durataMesi);
@@ -302,8 +302,8 @@ export function seedProgetti(): Progetto[] {
   ];
   return base.map(b => completa(normalizzaProgetto(b)));
 }
-// Campi fissi delle versioni fino alla 2.5, convertiti in voci libere con questi nomi
 type Mappa = [string, string][];
+// Campi fissi delle versioni fino alla 2.5, convertiti in voci libere con questi nomi
 const VECCHI_ACQ: Mappa = [['imposte', 'Imposte (registro/IVA, ipo-catastali)'], ['notaio', 'Notaio'], ['provvigione', 'Provvigione agenzia'], ['perizie', 'Perizie']];
 const VECCHI_MANT: Mappa = [['tari', 'TARI'], ['condominio', 'Condominio'], ['utenze', 'Utenze'], ['assicurazione', 'Assicurazione durante i lavori']];
 const VECCHI_USC: Mappa = [['provvigione', 'Provvigione di vendita'], ['ape', 'APE'], ['notaio', 'Notaio'], ['staging', 'Home staging']];
@@ -313,10 +313,7 @@ function vociDaVecchio<T extends { voci: VoceCosto[] }>(x: unknown, def: T, fiss
     return def;
   const o = x as Record<string, unknown>;
   const r = { ...def };
-  fissi.forEach(k => {
-    if (o[k] !== undefined)
-      r[k] = o[k] as T[typeof k];
-  });
+  fissi.forEach(k => { if (o[k] !== undefined) r[k] = o[k] as T[typeof k]; });
   r.voci = Array.isArray(o.voci) ? normalizzaVoci(o.voci, def.voci) : mappa.some(([k]) => k in o) ? daCampi(o, mappa) : def.voci;
   return r;
 }
@@ -327,10 +324,9 @@ function vociUscita(x: unknown, def: VoceCosto[]): VoceCosto[] {
     return daCampi(x as Record<string, unknown>, VECCHI_USC);
   return def;
 }
-/** Completa progetti importati da JSON (prototipo o versioni precedenti) con i campi mancanti. */
 /** Progetto letto da JSON: forma non verificata. */
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
 export type ProgettoGrezzo = Record<string, any>;
+/** Completa progetti importati da JSON (prototipo o versioni precedenti) con i campi mancanti. */
 export function normalizzaProgetto(x: ProgettoGrezzo): Progetto {
   const v = progettoVuoto(new Date().toISOString().slice(0, 10));
   return {

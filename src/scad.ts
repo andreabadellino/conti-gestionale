@@ -1,6 +1,6 @@
-import { MESI_L, days, uid } from './logic';
-import type { Attivita, Categoria, PaletteKey, Pratica, Prio, ScadenziarioCfg, StatoAttivita } from './types';
 // Scadenziario: regole ricavate dal prototipo "Scadenziario CONTI" (classe Component).
+import { MESI_L, days, uid } from './logic';
+import type { Attivita, Categoria, SottoAttivita, PaletteKey, Pratica, Prio, ScadenziarioCfg, StatoAttivita } from './types';
 export const PALETTE: Record<PaletteKey, { label: string; color: string; bg: string; dot: string }> = {
   bosco: { label: 'Bosco', color: '#243A20', bg: '#EEF2EC', dot: '#2E4A28' },
   terracotta: { label: 'Terracotta', color: '#7D3D29', bg: '#FAEEE6', dot: '#B8634A' },
@@ -162,13 +162,12 @@ export function esportaJson(attivita: Attivita[], pratiche: Pratica[], cfg: Scad
     settings: cfg,
   };
 }
+/** Dati letti da un file esterno, non ancora validati. */
+type Grezzo = any;
 /**
  * Legge un file esportato dal prototipo o da questa app. Le attività collegate a pratiche che non
  * esistono in archivio restano senza pratica, con il riferimento annotato nelle note.
  */
-/** Dati letti da un file esterno, non ancora validati. */
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-type Grezzo = any;
 export function importaJson(json: unknown, pratiche: Pratica[], cfg: ScadenziarioCfg, progettiIds: string[] = [], contrattiIds: string[] = []): { attivita: Attivita[]; cfg: ScadenziarioCfg } {
   const d = json as Grezzo;
   if (!d || !Array.isArray(d.tasks))
@@ -199,7 +198,7 @@ export function importaJson(json: unknown, pratiche: Pratica[], cfg: Scadenziari
       status,
       reminder: (String(t.reminder) in REM ? t.reminder : 'Nessuno') as string,
       notes,
-      subs: Array.isArray(t.subs) ? t.subs.map((s: Grezzo) => ({ id: String(s.id || uid()), text: String(s.text ?? ''), done: !!s.done })) : [],
+      subs: Array.isArray(t.subs) ? (t.subs as Partial<Record<keyof SottoAttivita, unknown>>[]).map(s => ({ id: String(s.id || uid()), text: String(s.text ?? ''), done: !!s.done })) : [],
       praticaId,
       progettoId: progettiIds.includes(String(t.progettoId ?? '')) ? String(t.progettoId) : '',
       contrattoId: contrattiIds.includes(String(t.contrattoId ?? '')) ? String(t.contrattoId) : '',

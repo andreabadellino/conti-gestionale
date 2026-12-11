@@ -10,9 +10,12 @@ export function usePersistente<T>(chiave: string, predefinito: T): [T, (v: T) =>
   const [valore, setValore] = useState<T>(() => {
     try {
       const s = localStorage.getItem(chiave);
-      if (s)
-        return { ...predefinito, ...JSON.parse(s) } as T;
-      return predefinito;
+      if (!s) return predefinito;
+      const v = JSON.parse(s);
+      // oggetti: unisce ai predefiniti (chiavi aggiunte in versioni successive); valori semplici: così come sono
+      const oggetto = (x: unknown) => !!x && typeof x === 'object' && !Array.isArray(x);
+      if (oggetto(predefinito)) return oggetto(v) ? ({ ...predefinito, ...v } as T) : predefinito;
+      return typeof v === typeof predefinito ? (v as T) : predefinito;
     } catch {
       return predefinito;
     }

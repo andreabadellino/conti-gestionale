@@ -25,7 +25,8 @@ type TabImpostazioni = 'pratiche' | 'scadenziario' | 'compravendite' | 'locazion
 
 /** Voce in corso di rinomina (agente, modalità di pagamento o voce di addebito di un tipo di pratica). */
 type Rinomina =
-  | { kind: 'agente' | 'modalita'; old: string; val: string }
+  | { kind: 'agente'; old: string; val: string }
+  | { kind: 'modalita'; old: string; val: string }
   | { kind: 'voce'; tipo: TipoPratica; old: string; val: string };
 
 export function Impostazioni({ ctx, dbPath, replaceData }: { ctx: Ctx; dbPath: string; replaceData: (d: AppData) => void }) {

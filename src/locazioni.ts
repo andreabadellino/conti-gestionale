@@ -1,3 +1,4 @@
+// Locazioni: regole ricavate dal prototipo "Scadenziario Contratti" (classe Component).
 import { days, fmtD, numIt, uid } from './logic';
 import { addDays } from './scad';
 import { modelliDefault, normalizzaModelli } from './documenti';
@@ -6,9 +7,7 @@ import type { ParametriFiscali, TipoLocazione } from './calcoli';
 import type { Adempimento, Contratto, Immobile, Locazioni, LocazioniCfg, QuotaProprieta, Soggetto, StatoAdempimento } from './types';
 
 /** Dati grezzi letti dall'archivio (forma non verificata). */
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Grezzo = any;
-// Locazioni: regole ricavate dal prototipo "Scadenziario Contratti" (classe Component).
 // ---------- Impostazioni ----------
 export const TIPI_ADEMPIMENTO_DEFAULT: { key: string; label: string }[] = [
   { key: 'registrazione', label: 'Registrazione contratto' },
@@ -150,8 +149,8 @@ function contratto(x: Grezzo): Contratto {
     praticaId: str(x.praticaId), note: str(x.note), identificativo: x.identificativo ? str(x.identificativo) : undefined,
     istatPct: numN(x.istatPct) != null ? Math.max(0, Math.min(100, numN(x.istatPct)!)) : undefined,
     ultimoIstat: x.ultimoIstat ? str(x.ultimoIstat) : undefined,
-    registro: x.registro && typeof x.registro === 'object' ? ((r: Grezzo) => ({
-      tipo: (TIPI_LOCAZIONE.some(t => t.key === r.tipo) ? r.tipo : 'abitativo') as TipoLocazione, concordato: !!r.concordato, unica: !!r.unica,
+    registro: x.registro && typeof x.registro === 'object' ? (r => ({
+      tipo: TIPI_LOCAZIONE.some(t => t.key === r.tipo) ? r.tipo : 'abitativo', concordato: !!r.concordato, unica: !!r.unica,
     }))(x.registro) : undefined,
     allegati: Array.isArray(x.allegati) ? (x.allegati as Grezzo[]).filter(a => a && a.file).map(a => ({ nome: str(a.nome), file: str(a.file) })) : undefined,
     adempimenti: Array.isArray(x.adempimenti) ? (x.adempimenti as Grezzo[]).map(a => adempimento(a)) : [],
@@ -382,10 +381,6 @@ export const nomeMese = (mese: string) => {
 export const variazioneIstat = (cfg: LocazioniCfg, mese: string) => cfg.indiciIstat.find(x => x.mese === mese)?.variazione ?? null;
 /** Nuovo canone mensile: canone × (1 + variazione% × quota%), arrotondato ai centesimi. Una variazione negativa riduce il canone solo se `negativo`. */
 export const canoneAdeguato = (canone: number, variazione: number, pct: number, negativo = false) => Math.round(canone * (1 + (Math.max(variazione, negativo ? -Infinity : 0) / 100) * (pct / 100)) * 100) / 100;
-/**
- * Adeguamenti ISTAT da applicare: per ogni contratto attivo con adeguamento previsto, il primo anniversario
- * non ancora gestito entro i prossimi 30 giorni. Senza storico si considerano solo gli ultimi 60 giorni.
- */
 /** Adeguamento ISTAT proposto per un contratto. */
 export interface PropostaIstat {
   c: Contratto;
@@ -397,6 +392,10 @@ export interface PropostaIstat {
   pct: number;
   nuovo: number | null;
 }
+/**
+ * Adeguamenti ISTAT da applicare: per ogni contratto attivo con adeguamento previsto, il primo anniversario
+ * non ancora gestito entro i prossimi 30 giorni. Senza storico si considerano solo gli ultimi 60 giorni.
+ */
 export function proposteIstat(loc: Locazioni, cfg: LocazioniCfg, today: string, negativo = false): PropostaIstat[] {
   const out: PropostaIstat[] = [];
   const limite = addDays(today, 30);

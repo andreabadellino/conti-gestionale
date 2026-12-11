@@ -1,3 +1,5 @@
+// Assistente AI: strumenti di lettura dell'archivio e proposte di modifica (confermate dall'utente).
+// Usato sia dal processo principale (esecuzione degli strumenti) sia dall'interfaccia (applicazione delle proposte).
 import { fmtD, numIt, uid } from './logic';
 import { cambiaStato, contesto, durataMesi, etichettaImmobile, fmtQuota, istatPct, labelAdempimento, proprietariDi, registroContratto, statoContratto } from './locazioni';
 import { TIPI_LOCAZIONE, imposteCompravendita, imposteCompromesso, interessiLegali, pianoMutuo, ravvedimentoCompromesso, ravvedimentoRegistrazione, ravvedimentoVersamento, registroLocazione, registroProroga, registroRisoluzione, scadenzeRegistro, sostitutivaMutuo } from './calcoli';
@@ -6,8 +8,6 @@ import { ESITO_PROPOSTA, ESITO_VISITA, STATO_CV, STATO_DOC, costiAcquirente, doc
 import { PRIO, categoria, nuovaAttivita } from './scad';
 import type { Venditore } from './calcoli';
 import type { AppData, Contratto, Prio } from './types';
-// Assistente AI: strumenti di lettura dell'archivio e proposte di modifica (confermate dall'utente).
-// Usato sia dal processo principale (esecuzione degli strumenti) sia dall'interfaccia (applicazione delle proposte).
 /** Proprietà dello schema di input di uno strumento. */
 export interface ProprietaSchema { type: 'string' | 'number' | 'boolean'; description?: string; enum?: string[] }
 /** Schema JSON dell'input di uno strumento (tutti i campi richiesti). */

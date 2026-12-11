@@ -168,13 +168,16 @@ describe('assistente AI', () => {
 describe('archivio SQLite', () => {
   it('scrive e rilegge tutto', async () => {
     const require = createRequire(import.meta.url);
-    const store = require('../dist-electron/electron/store.js');
-    const SQL = await store.loadSqlJs();
-    const db = new SQL.Database();
-    store.migra(db);
+    const fs = require('node:fs'), os = require('node:os'), path = require('node:path');
+    const { Store } = require('../dist-electron/electron/store.js');
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'conti-'));
+    const s1 = new Store(path.join(dir, 'archivio.db'));
+    await s1.open();
     const d = dati();
-    store.writeAll(db, d);
-    const r = store.readAll(db);
-    expect(r).toEqual(JSON.parse(JSON.stringify(d)));
+    s1.write(d);
+    // riapre il file da zero
+    const s2 = new Store(path.join(dir, 'archivio.db'));
+    await s2.open();
+    expect(s2.read()).toEqual(JSON.parse(JSON.stringify(d)));
   });
 });

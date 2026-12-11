@@ -1,3 +1,4 @@
+// Compravendite: trattative di vendita con fasi, documenti, visite, proposte e scadenze.
 import { days, fmtD, nextRif, numIt, uid } from './logic';
 import { addDays } from './scad';
 import { normalizzaModelli } from './documenti';
@@ -6,10 +7,8 @@ import type { ParametriFiscali, RisultatoAcquisto, Venditore } from './calcoli';
 import type { AppData, Compravendita, CompravenditeCfg, DocumentoCv, ImmobileCv, ModelloContratto, Parte, ParteCv, Pratica, PropostaCv, StatoCv, StatoDoc, VisitaCv, Voce } from './types';
 
 /** Dati grezzi letti dall'archivio (forma non verificata). */
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Grezzo = any;
 type FaseCv = CompravenditeCfg['fasi'][number];
-// Compravendite: trattative di vendita con fasi, documenti, visite, proposte e scadenze.
 // ---------- Impostazioni ----------
 export const FASI_DEFAULT: FaseCv[] = [
   { key: 'incarico', label: 'Incarico', gruppo: 'Acquisizione' },
@@ -82,15 +81,11 @@ export function normalizzaCvCfg(x: unknown): CompravenditeCfg {
   // fino alla 2.9.0 le fasi non avevano un gruppo: predefinito per quelle note, altrimenti quello della fase precedente
   let prec = '';
   const fasi = arr(o.fasi, f => ({ key: str(f.key), label: str(f.label), gruppo: str(f.gruppo) })).filter(f => f.key && f.label)
-    .map(f => {
-      const g = f.gruppo.trim() || FASI_DEFAULT.find(x => x.key === f.key)?.gruppo || prec || f.label;
-      prec = g;
-      return { ...f, gruppo: g };
-    });
+    .map(f => { const g = f.gruppo.trim() || FASI_DEFAULT.find(x => x.key === f.key)?.gruppo || prec || f.label; prec = g; return { ...f, gruppo: g }; });
   return {
     fasi: fasi.length ? fasi : d.fasi,
     documenti: Array.isArray(o.documenti) ? arr(o.documenti, z => ({ gruppo: str(z.gruppo) || 'Altro', nome: str(z.nome), fornitore: str(z.fornitore), perFase: str(z.perFase) })).filter(z => z.nome.trim()) : d.documenti,
-    tipologie: Array.isArray(o.tipologie) ? (o.tipologie as unknown[]).filter((t): t is string => typeof t === 'string' && !!t.trim()) : d.tipologie,
+    tipologie: Array.isArray(o.tipologie) ? (o.tipologie as string[]).filter(t => typeof t === 'string' && t.trim()) : d.tipologie,
     giorniSollecito: Math.max(1, Math.min(120, Math.round(numN(o.giorniSollecito) ?? d.giorniSollecito))),
     provvigionePct: Math.max(0, Math.min(20, numN(o.provvigionePct) ?? d.provvigionePct)),
     faseProvvigioni: typeof o.faseProvvigioni === 'string' ? o.faseProvvigioni : d.faseProvvigioni,
@@ -149,8 +144,8 @@ export function normalizzaCv(x: Grezzo): Compravendita {
       fornitore: str(z.fornitore), perFase: str(z.perFase), richiestoIl: z.richiestoIl ? str(z.richiestoIl) : null, ricevutoIl: z.ricevutoIl ? str(z.ricevutoIl) : null, note: str(z.note),
       ...(z.allegato && typeof z.allegato === 'object' && z.allegato.file ? { allegato: { nome: str(z.allegato.nome), file: str(z.allegato.file) } } : {}),
     })),
-    fiscale: x.fiscale && typeof x.fiscale === 'object' ? ((f: Grezzo) => ({
-      venditore: (['privato', 'impresa_esente', 'impresa_iva'].includes(str(f.venditore)) ? f.venditore : 'privato') as Venditore,
+    fiscale: x.fiscale && typeof x.fiscale === 'object' ? (f => ({
+      venditore: (['privato', 'impresa_esente', 'impresa_iva'].includes(str(f.venditore)) ? f.venditore : 'privato'),
       primaCasa: f.primaCasa !== false, prezzoValore: f.prezzoValore !== false,
       pertinenze: arr(f.pertinenze, z => ({ categoria: str(z.categoria) || 'C/6', rendita: numN(z.rendita) })),
       notaio: numN(f.notaio),
@@ -162,10 +157,7 @@ export function normalizzaCv(x: Grezzo): Compravendita {
 export const normalizzaCompravendite = (x: unknown) => arr(x, normalizzaCv);
 // ---------- Fasi ----------
 export const labelFase = (cfg: CompravenditeCfg, key: string) => cfg.fasi.find(f => f.key === key)?.label || FASI_DEFAULT.find(f => f.key === key)?.label || key;
-export const indiceFase = (cfg: CompravenditeCfg, key: string) => {
-  const i = cfg.fasi.findIndex(f => f.key === key);
-  return i < 0 ? cfg.fasi.length : i;
-};
+export const indiceFase = (cfg: CompravenditeCfg, key: string) => { const i = cfg.fasi.findIndex(f => f.key === key); return i < 0 ? cfg.fasi.length : i; };
 export const prossimaFase = (cfg: CompravenditeCfg, c: Compravendita): FaseCv | undefined => cfg.fasi[indiceFase(cfg, c.fase) + 1];
 /** Porta la trattativa a una fase: data di raggiungimento, storico, stato concluso all'ultima fase. */
 export function impostaFase(c: Compravendita, cfg: CompravenditeCfg, key: string, today: string): Compravendita {
@@ -208,7 +200,6 @@ export const STATO_CV: Record<StatoCv, { label: string; color: string; bg: strin
   persa: { label: 'Persa', color: 'var(--danger)', bg: 'var(--paper-100)' },
   ritirata: { label: 'Ritirata', color: 'var(--ink-500)', bg: 'var(--paper-100)' },
 };
-/** Scadenze delle trattative in corso (incarico, proposte, rogito, mutuo, solleciti dei documenti). */
 /** Scadenza di una trattativa (vista Scadenziario e notifiche). */
 export interface ScadenzaCv {
   c: Compravendita;
@@ -216,6 +207,7 @@ export interface ScadenzaCv {
   titolo: string;
   tipo: 'incarico' | 'proposta' | 'registrazione' | 'rogitoEntro' | 'rogito' | 'mutuo' | 'sollecito';
 }
+/** Scadenze delle trattative in corso (incarico, proposte, rogito, mutuo, solleciti dei documenti). */
 export function scadenzeCv(cv: Compravendita[], cfg: CompravenditeCfg, today: string): ScadenzaCv[] {
   const out: ScadenzaCv[] = [];
   cv.filter(c => c.stato === 'attiva').forEach(c => {
@@ -356,9 +348,7 @@ export function seedCompravendite(today: string, cfg: CompravenditeCfg = cvCfgDe
     });
     let x = c;
     const idx = indiceFase(cfg, fase);
-    cfg.fasi.slice(1, idx + 1).forEach((f, k) => {
-      x = impostaFase(x, cfg, f.key, addDays(ini, 10 * (k + 1)));
-    });
+    cfg.fasi.slice(1, idx + 1).forEach((f, k) => { x = impostaFase(x, cfg, f.key, addDays(ini, 10 * (k + 1))); });
     // documenti: quelli delle fasi già superate ricevuti, uno richiesto da tempo
     x.documenti = x.documenti.map((d, k) => (indiceFase(cfg, d.perFase) <= idx - 1 || (k % 3 === 0 && indiceFase(cfg, d.perFase) <= idx) ? statoDocumento(d, 'ricevuto', addDays(ini, 5)) : k % 4 === 1 ? statoDocumento(d, 'richiesto', addDays(today, -14)) : d));
     if (idx >= indiceFase(cfg, 'visite'))

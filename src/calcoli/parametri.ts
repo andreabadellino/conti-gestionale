@@ -4,6 +4,7 @@
  * e vengono salvati nell'archivio (preferenze, chiave 'fisco').
  * Le percentuali sono espresse in punti (2 = 2%).
  */
+
 export interface RegimeSanzioni {
   /** Violazioni commesse da questa data. */
   dal: string;

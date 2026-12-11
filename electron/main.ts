@@ -11,7 +11,6 @@ import { daNotificareCv } from '../src/compravendite';
 import { backupDovuto, eseguiBackup, normalizzaBackupAuto } from './backupAuto';
 import type { ConfigBackupAuto } from './backupAuto';
 import { Assistente } from './assistente';
-import type { EventoAi } from './assistente';
 import type { AppData, BackupAuto } from '../src/types';
 const TITLE = 'CONTI Gestionale';
 const NOME = 'CONTI Gestionale';
@@ -60,12 +59,7 @@ function createWindow(mostra = true) {
     },
   });
   // all'avvio la finestra si apre a tutto schermo
-  win.once('ready-to-show', () => {
-    if (mostra) {
-      win?.maximize();
-      win?.show();
-    }
-  });
+  win.once('ready-to-show', () => { if (mostra) { win?.maximize(); win?.show(); } });
   // Con l'esecuzione in background la chiusura della finestra la nasconde soltanto
   win.on('close', e => {
     if (uscita || !inBackground())
@@ -116,12 +110,7 @@ function creaTray() {
     tray.setContextMenu(Menu.buildFromTemplate([
       { label: `Apri ${NOME}`, click: () => mostraFinestra() },
       { type: 'separator' },
-      {
-        label: 'Esci', click: () => {
-          uscita = true;
-          app.quit();
-        },
-      },
+      { label: 'Esci', click: () => { uscita = true; app.quit(); } },
     ]));
     tray.on('click', () => mostraFinestra());
   }
@@ -162,11 +151,7 @@ function workerOcr() {
 }
 function rilasciaOcr() {
   clearTimeout(ocrT);
-  ocrT = setTimeout(() => {
-    const w = ocrW;
-    ocrW = null;
-    w?.then(x => x.terminate()).catch(() => { });
-  }, 3 * 60_000);
+  ocrT = setTimeout(() => { const w = ocrW; ocrW = null; w?.then(x => x.terminate()).catch(() => { }); }, 3 * 60_000);
 }
 function controllaNotifiche() {
   let data: AppData;
@@ -363,20 +348,9 @@ function registerIpc() {
       return { nome, file: path.relative(DOC_DIR, path.join(dir, nome)) };
     });
   });
-  const dentro = (rel: string) => {
-    const p = path.resolve(DOC_DIR, rel);
-    return p.startsWith(DOC_DIR + path.sep) ? p : null;
-  };
-  ipcMain.handle('allegati:apri', (_e, rel: string) => {
-    const p = dentro(rel);
-    return p ? shell.openPath(p) : 'percorso non valido';
-  });
-  ipcMain.handle('allegati:elimina', (_e, rel: string) => {
-    const p = dentro(rel);
-    if (p && fs.existsSync(p))
-      fs.unlinkSync(p);
-    return true;
-  });
+  const dentro = (rel: string) => { const p = path.resolve(DOC_DIR, rel); return p.startsWith(DOC_DIR + path.sep) ? p : null; };
+  ipcMain.handle('allegati:apri', (_e, rel: string) => { const p = dentro(rel); return p ? shell.openPath(p) : 'percorso non valido'; });
+  ipcMain.handle('allegati:elimina', (_e, rel: string) => { const p = dentro(rel); if (p && fs.existsSync(p)) fs.unlinkSync(p); return true; });
   ipcMain.handle('json:open', async (_e, titolo: string) => {
     const r = await dialog.showOpenDialog(win!, { title: titolo, properties: ['openFile'], filters: [{ name: 'JSON', extensions: ['json'] }] });
     if (r.canceled || !r.filePaths[0])
@@ -452,10 +426,7 @@ function registerIpc() {
     const r = await dialog.showOpenDialog(win!, { title: 'Cartella per il backup automatico', properties: ['openDirectory', 'createDirectory'], defaultPath: leggiBackupAuto().cartella || app.getPath('documents') });
     return r.canceled || !r.filePaths[0] ? null : r.filePaths[0];
   });
-  ipcMain.handle('backupAuto:esegui', () => {
-    const r = backupAutomatico(true);
-    return { ...r, esiste: !!r.cartella && fs.existsSync(r.cartella) };
-  });
+  ipcMain.handle('backupAuto:esegui', () => { const r = backupAutomatico(true); return { ...r, esiste: !!r.cartella && fs.existsSync(r.cartella) }; });
   ipcMain.handle('backupAuto:apri', () => shell.openPath(leggiBackupAuto().cartella));
   ipcMain.handle('ai:stato', () => assistente.stato());
   ipcMain.handle('ai:chiave', async (_e, k: string | null) => {
@@ -467,23 +438,14 @@ function registerIpc() {
     }
   });
   ipcMain.handle('ai:modello', (_e, m: string) => assistente.impostaModello(m));
-  ipcMain.handle('ai:nuova', () => {
-    assistente.nuova();
-    return true;
-  });
-  ipcMain.handle('ai:interrompi', () => {
-    assistente.interrompi();
-    return true;
-  });
+  ipcMain.handle('ai:nuova', () => { assistente.nuova(); return true; });
+  ipcMain.handle('ai:interrompi', () => { assistente.interrompi(); return true; });
   ipcMain.handle('ai:invia', async (e, testo: string, dati: AppData, today: string) => {
-    await assistente.invia(testo, dati, today, (ev: EventoAi) => {
-      if (!e.sender.isDestroyed())
-        e.sender.send('ai:evento', ev);
-    });
+    await assistente.invia(testo, dati, today, ev => { if (!e.sender.isDestroyed()) e.sender.send('ai:evento', ev); });
     return true;
   });
   ipcMain.handle('export:csv', async () => {
-    const r = await dialog.showSaveDialog(win, {
+    const r = await dialog.showSaveDialog(win!, {
       title: 'Esporta voci in CSV',
       defaultPath: path.join(app.getPath('documents'), `CONTI Gestionale voci ${stamp()}.csv`),
       filters: [{ name: 'CSV (Excel)', extensions: ['csv'] }],
@@ -513,9 +475,7 @@ app.whenReady().then(async () => {
   setTimeout(() => backupAutomatico(), 60_000);
   setInterval(() => backupAutomatico(), 60 * 60_000);
 });
-app.on('before-quit', () => {
-  uscita = true;
-});
+app.on('before-quit', () => { uscita = true; });
 app.on('window-all-closed', () => {
   if (!inBackground())
     app.quit();
