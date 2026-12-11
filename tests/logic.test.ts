@@ -59,12 +59,12 @@ describe('locazioni', () => {
   it('adempimenti iniziali con termini che slittano', () => {
     const c = contratto();
     const ad = adempimentiIniziali(c, cfg, TODAY);
-    expect(ad.map(a => a.tipo)).toEqual(['registrazione', 'imposta', 'scadenza']);
+    expect(ad.map(a => a.tipo)).toEqual(['registrazione', 'imposta', 'disdetta', 'scadenza']);
     // 31/10/2026 è sabato (e l'1/11 festivo): slitta al 2/11; l'annualità 2027 scade 30 giorni dopo l'anniversario
     expect(ad[0].scadenza).toBe('2026-11-02');
     expect(ad[1].scadenza).toBe('2027-11-02');
-    expect(adempimentiIniziali({ ...c, registro: { tipo: 'abitativo', concordato: false, unica: true } }, cfg, TODAY).map(a => a.tipo)).toEqual(['registrazione', 'scadenza']);
-    expect(adempimentiIniziali({ ...c, cedolare: true, codiceReg: '3T/1/2026' }, cfg, TODAY).map(a => [a.tipo, a.stato])).toEqual([['registrazione', 'completato'], ['scadenza', 'da_fare']]);
+    expect(adempimentiIniziali({ ...c, registro: { tipo: 'abitativo', concordato: false, unica: true } }, cfg, TODAY).map(a => a.tipo)).toEqual(['registrazione', 'disdetta', 'scadenza']);
+    expect(adempimentiIniziali({ ...c, cedolare: true, codiceReg: '3T/1/2026' }, cfg, TODAY).map(a => [a.tipo, a.stato])).toEqual([['registrazione', 'completato'], ['disdetta', 'da_fare'], ['scadenza', 'da_fare']]);
   });
   it('ciclo di stato e annualità successiva', () => {
     const c0 = contratto({ inizio: '2025-03-10', scadenza: '2029-03-09', adempimenti: [{ id: 'x', tipo: 'imposta', etichetta: '', scadenza: '2026-03-10', stato: 'da_fare', completatoIl: null, note: '' }] });

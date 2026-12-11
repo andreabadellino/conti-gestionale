@@ -2,9 +2,9 @@
 import { days, fmtD, numIt, uid } from './logic';
 import { addDays } from './scad';
 import { modelliDefault, normalizzaModelli } from './documenti';
-import { PARAMETRI_DEFAULT, TIPI_LOCAZIONE, mesiTra, registroLocazione, scadenzaAnnualita, slittaAlLavorativo } from './calcoli';
+import { PARAMETRI_DEFAULT, TIPI_LOCAZIONE, aggiungiAnni, aggiungiMesi, mesiTra, registroLocazione, scadenzaAnnualita, slittaAlLavorativo } from './calcoli';
 import type { ParametriFiscali, TipoLocazione } from './calcoli';
-import type { Adempimento, Contratto, Immobile, Locazioni, LocazioniCfg, QuotaProprieta, Soggetto, StatoAdempimento } from './types';
+import type { Adempimento, Contratto, GestioneContratto, Immobile, Locazioni, LocazioniCfg, QuotaProprieta, RegolaContratto, Soggetto, StatoAdempimento } from './types';
 
 /** Dati grezzi letti dall'archivio (forma non verificata). */
 type Grezzo = any;
@@ -15,12 +15,50 @@ export const TIPI_ADEMPIMENTO_DEFAULT: { key: string; label: string }[] = [
   { key: 'istat', label: 'Adeguamento ISTAT canone' },
   { key: 'proroga', label: 'Proroga / Rinnovo / Disdetta' },
   { key: 'scadenza', label: 'Scadenza contratto' },
+  { key: 'disdetta', label: 'Termine per la disdetta' },
   { key: 'cedolare', label: 'Opzione cedolare secca' },
   { key: 'comunicazione', label: 'Comunicazione al cliente' },
   { key: 'cessazione', label: 'Cessazione e restituzione' },
 ];
 /** Tipi che si ripetono ogni anno: completandoli si crea l'annualità successiva. */
 export const RICORRENTI: string[] = ['imposta', 'istat'];
+/**
+ * Preavvisi di disdetta e rinnovi per tipo di contratto (L. 431/1998 per gli abitativi, L. 392/1978 per i commerciali).
+ * Il tipo si confronta con il nome della tipologia del contratto (vedi `regolaContratto`).
+ */
+export const REGOLE_DEFAULT: RegolaContratto[] = [
+  {
+    tipo: 'Residenziale 4+4', mesi: 6, rinnovoAnni: 4,
+    primaScadenza: 'Alla prima scadenza il contratto si rinnova di 4 anni: il locatore può negare il rinnovo solo per i motivi dell\'art. 3 L. 431/1998, con raccomandata almeno 6 mesi prima.',
+    scadenzeSuccessive: 'Entrambe le parti possono disdire o proporre il rinnovo a nuove condizioni con raccomandata almeno 6 mesi prima; altrimenti il contratto si rinnova di 4 anni.',
+  },
+  {
+    tipo: 'Residenziale 3+2', mesi: 6, rinnovoAnni: 2,
+    primaScadenza: 'Alla prima scadenza, in mancanza di accordo, il contratto è prorogato di 2 anni: il locatore può disdire solo per i motivi dell\'art. 3 L. 431/1998, con 6 mesi di preavviso.',
+    scadenzeSuccessive: 'Alla fine della proroga ciascuna parte può chiedere il rinnovo a nuove condizioni o la rinuncia con raccomandata almeno 6 mesi prima; altrimenti il contratto si rinnova di 2 anni.',
+  },
+  {
+    tipo: 'Transitorio', mesi: 1, rinnovoAnni: 0,
+    primaScadenza: 'Il contratto transitorio non si rinnova: verificare la riconsegna dell\'immobile o la stipula di un nuovo contratto.',
+    scadenzeSuccessive: 'Il contratto transitorio non si rinnova: verificare la riconsegna dell\'immobile o la stipula di un nuovo contratto.',
+  },
+  {
+    tipo: 'Commerciale 6+6', mesi: 12, rinnovoAnni: 6,
+    primaScadenza: 'Alla prima scadenza il contratto si rinnova di 6 anni: il locatore può negare il rinnovo solo per i motivi dell\'art. 29 L. 392/1978, con raccomandata almeno 12 mesi prima.',
+    scadenzeSuccessive: 'Entrambe le parti possono comunicare la disdetta con raccomandata almeno 12 mesi prima; altrimenti il contratto si rinnova di 6 anni.',
+  },
+  {
+    tipo: 'Uso foresteria', mesi: 3, rinnovoAnni: 0,
+    primaScadenza: 'Verificare il preavviso previsto dal contratto.',
+    scadenzeSuccessive: 'Verificare il preavviso previsto dal contratto.',
+  },
+  {
+    tipo: 'Locazione box', mesi: 3, rinnovoAnni: 0,
+    primaScadenza: 'Verificare il preavviso previsto dal contratto.',
+    scadenzeSuccessive: 'Verificare il preavviso previsto dal contratto.',
+  },
+];
+
 export const locCfgDefault = (): LocazioniCfg => ({
   tipologieImmobile: ['Appartamento', 'Villetta', 'Negozio', 'Ufficio', 'Magazzino', 'Box auto'],
   tipiContratto: ['Residenziale 4+4', 'Residenziale 3+2', 'Transitorio 18 mesi', 'Commerciale 6+6', 'Uso foresteria', 'Locazione box'],
@@ -36,6 +74,8 @@ export const locCfgDefault = (): LocazioniCfg => ({
   notifiche: true,
   modelli: modelliDefault(),
   indiciIstat: [],
+  regole: REGOLE_DEFAULT.map(r => ({ ...r })),
+  gestioneDefault: { compensoTipo: 'percentuale', compenso: 8, giorno: 5 },
 });
 const str = (v: unknown, def = ''): string => (typeof v === 'string' ? v : v == null ? def : String(v));
 const lista = (v: unknown, def: string[]): string[] => {
@@ -51,10 +91,19 @@ export function normalizzaLocCfg(x: unknown): LocazioniCfg {
   const ad: { key: string; label: string }[] = Array.isArray(o.adempimenti)
     ? (o.adempimenti as Grezzo[]).filter(a => a && typeof a.key === 'string' && a.key && typeof a.label === 'string').map(a => ({ key: a.key, label: a.label }))
     : [];
+  // tipi aggiunti nelle versioni successive (es. 'disdetta') in coda a quelli salvati
+  const tipiAd = ad.length ? [...ad, ...d.adempimenti.filter(x => !ad.some(y => y.key === x.key))] : d.adempimenti;
+  const regole: RegolaContratto[] = Array.isArray(o.regole)
+    ? (o.regole as Grezzo[]).filter(r => r && typeof r.tipo === 'string' && r.tipo.trim()).map(r => ({
+      tipo: str(r.tipo).trim(), mesi: Math.max(0, Math.min(24, Math.round(+r.mesi || 0))), rinnovoAnni: Math.max(0, Math.min(12, Math.round(+r.rinnovoAnni || 0))),
+      primaScadenza: str(r.primaScadenza), scadenzeSuccessive: str(r.scadenzeSuccessive),
+    }))
+    : d.regole;
+  const gd = (o.gestioneDefault && typeof o.gestioneDefault === 'object' ? o.gestioneDefault : {}) as Grezzo;
   return {
     tipologieImmobile: lista(o.tipologieImmobile, d.tipologieImmobile),
     tipiContratto: lista(o.tipiContratto, d.tipiContratto),
-    adempimenti: ad.length ? ad : d.adempimenti,
+    adempimenti: tipiAd,
     classiEnergetiche: lista(o.classiEnergetiche, d.classiEnergetiche),
     aliquoteImu: Array.isArray(o.aliquoteImu)
       ? (o.aliquoteImu as Grezzo[]).filter(a => a && typeof a.comune === 'string').map(a => ({ comune: a.comune, anno: Math.round(+a.anno || 0), aliquota: +a.aliquota || 0 }))
@@ -67,6 +116,12 @@ export function normalizzaLocCfg(x: unknown): LocazioniCfg {
       ? (o.indiciIstat as Grezzo[]).filter(x => x && /^\d{4}-\d{2}$/.test(String(x.mese)) && Number.isFinite(+x.variazione)).map(x => ({ mese: String(x.mese), variazione: +x.variazione }))
         .sort((a, b) => b.mese.localeCompare(a.mese))
       : [],
+    regole,
+    gestioneDefault: {
+      compensoTipo: gd.compensoTipo === 'fisso' ? 'fisso' : 'percentuale',
+      compenso: Math.max(0, numN(gd.compenso) ?? d.gestioneDefault.compenso),
+      giorno: Math.max(1, Math.min(28, Math.round(numN(gd.giorno) ?? d.gestioneDefault.giorno))),
+    },
   };
 }
 /** Aliquota IMU (‰) del comune: quella dell'anno più recente; null se non impostata. */
@@ -153,8 +208,33 @@ function contratto(x: Grezzo): Contratto {
       tipo: TIPI_LOCAZIONE.some(t => t.key === r.tipo) ? r.tipo : 'abitativo', concordato: !!r.concordato, unica: !!r.unica,
     }))(x.registro) : undefined,
     allegati: Array.isArray(x.allegati) ? (x.allegati as Grezzo[]).filter(a => a && a.file).map(a => ({ nome: str(a.nome), file: str(a.file) })) : undefined,
+    gestione: x.gestione && typeof x.gestione === 'object' ? gestione(x.gestione) : undefined,
+    incassi: Array.isArray(x.incassi) ? (x.incassi as Grezzo[]).filter(i => i && /^\d{4}-\d{2}$/.test(str(i.mese))).map(i => ({
+      id: str(i.id) || uid(), mese: str(i.mese), data: str(i.data), importo: +i.importo || 0, modalita: str(i.modalita), note: str(i.note), versatoIl: i.versatoIl ? str(i.versatoIl) : null,
+    })) : undefined,
+    solleciti: Array.isArray(x.solleciti) ? (x.solleciti as Grezzo[]).filter(z => z && z.data).map(z => ({ data: str(z.data), mesi: Array.isArray(z.mesi) ? z.mesi.map((m: unknown) => str(m)) : [], note: str(z.note) })) : undefined,
+    conguagli: Array.isArray(x.conguagli) ? (x.conguagli as Grezzo[]).filter(z => z && Number.isFinite(+z.anno)).map(z => ({
+      anno: Math.round(+z.anno), consuntivo: +z.consuntivo || 0, regolatoIl: z.regolatoIl ? str(z.regolatoIl) : null, note: str(z.note),
+    })) : undefined,
+    depositoInfo: x.depositoInfo && typeof x.depositoInfo === 'object' ? {
+      interessi: Array.isArray(x.depositoInfo.interessi) ? (x.depositoInfo.interessi as Grezzo[]).map(z => ({ anno: Math.round(+z.anno), importo: +z.importo || 0, data: str(z.data) })) : [],
+      restituzione: x.depositoInfo.restituzione && typeof x.depositoInfo.restituzione === 'object' ? {
+        data: str(x.depositoInfo.restituzione.data), importo: +x.depositoInfo.restituzione.importo || 0,
+        trattenute: Array.isArray(x.depositoInfo.restituzione.trattenute) ? (x.depositoInfo.restituzione.trattenute as Grezzo[]).map(t => ({ nome: str(t.nome), importo: +t.importo || 0 })) : [],
+      } : null,
+    } : undefined,
+    canoni: Array.isArray(x.canoni) ? (x.canoni as Grezzo[]).filter(z => z && /^\d{4}-\d{2}/.test(str(z.dal))).map(z => ({ dal: str(z.dal).slice(0, 7), canone: +z.canone || 0 })) : undefined,
+    rinnovi: Array.isArray(x.rinnovi) ? (x.rinnovi as Grezzo[]).filter(z => z && z.al).map(z => ({ data: str(z.data), dal: str(z.dal), al: str(z.al), tipo: z.tipo === 'proroga' ? 'proroga' as const : 'rinnovo' as const })) : undefined,
     adempimenti: Array.isArray(x.adempimenti) ? (x.adempimenti as Grezzo[]).map(a => adempimento(a)) : [],
     storico: Array.isArray(x.storico) ? (x.storico as Grezzo[]).map(s => ({ data: str(s.data), testo: str(s.testo) })) : [],
+  };
+}
+function gestione(g: Grezzo): GestioneContratto {
+  return {
+    attiva: g.attiva !== false, incassa: g.incassa === 'proprietario' ? 'proprietario' : 'agenzia',
+    compensoTipo: g.compensoTipo === 'fisso' ? 'fisso' : 'percentuale', compenso: Math.max(0, +g.compenso || 0),
+    giorno: Math.max(1, Math.min(28, Math.round(+g.giorno || 5))), accontoSpese: Math.max(0, +g.accontoSpese || 0),
+    dal: /^\d{4}-\d{2}$/.test(str(g.dal)) ? str(g.dal) : new Date().toISOString().slice(0, 7),
   };
 }
 export function normalizzaLoc(x: unknown): Locazioni {
@@ -329,9 +409,122 @@ export function adempimentiIniziali(c: Contratto, cfg: LocazioniCfg, today: stri
     if (ann)
       out.push(nuovoAdempimento({ tipo: 'imposta', scadenza: scadenzaAnnualita(ann, cfg.giorniRegistrazione), note: `Versamento annualità ${ann.slice(0, 4)} (F24 Elide), entro ${cfg.giorniRegistrazione} giorni dall'anniversario` }));
   }
+  const t = terminiDisdetta(c, cfg);
+  if (t)
+    out.push(adempimentoDisdetta(t));
   if (c.scadenza)
     out.push(nuovoAdempimento({ tipo: 'scadenza', scadenza: c.scadenza, note: 'Verificare le intenzioni di rinnovo o disdetta' }));
   return out;
+}
+
+// ---------- Disdetta, rinnovi e proroghe ----------
+
+/** Regola del tipo di contratto: per nome, oppure per somiglianza (4+4, 3+2, transitorio, commerciale…). */
+export function regolaContratto(cfg: LocazioniCfg, tipo: string): RegolaContratto | null {
+  const t = tipo.trim().toLowerCase();
+  if (!t)
+    return null;
+  const esatta = cfg.regole.find(r => r.tipo.trim().toLowerCase() === t);
+  if (esatta)
+    return esatta;
+  const chiavi: [RegExp, RegExp][] = [
+    [/4\s*\+\s*4/, /4\s*\+\s*4/], [/3\s*\+\s*2|concordat/, /3\s*\+\s*2|concordat/], [/transitor/, /transitor/],
+    [/6\s*\+\s*6|commerc|divers/, /6\s*\+\s*6|commerc|divers/], [/foresteria/, /foresteria/], [/box|garage|autorimessa/, /box|garage|autorimessa/],
+  ];
+  for (const [delTipo, dellaRegola] of chiavi) {
+    if (delTipo.test(t)) {
+      const r = cfg.regole.find(x => dellaRegola.test(x.tipo.toLowerCase()));
+      if (r)
+        return r;
+    }
+  }
+  return null;
+}
+
+/** Termine entro cui inviare la disdetta per la scadenza attuale del contratto (null se non c'è una regola o una scadenza). */
+export function terminiDisdetta(c: Pick<Contratto, 'tipo' | 'scadenza' | 'rinnovi'>, cfg: LocazioniCfg) {
+  const regola = regolaContratto(cfg, c.tipo);
+  if (!regola || !/^\d{4}-\d{2}-\d{2}$/.test(c.scadenza))
+    return null;
+  const prima = !(c.rinnovi || []).length;
+  return { regola, prima, termine: aggiungiMesi(c.scadenza, -regola.mesi), nota: prima ? regola.primaScadenza : regola.scadenzeSuccessive };
+}
+
+const adempimentoDisdetta = (t: NonNullable<ReturnType<typeof terminiDisdetta>>) => nuovoAdempimento({
+  tipo: 'disdetta', scadenza: t.termine,
+  note: `${t.regola.mesi} ${t.regola.mesi === 1 ? 'mese' : 'mesi'} di preavviso${t.prima ? ' (prima scadenza)' : ''}. ${t.nota}`,
+});
+
+/**
+ * Rinnovo o proroga: sposta la scadenza, chiude gli adempimenti della scadenza precedente, crea la comunicazione
+ * all'Agenzia delle Entrate (entro N giorni dalla vecchia scadenza) e quelli della nuova scadenza.
+ */
+export function rinnovaContratto(c: Contratto, cfg: LocazioniCfg, today: string, opz: { al: string; tipo: 'rinnovo' | 'proroga' }): Contratto {
+  const dal = addDays(c.scadenza, 1);
+  const rinnovi = [...(c.rinnovi || []), { data: today, dal, al: opz.al, tipo: opz.tipo }];
+  const chiusi = ['scadenza', 'disdetta', 'proroga'];
+  let adempimenti = c.adempimenti.map(a => (chiusi.includes(a.tipo) && a.stato !== 'completato' ? { ...a, stato: 'completato' as const, completatoIl: today } : a));
+  adempimenti.push(nuovoAdempimento({
+    tipo: 'proroga', scadenza: slittaAlLavorativo(addDays(c.scadenza, cfg.giorniRegistrazione)),
+    note: c.cedolare
+      ? `Comunicare ${opz.tipo === 'proroga' ? 'la proroga' : 'il rinnovo'} all'Agenzia delle Entrate con il modello RLI (cedolare secca: nessuna imposta)`
+      : `Comunicare ${opz.tipo === 'proroga' ? 'la proroga' : 'il rinnovo'} con il modello RLI e versare l'imposta di registro (codice 1504)`,
+  }));
+  const x: Contratto = { ...c, scadenza: opz.al, rinnovi, adempimenti };
+  const t = terminiDisdetta(x, cfg);
+  if (t)
+    adempimenti.push(adempimentoDisdetta(t));
+  adempimenti.push(nuovoAdempimento({ tipo: 'scadenza', scadenza: opz.al, note: 'Verificare le intenzioni di rinnovo o disdetta' }));
+  // imposta annuale: riprende con l'annualità successiva se non ce n'è una aperta
+  if (!c.cedolare && !c.registro?.unica && !adempimenti.some(a => a.tipo === 'imposta' && a.stato !== 'completato')) {
+    const ann = prossimaAnnualita(x, addDays(today, -cfg.giorniRegistrazione - 1));
+    if (ann)
+      adempimenti.push(nuovoAdempimento({ tipo: 'imposta', scadenza: scadenzaAnnualita(ann, cfg.giorniRegistrazione), note: `Versamento annualità ${ann.slice(0, 4)} (F24 Elide), entro ${cfg.giorniRegistrazione} giorni dall'anniversario` }));
+  }
+  adempimenti = adempimenti.sort((a, b) => a.scadenza.localeCompare(b.scadenza));
+  const anni = Math.round(mesiTra(dal, addDays(opz.al, 1)) / 12 * 10) / 10;
+  return {
+    ...x, adempimenti, stato: 'attivo',
+    storico: [...c.storico, { data: today, testo: `${opz.tipo === 'proroga' ? 'Proroga' : 'Rinnovo'} dal ${fmtD(dal)} al ${fmtD(opz.al)}${anni ? ` (${String(anni).replace('.', ',')} ${anni === 1 ? 'anno' : 'anni'})` : ''}` }],
+  };
+}
+
+/**
+ * Allinea i dati salvati con versioni precedenti: imposta annuale con la scadenza nell'anniversario (prima della 2.10)
+ * spostata a N giorni dopo; promemoria della disdetta per i contratti attivi che non ce l'hanno.
+ */
+export function allineaLocazioni(loc: Locazioni, cfg: LocazioniCfg, today: string): { loc: Locazioni; modifiche: number } {
+  let modifiche = 0;
+  const contratti = loc.contratti.map(c => {
+    let x = c;
+    const mmgg = c.inizio.slice(5);
+    if (/^\d{4}-\d{2}-\d{2}$/.test(c.inizio) && !c.registro?.unica) {
+      const adempimenti = c.adempimenti.map(a => {
+        if (a.tipo !== 'imposta' || a.stato === 'completato' || a.scadenza.slice(5) !== mmgg || a.scadenza <= c.inizio)
+          return a;
+        modifiche++;
+        return { ...a, scadenza: scadenzaAnnualita(a.scadenza, cfg.giorniRegistrazione) };
+      });
+      if (adempimenti.some((a, i) => a !== c.adempimenti[i]))
+        x = { ...x, adempimenti };
+    }
+    const t = x.stato === 'attivo' && x.scadenza >= today ? terminiDisdetta(x, cfg) : null;
+    if (t && !x.adempimenti.some(a => a.tipo === 'disdetta')) {
+      modifiche++;
+      x = { ...x, adempimenti: [...x.adempimenti, adempimentoDisdetta(t)] };
+    }
+    return x;
+  });
+  return { loc: modifiche ? { ...loc, contratti } : loc, modifiche };
+}
+
+/** Canone mensile in vigore in un mese (AAAA-MM), dallo storico dei canoni. */
+export function canoneAl(c: Pick<Contratto, 'canone' | 'canoni'>, mese: string) {
+  let v: number | null = null;
+  for (const x of [...(c.canoni || [])].sort((a, b) => a.dal.localeCompare(b.dal)))
+    if (x.dal <= mese)
+      v = x.canone;
+  return v ?? c.canone;
 }
 const prossimo = (s: StatoAdempimento): StatoAdempimento => (s === 'da_fare' ? 'in_corso' : s === 'in_corso' ? 'completato' : 'da_fare');
 /**
@@ -424,8 +617,9 @@ export function applicaIstat(c: Contratto, p: PropostaIstat, cfg: LocazioniCfg, 
     return c;
   const nuovo = canoneAdeguato(c.canone, p.variazione, p.pct, negativo);
   const v = String(p.variazione).replace('.', ',');
+  const canoni = [...(c.canoni?.length ? c.canoni : [{ dal: (c.inizio || p.ann).slice(0, 7), canone: c.canone }]).filter(z => z.dal < p.ann.slice(0, 7)), { dal: p.ann.slice(0, 7), canone: nuovo }];
   const x: Contratto = {
-    ...c, canone: nuovo, ultimoIstat: p.ann,
+    ...c, canone: nuovo, ultimoIstat: p.ann, canoni,
     storico: [...c.storico, { data: today, testo: `Canone adeguato ISTAT dal ${fmtD(p.ann)}: da € ${numIt(c.canone, 2)} a € ${numIt(nuovo, 2)} al mese (FOI ${nomeMese(p.mese)} ${p.variazione >= 0 ? '+' : ''}${v}% × ${p.pct}%)` }],
   };
   return chiudiAdempimentoIstat(x, p.ann, cfg, today);

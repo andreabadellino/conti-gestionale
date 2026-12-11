@@ -228,8 +228,70 @@ export interface Contratto {
   registro?: { tipo: TipoLocazione; concordato: boolean; unica: boolean };
   /** Documenti allegati (PDF del contratto, ricevute…) salvati nella cartella dati. */
   allegati?: { nome: string; file: string }[];
+  /** Gestione degli incassi del canone (assente = non seguita). */
+  gestione?: GestioneContratto;
+  /** Pagamenti dei canoni (e degli acconti spese) registrati. */
+  incassi?: IncassoCanone[];
+  /** Solleciti di pagamento inviati all'inquilino. */
+  solleciti?: { data: string; mesi: string[]; note: string }[];
+  /** Conguagli annuali delle spese accessorie. */
+  conguagli?: ConguaglioSpese[];
+  /** Deposito cauzionale: interessi corrisposti e restituzione. */
+  depositoInfo?: DepositoInfo;
+  /** Canoni nel tempo (ISTAT, rinegoziazioni): ogni voce vale dal mese indicato. */
+  canoni?: { dal: string; canone: number }[];
+  /** Rinnovi e proroghe registrati (la scadenza del contratto viene spostata). */
+  rinnovi?: { data: string; dal: string; al: string; tipo: 'rinnovo' | 'proroga' }[];
   adempimenti: Adempimento[];
   storico: { data: string; testo: string }[];
+}
+export interface GestioneContratto {
+  attiva: boolean;
+  /** Chi incassa il canone: l'agenzia (che poi versa al proprietario) o direttamente il proprietario. */
+  incassa: 'agenzia' | 'proprietario';
+  /** Compenso dell'agenzia: percentuale del canone incassato o importo fisso mensile. */
+  compensoTipo: 'percentuale' | 'fisso';
+  compenso: number;
+  /** Giorno del mese entro cui va pagato il canone. */
+  giorno: number;
+  /** Acconto mensile per le spese accessorie e condominiali. */
+  accontoSpese: number;
+  /** Primo mese seguito (AAAA-MM). */
+  dal: string;
+}
+export interface IncassoCanone {
+  id: string;
+  /** Mese di competenza (AAAA-MM). */
+  mese: string;
+  data: string;
+  importo: number;
+  modalita: string;
+  note: string;
+  /** Data del versamento al proprietario (solo se incassa l'agenzia). */
+  versatoIl: string | null;
+}
+export interface ConguaglioSpese {
+  anno: number;
+  /** Spese effettive a carico dell'inquilino (consuntivo). */
+  consuntivo: number;
+  regolatoIl: string | null;
+  note: string;
+}
+export interface DepositoInfo {
+  /** Interessi legali corrisposti all'inquilino, per anno. */
+  interessi: { anno: number; importo: number; data: string }[];
+  restituzione: null | { data: string; trattenute: VoceCosto[]; importo: number };
+}
+/** Preavviso di disdetta e durata del rinnovo per tipo di contratto. */
+export interface RegolaContratto {
+  tipo: string;
+  /** Mesi di preavviso prima della scadenza. */
+  mesi: number;
+  /** Anni del rinnovo (0 = nessun rinnovo automatico). */
+  rinnovoAnni: number;
+  /** Indicazioni per la prima scadenza e per le successive. */
+  primaScadenza: string;
+  scadenzeSuccessive: string;
 }
 export interface Locazioni {
   proprietari: Soggetto[];
@@ -259,6 +321,10 @@ export interface LocazioniCfg {
   modelli: ModelloContratto[];
   /** Variazioni annue dell'indice ISTAT FOI per mese (es. 2026-09 → 1,6%), inserite dall'utente. */
   indiciIstat: { mese: string; variazione: number }[];
+  /** Preavvisi di disdetta e rinnovi per tipo di contratto. */
+  regole: RegolaContratto[];
+  /** Valori proposti per la gestione degli incassi di un nuovo contratto. */
+  gestioneDefault: { compensoTipo: 'percentuale' | 'fisso'; compenso: number; giorno: number };
 }
 
 // ---------- Compravendite ----------
