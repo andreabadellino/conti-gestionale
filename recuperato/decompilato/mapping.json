@@ -1,0 +1,2123 @@
+{
+ "Vt": {
+  "orig": "TIPI",
+  "mod": "logic",
+  "score": 1,
+  "line": 2164,
+  "amb": 0.01
+ },
+ "Ht": {
+  "orig": "VOCI_DEFAULT",
+  "mod": "logic",
+  "score": 1,
+  "line": 2170,
+  "amb": 0.22
+ },
+ "Ut": {
+  "orig": "AGENTI_DEFAULT",
+  "mod": "logic",
+  "score": 1,
+  "line": 2199,
+  "amb": 0.01
+ },
+ "Wt": {
+  "orig": "MODALITA_DEFAULT",
+  "mod": "logic",
+  "score": 1,
+  "line": 2204,
+  "amb": 0.13
+ },
+ "Kt": {
+  "orig": "defConfig",
+  "mod": "logic",
+  "score": 1,
+  "line": 2211,
+  "amb": 0.4
+ },
+ "qt": {
+  "orig": "SEZIONI_REPORT",
+  "mod": "logic",
+  "score": 1,
+  "line": 2220,
+  "amb": 0.13
+ },
+ "Jt": {
+  "orig": "METRICHE",
+  "mod": "logic",
+  "score": 1,
+  "line": 2242,
+  "amb": 0.17
+ },
+ "Yt": {
+  "orig": "reportDefault",
+  "mod": "logic",
+  "score": 1,
+  "line": 2260,
+  "amb": 0.1
+ },
+ "Xt": {
+  "orig": "normalizzaReport",
+  "mod": "logic",
+  "score": 1,
+  "line": 2282,
+  "amb": 0.17
+ },
+ "Zt": {
+  "orig": "PREF_DEFAULT",
+  "mod": "logic",
+  "score": 1,
+  "line": 2301,
+  "amb": 0.05
+ },
+ "Qt": {
+  "orig": "ROLES",
+  "mod": "logic",
+  "score": 1,
+  "line": 2308,
+  "amb": 0.14
+ },
+ "$t": {
+  "orig": "isProv",
+  "mod": "logic",
+  "score": 1,
+  "line": 2324,
+  "amb": 0.09
+ },
+ "en": {
+  "orig": "RIMBORSO_DEFAULT",
+  "mod": "logic",
+  "score": 1,
+  "line": 2325,
+  "amb": 0.22
+ },
+ "tn": {
+  "orig": "rimborsoProposto",
+  "mod": "logic",
+  "score": 1,
+  "line": 2332,
+  "amb": 0.33
+ },
+ "nn": {
+  "orig": "rimborsoVoce",
+  "mod": "logic",
+  "score": 1,
+  "line": 2338,
+  "amb": 0.43
+ },
+ "an": {
+  "orig": "MESI",
+  "mod": "logic",
+  "score": 1,
+  "line": 2340,
+  "amb": 0.06
+ },
+ "on": {
+  "orig": "MESI_L",
+  "mod": "logic",
+  "score": 1,
+  "line": 2354,
+  "amb": 0
+ },
+ "sn": {
+  "orig": "PILL",
+  "mod": "logic",
+  "score": 1,
+  "line": 2368,
+  "amb": 0.24
+ },
+ "cn": {
+  "orig": "todayISO",
+  "mod": "logic",
+  "score": 1,
+  "line": 2395,
+  "amb": 0.67
+ },
+ "V": {
+  "orig": "fmtE",
+  "mod": "logic",
+  "score": 0.8,
+  "line": 2399,
+  "amb": 0.6
+ },
+ "ln": {
+  "orig": "numIt",
+  "mod": "logic",
+  "score": 0.94,
+  "line": 2400,
+  "amb": 0.44
+ },
+ "un": {
+  "orig": "e2",
+  "mod": "assistente",
+  "score": 1,
+  "line": 2405,
+  "amb": 1
+ },
+ "H": {
+  "orig": "fmtD",
+  "mod": "logic",
+  "score": 0.86,
+  "line": 2406,
+  "amb": 0.53
+ },
+ "dn": {
+  "orig": "days",
+  "mod": "logic",
+  "score": 1,
+  "line": 2412,
+  "amb": 0.2
+ },
+ "fn": {
+  "orig": "oggiLabel",
+  "mod": "logic",
+  "score": 1,
+  "line": 2413,
+  "amb": 0.65
+ },
+ "pn": {
+  "orig": "fmtPerc",
+  "mod": "logic",
+  "score": 1,
+  "line": 2414,
+  "amb": 0.57
+ },
+ "mn": {
+  "orig": "numInput",
+  "mod": "logic",
+  "score": 1,
+  "line": 2420,
+  "amb": 0.86
+ },
+ "U": {
+  "orig": "uid",
+  "mod": "logic",
+  "score": 0.91,
+  "line": 2421,
+  "amb": 0.13
+ },
+ "hn": {
+  "orig": "parseImporto",
+  "mod": "logic",
+  "score": 1,
+  "line": 2427,
+  "amb": 0.61
+ },
+ "gn": {
+  "orig": "pill",
+  "mod": "logic",
+  "score": 1,
+  "line": 2442,
+  "amb": 0.27
+ },
+ "_n": {
+  "orig": "statoVoce",
+  "mod": "logic",
+  "score": 1,
+  "line": 2461,
+  "amb": 0.27
+ },
+ "vn": {
+  "orig": "statoParte",
+  "mod": "logic",
+  "score": 1,
+  "line": 2473,
+  "amb": 0.22
+ },
+ "yn": {
+  "orig": "diffProvvigione",
+  "mod": "logic",
+  "score": 1,
+  "line": 2489,
+  "amb": 0.38
+ },
+ "bn": {
+  "orig": "avvisoProvvigione",
+  "mod": "logic",
+  "score": 1,
+  "line": 2490,
+  "amb": 0.22
+ },
+ "xn": {
+  "orig": "nextRif",
+  "mod": "logic",
+  "score": 0.86,
+  "line": 2500,
+  "amb": 0.35
+ },
+ "Sn": {
+  "orig": "nextFattura",
+  "mod": "logic",
+  "score": 1,
+  "line": 2510,
+  "amb": 0.37
+ },
+ "Cn": {
+  "orig": "tutteLeVoci",
+  "mod": "logic",
+  "score": 1,
+  "line": 2520,
+  "amb": 0.36
+ },
+ "Tn": {
+  "orig": "usoAgente",
+  "mod": "logic",
+  "score": 1,
+  "line": 2532,
+  "amb": 0.46
+ },
+ "En": {
+  "orig": "somma",
+  "mod": "logic",
+  "score": 1,
+  "line": 2550,
+  "amb": 0.6
+ },
+ "Dn": {
+  "orig": "annoPratica",
+  "mod": "logic",
+  "score": 1,
+  "line": 2551,
+  "amb": 0.29
+ },
+ "kn": {
+  "orig": "arretrati",
+  "mod": "logic",
+  "score": 1,
+  "line": 2558,
+  "amb": 0.18
+ },
+ "An": {
+  "orig": "anniPresenti",
+  "mod": "logic",
+  "score": 1,
+  "line": 2575,
+  "amb": 0.37
+ },
+ "jn": {
+  "orig": "report",
+  "mod": "logic",
+  "score": 0.99,
+  "line": 2595,
+  "amb": 0.14
+ },
+ "Mn": {
+  "orig": "updParte",
+  "mod": "logic",
+  "score": 1,
+  "line": 2692,
+  "amb": 0.4
+ },
+ "Nn": {
+  "orig": "updVoce",
+  "mod": "logic",
+  "score": 1,
+  "line": 2708,
+  "amb": 0.3
+ },
+ "Pn": {
+  "orig": "registraPagamento",
+  "mod": "logic",
+  "score": 1,
+  "line": 2719,
+  "amb": 0.19
+ },
+ "Fn": {
+  "orig": "annullaVoce",
+  "mod": "logic",
+  "score": 1,
+  "line": 2752,
+  "amb": 0.2
+ },
+ "In": {
+  "orig": "rinominaAgente",
+  "mod": "logic",
+  "score": 1,
+  "line": 2765,
+  "amb": 0.5
+ },
+ "Ln": {
+  "orig": "rinominaModalita",
+  "mod": "logic",
+  "score": 1,
+  "line": 2783,
+  "amb": 0.58
+ },
+ "Rn": {
+  "orig": "usoModalita",
+  "mod": "logic",
+  "score": 1,
+  "line": 2800,
+  "amb": 0.46
+ },
+ "zn": {
+  "orig": "rinominaVoce",
+  "mod": "logic",
+  "score": 1,
+  "line": 2809,
+  "amb": 0.64
+ },
+ "Bn": {
+  "orig": "PALETTE",
+  "mod": "scad",
+  "score": 1,
+  "line": 2831,
+  "amb": 0.24
+ },
+ "Hn": {
+  "orig": "PRIO",
+  "mod": "scad",
+  "score": 1,
+  "line": 2870,
+  "amb": 0.17
+ },
+ "Un": {
+  "orig": "PRIO_KEYS",
+  "mod": "scad",
+  "score": 1,
+  "line": 2887,
+  "amb": 0.05
+ },
+ "Wn": {
+  "orig": "REM",
+  "mod": "scad",
+  "score": 1,
+  "line": 2892,
+  "amb": 0.33
+ },
+ "Kn": {
+  "orig": "STATI",
+  "mod": "scad",
+  "score": 1,
+  "line": 2900,
+  "amb": 0.29
+ },
+ "qn": {
+  "orig": "GIORNI",
+  "mod": "scad",
+  "score": 1,
+  "line": 2914,
+  "amb": 0
+ },
+ "m": {
+  "orig": "cap",
+  "mod": "scad",
+  "score": 1,
+  "line": 85,
+  "amb": 1
+ },
+ "Yn": {
+  "orig": "scadDefault",
+  "mod": "scad",
+  "score": 1,
+  "line": 2924,
+  "amb": 0.17
+ },
+ "Xn": {
+  "orig": "normalizzaScad",
+  "mod": "scad",
+  "score": 1,
+  "line": 2958,
+  "amb": 0.17
+ },
+ "Zn": {
+  "orig": "addDays",
+  "mod": "scad",
+  "score": 1,
+  "line": 2989,
+  "amb": 0.95
+ },
+ "Qn": {
+  "orig": "parse",
+  "mod": "scad",
+  "score": 1,
+  "line": 2994,
+  "amb": 0.4
+ },
+ "$n": {
+  "orig": "dataLunga",
+  "mod": "scad",
+  "score": 1,
+  "line": 2998,
+  "amb": 0.43
+ },
+ "nr": {
+  "orig": "meseBreve",
+  "mod": "scad",
+  "score": 1,
+  "line": 3004,
+  "amb": 0.4
+ },
+ "rr": {
+  "orig": "giorno",
+  "mod": "scad",
+  "score": 1,
+  "line": 3005,
+  "amb": 0.4
+ },
+ "ir": {
+  "orig": "dataBreve",
+  "mod": "scad",
+  "score": 1,
+  "line": 3006,
+  "amb": 0.75
+ },
+ "or": {
+  "orig": "relativa",
+  "mod": "scad",
+  "score": 1,
+  "line": 3008,
+  "amb": 0.32
+ },
+ "sr": {
+  "orig": "promemoriaAttivo",
+  "mod": "scad",
+  "score": 1,
+  "line": 3045,
+  "amb": 0.33
+ },
+ "cr": {
+  "orig": "ordina",
+  "mod": "scad",
+  "score": 1,
+  "line": 3050,
+  "amb": 0.13
+ },
+ "lr": {
+  "orig": "categoria",
+  "mod": "scad",
+  "score": 1,
+  "line": 3051,
+  "amb": 0.18
+ },
+ "ur": {
+  "orig": "sottoLabel",
+  "mod": "scad",
+  "score": 1,
+  "line": 3066,
+  "amb": 0.31
+ },
+ "dr": {
+  "orig": "conStato",
+  "mod": "scad",
+  "score": 1,
+  "line": 3072,
+  "amb": 0.33
+ },
+ "fr": {
+  "orig": "nuovaAttivita",
+  "mod": "scad",
+  "score": 1,
+  "line": 3082,
+  "amb": 0.22
+ },
+ "pr": {
+  "orig": "GRUPPI_LISTA",
+  "mod": "scad",
+  "score": 1,
+  "line": 3101,
+  "amb": 0.32
+ },
+ "mr": {
+  "orig": "esportaJson",
+  "mod": "scad",
+  "score": 1,
+  "line": 3133,
+  "amb": 0.17
+ },
+ "hr": {
+  "orig": "importaJson",
+  "mod": "scad",
+  "score": 1,
+  "line": 3149,
+  "amb": 0.21
+ },
+ "gr": {
+  "orig": "seedAttivita",
+  "mod": "scad",
+  "score": 1,
+  "line": 3210,
+  "amb": 0.21
+ },
+ "_r": {
+  "orig": "progCfgDefault",
+  "mod": "progetti",
+  "score": 1,
+  "line": 3406,
+  "amb": 0.15
+ },
+ "vr": {
+  "orig": "voci",
+  "mod": "progetti",
+  "score": 1,
+  "line": 3461,
+  "amb": 0.4
+ },
+ "yr": {
+  "orig": "normalizzaVoci",
+  "mod": "progetti",
+  "score": 1,
+  "line": 3475,
+  "amb": 0.38
+ },
+ "br": {
+  "orig": "sommaVoci",
+  "mod": "progetti",
+  "score": 1,
+  "line": 3484,
+  "amb": 0.6
+ },
+ "xr": {
+  "orig": "num",
+  "mod": "progetti",
+  "score": 1,
+  "line": 3485,
+  "amb": 0.5
+ },
+ "Sr": {
+  "orig": "lista",
+  "mod": "progetti",
+  "score": 1,
+  "line": 3491,
+  "amb": 0.57
+ },
+ "Cr": {
+  "orig": "normalizzaProgCfg",
+  "mod": "progetti",
+  "score": 1,
+  "line": 3497,
+  "amb": 0.17
+ },
+ "Dr": {
+  "orig": "migliaia",
+  "mod": "progetti",
+  "score": 1,
+  "line": 3543,
+  "amb": 0.5
+ },
+ "W": {
+  "orig": "eurC",
+  "mod": "progetti",
+  "score": 0.71,
+  "line": 3544,
+  "amb": 0.71
+ },
+ "kr": {
+  "orig": "pct",
+  "mod": "progetti",
+  "score": 0.88,
+  "line": 3546,
+  "amb": 0.5
+ },
+ "Ar": {
+  "orig": "monthLabel",
+  "mod": "progetti",
+  "score": 1,
+  "line": 3547,
+  "amb": 0.6
+ },
+ "jr": {
+  "orig": "STATI_PROGETTO",
+  "mod": "progetti",
+  "score": 1,
+  "line": 3554,
+  "amb": 0.31
+ },
+ "Mr": {
+  "orig": "statoMeta",
+  "mod": "progetti",
+  "score": 1,
+  "line": 3584,
+  "amb": 0.33
+ },
+ "Nr": {
+  "orig": "EPC",
+  "mod": "progetti",
+  "score": 1,
+  "line": 3585,
+  "amb": 0.19
+ },
+ "Pr": {
+  "orig": "epcColor",
+  "mod": "progetti",
+  "score": 1,
+  "line": 3597,
+  "amb": 0.11
+ },
+ "Fr": {
+  "orig": "CAT_CATASTALI",
+  "mod": "progetti",
+  "score": 1,
+  "line": 3613,
+  "amb": 0.14
+ },
+ "Ir": {
+  "orig": "STATI_FASE",
+  "mod": "progetti",
+  "score": 1,
+  "line": 3655,
+  "amb": 0.33
+ },
+ "Lr": {
+  "orig": "coloreFase",
+  "mod": "progetti",
+  "score": 1,
+  "line": 3660,
+  "amb": 0.33
+ },
+ "Rr": {
+  "orig": "imu",
+  "mod": "progetti",
+  "score": 1,
+  "line": 3669,
+  "amb": 0.27
+ },
+ "zr": {
+  "orig": "categorie",
+  "mod": "progetti",
+  "score": 0.93,
+  "line": 3673,
+  "amb": 0.13
+ },
+ "Br": {
+  "orig": "lavoriFinale",
+  "mod": "progetti",
+  "score": 1,
+  "line": 3684,
+  "amb": 0.5
+ },
+ "Vr": {
+  "orig": "lavoriAdOggi",
+  "mod": "progetti",
+  "score": 1,
+  "line": 3685,
+  "amb": 0.5
+ },
+ "Hr": {
+  "orig": "totali",
+  "mod": "progetti",
+  "score": 0.95,
+  "line": 3686,
+  "amb": 0.14
+ },
+ "Ur": {
+  "orig": "regimeApplicabile",
+  "mod": "progetti",
+  "score": 1,
+  "line": 3715,
+  "amb": 0.11
+ },
+ "Wr": {
+  "orig": "imposta",
+  "mod": "progetti",
+  "score": 1,
+  "line": 3721,
+  "amb": 0.25
+ },
+ "Gr": {
+  "orig": "costiTecnici",
+  "mod": "progetti",
+  "score": 1,
+  "line": 3727,
+  "amb": 0.25
+ },
+ "Kr": {
+  "orig": "testiRegime",
+  "mod": "progetti",
+  "score": 1,
+  "line": 3728,
+  "amb": 0.15
+ },
+ "qr": {
+  "orig": "roiAnnualizzato",
+  "mod": "progetti",
+  "score": 0.8,
+  "line": 3752,
+  "amb": 0.67
+ },
+ "Jr": {
+  "orig": "metriche",
+  "mod": "progetti",
+  "score": 1,
+  "line": 3758,
+  "amb": 0.23
+ },
+ "Yr": {
+  "orig": "cashflow",
+  "mod": "progetti",
+  "score": 1,
+  "line": 3773,
+  "amb": 0.3
+ },
+ "Xr": {
+  "orig": "scenari",
+  "mod": "progetti",
+  "score": 1,
+  "line": 3801,
+  "amb": 0.23
+ },
+ "Zr": {
+  "orig": "daPagareSal",
+  "mod": "progetti",
+  "score": 1,
+  "line": 3828,
+  "amb": 0.33
+ },
+ "Qr": {
+  "orig": "portafoglio",
+  "mod": "progetti",
+  "score": 1,
+  "line": 3832,
+  "amb": 0.19
+ },
+ "$r": {
+  "orig": "progettoVuoto",
+  "mod": "progetti",
+  "score": 1,
+  "line": 3862,
+  "amb": 0.17
+ },
+ "ei": {
+  "orig": "CAT_RATIOS",
+  "mod": "progetti",
+  "score": 1,
+  "line": 3907,
+  "amb": 0.07
+ },
+ "ti": {
+  "orig": "FORNITORI",
+  "mod": "progetti",
+  "score": 1,
+  "line": 3934,
+  "amb": 0.04
+ },
+ "ni": {
+  "orig": "completa",
+  "mod": "progetti",
+  "score": 1,
+  "line": 3941,
+  "amb": 0.09
+ },
+ "ri": {
+  "orig": "seedProgetti",
+  "mod": "progetti",
+  "score": 1,
+  "line": 4064,
+  "amb": 0.11
+ },
+ "ii": {
+  "orig": "VECCHI_ACQ",
+  "mod": "progetti",
+  "score": 1,
+  "line": 4272,
+  "amb": 0.23
+ },
+ "ai": {
+  "orig": "VECCHI_MANT",
+  "mod": "progetti",
+  "score": 1,
+  "line": 4290,
+  "amb": 0.06
+ },
+ "oi": {
+  "orig": "VECCHI_USC",
+  "mod": "progetti",
+  "score": 1,
+  "line": 4308,
+  "amb": 0.23
+ },
+ "si": {
+  "orig": "daCampi",
+  "mod": "progetti",
+  "score": 1,
+  "line": 4326,
+  "amb": 0.4
+ },
+ "ci": {
+  "orig": "vociDaVecchio",
+  "mod": "progetti",
+  "score": 1,
+  "line": 4330,
+  "amb": 0.22
+ },
+ "li": {
+  "orig": "vociUscita",
+  "mod": "progetti",
+  "score": 1,
+  "line": 4346,
+  "amb": 0.5
+ },
+ "ui": {
+  "orig": "normalizzaProgetto",
+  "mod": "progetti",
+  "score": 1,
+  "line": 4355,
+  "amb": 0.15
+ },
+ "Pt": {
+  "orig": "PARAMETRI_DEFAULT",
+  "mod": "parametri",
+  "score": 1,
+  "line": 1876,
+  "amb": 0.06
+ },
+ "Ft": {
+  "orig": "parametriDefault",
+  "mod": "parametri",
+  "score": 1,
+  "line": 2083,
+  "amb": 0.4
+ },
+ "Lt": {
+  "orig": "numN",
+  "mod": "locazioni",
+  "score": 1,
+  "line": 2085,
+  "amb": 1
+ },
+ "Rt": {
+  "orig": "normalizzaParametri",
+  "mod": "parametri",
+  "score": 1,
+  "line": 2091,
+  "amb": 0.13
+ },
+ "zt": {
+  "orig": "ordinaFasce",
+  "mod": "parametri",
+  "score": 1,
+  "line": 2146,
+  "amb": 0.2
+ },
+ "Bt": {
+  "orig": "avvisoTassoLegale",
+  "mod": "parametri",
+  "score": 1,
+  "line": 2157,
+  "amb": 0.19
+ },
+ "pi": {
+  "orig": "euro",
+  "mod": "index",
+  "score": 1,
+  "line": 4389,
+  "amb": 0.33
+ },
+ "hi": {
+  "orig": "parse",
+  "mod": "index",
+  "score": 1,
+  "line": 4391,
+  "amb": 0.31
+ },
+ "gi": {
+  "orig": "fmt",
+  "mod": "index",
+  "score": 1,
+  "line": 4402,
+  "amb": 0.4
+ },
+ "vi": {
+  "orig": "aggiungiMesi",
+  "mod": "index",
+  "score": 1,
+  "line": 4404,
+  "amb": 0.33
+ },
+ "bi": {
+  "orig": "giorniTra",
+  "mod": "index",
+  "score": 1,
+  "line": 4412,
+  "amb": 0.25
+ },
+ "Si": {
+  "orig": "mesiTra",
+  "mod": "index",
+  "score": 1,
+  "line": 4419,
+  "amb": 0.33
+ },
+ "Ci": {
+  "orig": "pasqua",
+  "mod": "index",
+  "score": 1,
+  "line": 4428,
+  "amb": 0.21
+ },
+ "wi": {
+  "orig": "isFestivo",
+  "mod": "index",
+  "score": 1,
+  "line": 4445,
+  "amb": 0.24
+ },
+ "Ti": {
+  "orig": "isLavorativo",
+  "mod": "index",
+  "score": 1,
+  "line": 4463,
+  "amb": 0.25
+ },
+ "Di": {
+  "orig": "tassi",
+  "mod": "index",
+  "score": 1,
+  "line": 4474,
+  "amb": 0.2
+ },
+ "Oi": {
+  "orig": "tassoLegale",
+  "mod": "index",
+  "score": 1,
+  "line": 4477,
+  "amb": 0.2
+ },
+ "ki": {
+  "orig": "periodiTasso",
+  "mod": "index",
+  "score": 1,
+  "line": 4489,
+  "amb": 0.24
+ },
+ "Ai": {
+  "orig": "interessiLegali",
+  "mod": "index",
+  "score": 1,
+  "line": 4517,
+  "amb": 0.15
+ },
+ "ji": {
+  "orig": "coefficienteRaccordo",
+  "mod": "index",
+  "score": 1,
+  "line": 4552,
+  "amb": 0.24
+ },
+ "Mi": {
+  "orig": "variazioneFoi",
+  "mod": "index",
+  "score": 1,
+  "line": 4571,
+  "amb": 0.31
+ },
+ "Ni": {
+  "orig": "TIPI_LOCAZIONE",
+  "mod": "index",
+  "score": 1,
+  "line": 4577,
+  "amb": 0.27
+ },
+ "Pi": {
+  "orig": "aliquotaRegistro",
+  "mod": "index",
+  "score": 0.8,
+  "line": 4595,
+  "amb": 0.08
+ },
+ "Fi": {
+  "orig": "baseAnnua",
+  "mod": "index",
+  "score": 1,
+  "line": 4603,
+  "amb": 0.17
+ },
+ "Ii": {
+  "orig": "bolloContratto",
+  "mod": "index",
+  "score": 1,
+  "line": 4609,
+  "amb": 0.31
+ },
+ "Li": {
+  "orig": "registroLocazione",
+  "mod": "index",
+  "score": 1,
+  "line": 4615,
+  "amb": 0.16
+ },
+ "Ri": {
+  "orig": "scadenzeRegistro",
+  "mod": "index",
+  "score": 0.97,
+  "line": 4701,
+  "amb": 0.12
+ },
+ "Bi": {
+  "orig": "registroProroga",
+  "mod": "index",
+  "score": 1,
+  "line": 4734,
+  "amb": 0.35
+ },
+ "Vi": {
+  "orig": "registroRisoluzione",
+  "mod": "index",
+  "score": 1,
+  "line": 4754,
+  "amb": 0.35
+ },
+ "Hi": {
+  "orig": "fascia",
+  "mod": "index",
+  "score": 1,
+  "line": 4772,
+  "amb": 0.24
+ },
+ "Ui": {
+  "orig": "etichettaFascia",
+  "mod": "index",
+  "score": 1,
+  "line": 4780,
+  "amb": 0.19
+ },
+ "Wi": {
+  "orig": "regime",
+  "mod": "index",
+  "score": 1,
+  "line": 4781,
+  "amb": 0.2
+ },
+ "Gi": {
+  "orig": "ravvedimentoRegistrazione",
+  "mod": "index",
+  "score": 0.99,
+  "line": 4796,
+  "amb": 0.48
+ },
+ "Ki": {
+  "orig": "ravvedimentoVersamento",
+  "mod": "index",
+  "score": 1,
+  "line": 4877,
+  "amb": 0.35
+ },
+ "Ji": {
+  "orig": "imposteCompromesso",
+  "mod": "index",
+  "score": 1,
+  "line": 4953,
+  "amb": 0.22
+ },
+ "Yi": {
+  "orig": "ravvedimentoCompromesso",
+  "mod": "index",
+  "score": 1,
+  "line": 4979,
+  "amb": 0.48
+ },
+ "Xi": {
+  "orig": "CAT_LUSSO",
+  "mod": "index",
+  "score": 1,
+  "line": 5077,
+  "amb": 0.14
+ },
+ "Zi": {
+  "orig": "normCat",
+  "mod": "index",
+  "score": 1,
+  "line": 5082,
+  "amb": 0.67
+ },
+ "Qi": {
+  "orig": "abitativa",
+  "mod": "index",
+  "score": 1,
+  "line": 5083,
+  "amb": 0.17
+ },
+ "$i": {
+  "orig": "pertinenza",
+  "mod": "index",
+  "score": 1,
+  "line": 5084,
+  "amb": 0.2
+ },
+ "ea": {
+  "orig": "moltiplicatoreCatastale",
+  "mod": "index",
+  "score": 0.89,
+  "line": 5089,
+  "amb": 0.2
+ },
+ "ta": {
+  "orig": "valoreCatastale",
+  "mod": "index",
+  "score": 1,
+  "line": 5109,
+  "amb": 0.22
+ },
+ "na": {
+  "orig": "VENDITORI",
+  "mod": "index",
+  "score": 1,
+  "line": 5116,
+  "amb": 0.27
+ },
+ "ra": {
+  "orig": "imposteCompravendita",
+  "mod": "index",
+  "score": 1,
+  "line": 5130,
+  "amb": 0.14
+ },
+ "ia": {
+  "orig": "sostitutivaMutuo",
+  "mod": "index",
+  "score": 1,
+  "line": 5270,
+  "amb": 0.22
+ },
+ "aa": {
+  "orig": "rataFrancese",
+  "mod": "index",
+  "score": 1,
+  "line": 5271,
+  "amb": 0.83
+ },
+ "oa": {
+  "orig": "pianoMutuo",
+  "mod": "index",
+  "score": 1,
+  "line": 5278,
+  "amb": 0.19
+ },
+ "sa": {
+  "orig": "taeg",
+  "mod": "index",
+  "score": 1,
+  "line": 5328,
+  "amb": 0.4
+ },
+ "ca": {
+  "orig": "capitaleDaRata",
+  "mod": "index",
+  "score": 1,
+  "line": 5342,
+  "amb": 0.83
+ },
+ "ua": {
+  "orig": "s",
+  "mod": "documenti",
+  "score": 1,
+  "line": 5348,
+  "amb": 0.71
+ },
+ "pa": {
+  "orig": "modelliDefault",
+  "mod": "documenti",
+  "score": 1,
+  "line": 5356,
+  "amb": 0.13
+ },
+ "ma": {
+  "orig": "normalizzaModelli",
+  "mod": "documenti",
+  "score": 1,
+  "line": 5391,
+  "amb": 0.2
+ },
+ "ha": {
+  "orig": "CAMPI",
+  "mod": "documenti",
+  "score": 1,
+  "line": 5417,
+  "amb": 0.47
+ },
+ "ga": {
+  "orig": "cf",
+  "mod": "compravendite",
+  "score": 1,
+  "line": 5539,
+  "amb": 1
+ },
+ "va": {
+  "orig": "descriviParte",
+  "mod": "documenti",
+  "score": 1,
+  "line": 5541,
+  "amb": 0.68
+ },
+ "ya": {
+  "orig": "elenco",
+  "mod": "compravendite",
+  "score": 1,
+  "line": 5551,
+  "amb": 1
+ },
+ "ba": {
+  "orig": "valoriUnione",
+  "mod": "documenti",
+  "score": 1,
+  "line": 5557,
+  "amb": 0.23
+ },
+ "Sa": {
+  "orig": "mancanti",
+  "mod": "documenti",
+  "score": 1,
+  "line": 5599,
+  "amb": 0.4
+ },
+ "Ca": {
+  "orig": "DESCR_CATEGORIE",
+  "mod": "documenti",
+  "score": 0.95,
+  "line": 5604,
+  "amb": 0.5
+ },
+ "wa": {
+  "orig": "calcolaImposte",
+  "mod": "documenti",
+  "score": 1,
+  "line": 5627,
+  "amb": 0.26
+ },
+ "Ta": {
+  "orig": "ripartisciImposte",
+  "mod": "documenti",
+  "score": 1,
+  "line": 5646,
+  "amb": 0.2
+ },
+ "Ea": {
+  "orig": "TIPI_ADEMPIMENTO_DEFAULT",
+  "mod": "locazioni",
+  "score": 1,
+  "line": 5656,
+  "amb": 0.23
+ },
+ "Da": {
+  "orig": "RICORRENTI",
+  "mod": "locazioni",
+  "score": 1,
+  "line": 5690,
+  "amb": 0.08
+ },
+ "Oa": {
+  "orig": "locCfgDefault",
+  "mod": "locazioni",
+  "score": 1,
+  "line": 5694,
+  "amb": 0.19
+ },
+ "ka": {
+  "orig": "str",
+  "mod": "compravendite",
+  "score": 1,
+  "line": 5749,
+  "amb": 1
+ },
+ "Aa": {
+  "orig": "lista",
+  "mod": "locazioni",
+  "score": 1,
+  "line": 5758,
+  "amb": 0.57
+ },
+ "Ma": {
+  "orig": "normalizzaLocCfg",
+  "mod": "locazioni",
+  "score": 1,
+  "line": 5773,
+  "amb": 0.23
+ },
+ "Na": {
+  "orig": "aliquotaComune",
+  "mod": "locazioni",
+  "score": 1,
+  "line": 5803,
+  "amb": 0.2
+ },
+ "Pa": {
+  "orig": "CATEGORIE_CATASTALI",
+  "mod": "locazioni",
+  "score": 1,
+  "line": 5814,
+  "amb": 0.47
+ },
+ "Fa": {
+  "orig": "CAT_PER_TIPOLOGIA",
+  "mod": "locazioni",
+  "score": 1,
+  "line": 5837,
+  "amb": 0.33
+ },
+ "La": {
+  "orig": "moltiplicatore",
+  "mod": "locazioni",
+  "score": 1,
+  "line": 5846,
+  "amb": 0.28
+ },
+ "Ra": {
+  "orig": "imuImmobile",
+  "mod": "locazioni",
+  "score": 1,
+  "line": 5876,
+  "amb": 0.17
+ },
+ "za": {
+  "orig": "locVuote",
+  "mod": "locazioni",
+  "score": 1,
+  "line": 5888,
+  "amb": 0.29
+ },
+ "Ba": {
+  "orig": "nuovoSoggetto",
+  "mod": "locazioni",
+  "score": 1,
+  "line": 5894,
+  "amb": 0.76
+ },
+ "Va": {
+  "orig": "nuovoImmobile",
+  "mod": "locazioni",
+  "score": 1,
+  "line": 5907,
+  "amb": 0.86
+ },
+ "soggetto": {
+  "orig": "soggetto",
+  "mod": "locazioni",
+  "score": 1,
+  "line": 5928,
+  "amb": 0.35
+ },
+ "Ua": {
+  "orig": "quote",
+  "mod": "locazioni",
+  "score": 1,
+  "line": 5940,
+  "amb": 0.21
+ },
+ "immobile": {
+  "orig": "immobile",
+  "mod": "locazioni",
+  "score": 1,
+  "line": 5957,
+  "amb": 0.13
+ },
+ "Ga": {
+  "orig": "STATI_AD",
+  "mod": "locazioni",
+  "score": 1,
+  "line": 5970,
+  "amb": 0.6
+ },
+ "Ka": {
+  "orig": "adempimento",
+  "mod": "locazioni",
+  "score": 1,
+  "line": 5975,
+  "amb": 0.35
+ },
+ "contratto": {
+  "orig": "contratto",
+  "mod": "locazioni",
+  "score": 1,
+  "line": 5987,
+  "amb": 0.17
+ },
+ "Ja": {
+  "orig": "normalizzaLoc",
+  "mod": "locazioni",
+  "score": 1,
+  "line": 6026,
+  "amb": 0.29
+ },
+ "Ya": {
+  "orig": "normalizza",
+  "mod": "locazioni",
+  "score": 1,
+  "line": 6041,
+  "amb": 0.13
+ },
+ "Xa": {
+  "orig": "indirizzoImmobile",
+  "mod": "locazioni",
+  "score": 1,
+  "line": 6046,
+  "amb": 0.56
+ },
+ "Za": {
+  "orig": "etichettaImmobile",
+  "mod": "locazioni",
+  "score": 0.89,
+  "line": 6055,
+  "amb": 0.64
+ },
+ "Qa": {
+  "orig": "elencoNomi",
+  "mod": "locazioni",
+  "score": 1,
+  "line": 6061,
+  "amb": 0.89
+ },
+ "$a": {
+  "orig": "proprietariDi",
+  "mod": "locazioni",
+  "score": 1,
+  "line": 6071,
+  "amb": 0.22
+ },
+ "eo": {
+  "orig": "inquiliniDi",
+  "mod": "locazioni",
+  "score": 1,
+  "line": 6085,
+  "amb": 0.33
+ },
+ "to": {
+  "orig": "haProprietario",
+  "mod": "locazioni",
+  "score": 1,
+  "line": 6086,
+  "amb": 0.22
+ },
+ "no": {
+  "orig": "haInquilino",
+  "mod": "locazioni",
+  "score": 1,
+  "line": 6087,
+  "amb": 0.33
+ },
+ "ro": {
+  "orig": "fmtQuota",
+  "mod": "locazioni",
+  "score": 1,
+  "line": 6088,
+  "amb": 0.88
+ },
+ "io": {
+  "orig": "sommaQuote",
+  "mod": "locazioni",
+  "score": 1,
+  "line": 6089,
+  "amb": 0.38
+ },
+ "ao": {
+  "orig": "quoteUguali",
+  "mod": "locazioni",
+  "score": 1,
+  "line": 6090,
+  "amb": 0.37
+ },
+ "oo": {
+  "orig": "contesto",
+  "mod": "locazioni",
+  "score": 1,
+  "line": 6097,
+  "amb": 0.2
+ },
+ "so": {
+  "orig": "labelAdempimento",
+  "mod": "locazioni",
+  "score": 1,
+  "line": 6111,
+  "amb": 0.29
+ },
+ "co": {
+  "orig": "STATO_AD",
+  "mod": "locazioni",
+  "score": 1,
+  "line": 6117,
+  "amb": 0.44
+ },
+ "lo": {
+  "orig": "GRUPPI_URGENZA",
+  "mod": "locazioni",
+  "score": 1,
+  "line": 6134,
+  "amb": 0.39
+ },
+ "uo": {
+  "orig": "urgenza",
+  "mod": "locazioni",
+  "score": 1,
+  "line": 6161,
+  "amb": 0.39
+ },
+ "fo": {
+  "orig": "statoContratto",
+  "mod": "locazioni",
+  "score": 1,
+  "line": 6210,
+  "amb": 0.4
+ },
+ "po": {
+  "orig": "tuttiAdempimenti",
+  "mod": "locazioni",
+  "score": 1,
+  "line": 6239,
+  "amb": 0.2
+ },
+ "mo": {
+  "orig": "nextRifContratto",
+  "mod": "locazioni",
+  "score": 1,
+  "line": 6251,
+  "amb": 0.44
+ },
+ "ho": {
+  "orig": "registroContratto",
+  "mod": "locazioni",
+  "score": 1,
+  "line": 6254,
+  "amb": 0.17
+ },
+ "go": {
+  "orig": "durataMesi",
+  "mod": "locazioni",
+  "score": 1,
+  "line": 6266,
+  "amb": 0.27
+ },
+ "_o": {
+  "orig": "impostaAdempimento",
+  "mod": "locazioni",
+  "score": 1,
+  "line": 6272,
+  "amb": 0.24
+ },
+ "vo": {
+  "orig": "nuovoAdempimento",
+  "mod": "locazioni",
+  "score": 1,
+  "line": 6294,
+  "amb": 0.35
+ },
+ "yo": {
+  "orig": "prossimaAnnualita",
+  "mod": "locazioni",
+  "score": 1,
+  "line": 6306,
+  "amb": 0.79
+ },
+ "bo": {
+  "orig": "adempimentiIniziali",
+  "mod": "locazioni",
+  "score": 1,
+  "line": 6323,
+  "amb": 0.16
+ },
+ "xo": {
+  "orig": "prossimo",
+  "mod": "locazioni",
+  "score": 1,
+  "line": 6352,
+  "amb": 0.6
+ },
+ "So": {
+  "orig": "cambiaStato",
+  "mod": "locazioni",
+  "score": 1,
+  "line": 6361,
+  "amb": 0.2
+ },
+ "Co": {
+  "orig": "istatPct",
+  "mod": "locazioni",
+  "score": 1,
+  "line": 6429,
+  "amb": 0.2
+ },
+ "wo": {
+  "orig": "meseRiferimento",
+  "mod": "locazioni",
+  "score": 1,
+  "line": 6435,
+  "amb": 0.78
+ },
+ "To": {
+  "orig": "nomeMese",
+  "mod": "locazioni",
+  "score": 1,
+  "line": 6440,
+  "amb": 0.6
+ },
+ "Eo": {
+  "orig": "variazioneIstat",
+  "mod": "locazioni",
+  "score": 1,
+  "line": 6447,
+  "amb": 0.2
+ },
+ "Do": {
+  "orig": "canoneAdeguato",
+  "mod": "locazioni",
+  "score": 1,
+  "line": 6448,
+  "amb": 0.4
+ },
+ "Oo": {
+  "orig": "proposteIstat",
+  "mod": "locazioni",
+  "score": 1,
+  "line": 6449,
+  "amb": 0.13
+ },
+ "ko": {
+  "orig": "chiudiAdempimentoIstat",
+  "mod": "locazioni",
+  "score": 1,
+  "line": 6481,
+  "amb": 0.2
+ },
+ "Ao": {
+  "orig": "applicaIstat",
+  "mod": "locazioni",
+  "score": 1,
+  "line": 6488,
+  "amb": 0.16
+ },
+ "jo": {
+  "orig": "saltaIstat",
+  "mod": "locazioni",
+  "score": 1,
+  "line": 6507,
+  "amb": 0.14
+ },
+ "Mo": {
+  "orig": "ymd",
+  "mod": "locazioni",
+  "score": 1,
+  "line": 6520,
+  "amb": 0.67
+ },
+ "No": {
+  "orig": "escIcs",
+  "mod": "locazioni",
+  "score": 1,
+  "line": 6521,
+  "amb": 0.25
+ },
+ "Po": {
+  "orig": "icsAdempimenti",
+  "mod": "locazioni",
+  "score": 0.97,
+  "line": 6522,
+  "amb": 0.17
+ },
+ "Fo": {
+  "orig": "seedLocazioni",
+  "mod": "locazioni",
+  "score": 0.98,
+  "line": 6552,
+  "amb": 0.18
+ },
+ "Io": {
+  "orig": "FASI_DEFAULT",
+  "mod": "compravendite",
+  "score": 1,
+  "line": 6958,
+  "amb": 0.23
+ },
+ "Lo": {
+  "orig": "gruppiFasi",
+  "mod": "compravendite",
+  "score": 1,
+  "line": 7005,
+  "amb": 0.19
+ },
+ "Ro": {
+  "orig": "D",
+  "mod": "compravendite",
+  "score": 1,
+  "line": 7023,
+  "amb": 0.13
+ },
+ "zo": {
+  "orig": "DOCUMENTI_DEFAULT",
+  "mod": "compravendite",
+  "score": 1,
+  "line": 7029,
+  "amb": 0.11
+ },
+ "Bo": {
+  "orig": "FORNITORI",
+  "mod": "compravendite",
+  "score": 1,
+  "line": 7045,
+  "amb": 0.11
+ },
+ "Vo": {
+  "orig": "STATO_DOC",
+  "mod": "compravendite",
+  "score": 1,
+  "line": 7054,
+  "amb": 0.44
+ },
+ "Ho": {
+  "orig": "ESITO_VISITA",
+  "mod": "compravendite",
+  "score": 1,
+  "line": 7076,
+  "amb": 0
+ },
+ "Uo": {
+  "orig": "ESITO_PROPOSTA",
+  "mod": "compravendite",
+  "score": 1,
+  "line": 7081,
+  "amb": 0.04
+ },
+ "Wo": {
+  "orig": "cvCfgDefault",
+  "mod": "compravendite",
+  "score": 1,
+  "line": 7088,
+  "amb": 0.18
+ },
+ "Go": {
+  "orig": "numN",
+  "mod": "compravendite",
+  "score": 1,
+  "line": 7120,
+  "amb": 0.5
+ },
+ "Ko": {
+  "orig": "arr",
+  "mod": "compravendite",
+  "score": 1,
+  "line": 7126,
+  "amb": 0.5
+ },
+ "qo": {
+  "orig": "normalizzaCvCfg",
+  "mod": "compravendite",
+  "score": 1,
+  "line": 7132,
+  "amb": 0.23
+ },
+ "Jo": {
+  "orig": "immobileVuoto",
+  "mod": "compravendite",
+  "score": 1,
+  "line": 7167,
+  "amb": 0.86
+ },
+ "Yo": {
+  "orig": "nuovaParte",
+  "mod": "compravendite",
+  "score": 1,
+  "line": 7182,
+  "amb": 0.76
+ },
+ "Xo": {
+  "orig": "nuovaVisita",
+  "mod": "compravendite",
+  "score": 1,
+  "line": 7194,
+  "amb": 0.37
+ },
+ "Zo": {
+  "orig": "nuovaPropostaCv",
+  "mod": "compravendite",
+  "score": 1,
+  "line": 7202,
+  "amb": 0.37
+ },
+ "Qo": {
+  "orig": "documentiDa",
+  "mod": "compravendite",
+  "score": 1,
+  "line": 7214,
+  "amb": 0.29
+ },
+ "$o": {
+  "orig": "nextRifCv",
+  "mod": "compravendite",
+  "score": 1,
+  "line": 7222,
+  "amb": 0.44
+ },
+ "es": {
+  "orig": "nuovaCompravendita",
+  "mod": "compravendite",
+  "score": 0.97,
+  "line": 7226,
+  "amb": 0.19
+ },
+ "ts": {
+  "orig": "STATI_CV",
+  "mod": "compravendite",
+  "score": 1,
+  "line": 7286,
+  "amb": 0.07
+ },
+ "rs": {
+  "orig": "normalizzaCv",
+  "mod": "compravendite",
+  "score": 1,
+  "line": 7293,
+  "amb": 0.17
+ },
+ "as": {
+  "orig": "labelFase",
+  "mod": "compravendite",
+  "score": 1,
+  "line": 7418,
+  "amb": 0.29
+ },
+ "os": {
+  "orig": "indiceFase",
+  "mod": "compravendite",
+  "score": 1,
+  "line": 7419,
+  "amb": 0.22
+ },
+ "ss": {
+  "orig": "prossimaFase",
+  "mod": "compravendite",
+  "score": 1,
+  "line": 7426,
+  "amb": 0.25
+ },
+ "cs": {
+  "orig": "impostaFase",
+  "mod": "compravendite",
+  "score": 0.93,
+  "line": 7427,
+  "amb": 0.13
+ },
+ "ls": {
+  "orig": "docOk",
+  "mod": "compravendite",
+  "score": 1,
+  "line": 7450,
+  "amb": 0.1
+ },
+ "us": {
+  "orig": "docMancantiPer",
+  "mod": "compravendite",
+  "score": 1,
+  "line": 7451,
+  "amb": 0.22
+ },
+ "fs": {
+  "orig": "docDaSollecitare",
+  "mod": "compravendite",
+  "score": 1,
+  "line": 7456,
+  "amb": 0.23
+ },
+ "ps": {
+  "orig": "statoDocumento",
+  "mod": "compravendite",
+  "score": 1,
+  "line": 7457,
+  "amb": 0.29
+ },
+ "ms": {
+  "orig": "indirizzoCv",
+  "mod": "compravendite",
+  "score": 1,
+  "line": 7465,
+  "amb": 0.56
+ },
+ "hs": {
+  "orig": "etichettaCv",
+  "mod": "compravendite",
+  "score": 0.9,
+  "line": 7469,
+  "amb": 0.64
+ },
+ "gs": {
+  "orig": "partiCv",
+  "mod": "compravendite",
+  "score": 1,
+  "line": 7470,
+  "amb": 0.25
+ },
+ "_s": {
+  "orig": "nomiParti",
+  "mod": "compravendite",
+  "score": 1,
+  "line": 7471,
+  "amb": 0.89
+ },
+ "vs": {
+  "orig": "prezzoCv",
+  "mod": "compravendite",
+  "score": 1,
+  "line": 7481,
+  "amb": 0.02
+ },
+ "ys": {
+  "orig": "STATO_CV",
+  "mod": "compravendite",
+  "score": 1,
+  "line": 7482,
+  "amb": 0.44
+ },
+ "bs": {
+  "orig": "scadenzeCv",
+  "mod": "compravendite",
+  "score": 0.97,
+  "line": 7504,
+  "amb": 0.18
+ },
+ "xs": {
+  "orig": "vociProvvigione",
+  "mod": "compravendite",
+  "score": 1,
+  "line": 7565,
+  "amb": 0.28
+ },
+ "Ss": {
+  "orig": "provvigioneProposta",
+  "mod": "compravendite",
+  "score": 1,
+  "line": 7583,
+  "amb": 0.29
+ },
+ "campi": {
+  "orig": "CAMPI_CV",
+  "mod": "compravendite",
+  "score": 1,
+  "line": 7590,
+  "amb": 0.47
+ },
+ "Ts": {
+  "orig": "parte",
+  "mod": "compravendite",
+  "score": 1,
+  "line": 7741,
+  "amb": 0.68
+ },
+ "Ds": {
+  "orig": "eur",
+  "mod": "compravendite",
+  "score": 1,
+  "line": 7753,
+  "amb": 0.67
+ },
+ "Os": {
+  "orig": "valoriUnioneCv",
+  "mod": "compravendite",
+  "score": 1,
+  "line": 7759,
+  "amb": 0.23
+ },
+ "As": {
+  "orig": "sz",
+  "mod": "compravendite",
+  "score": 1,
+  "line": 7808,
+  "amb": 0.71
+ },
+ "predefiniti": {
+  "orig": "modelliCvDefault",
+  "mod": "compravendite",
+  "score": 1,
+  "line": 7814,
+  "amb": 0.13
+ },
+ "Ms": {
+  "orig": "seedCompravendite",
+  "mod": "compravendite",
+  "score": 1,
+  "line": 7859,
+  "amb": 0.18
+ },
+ "Ns": {
+  "orig": "aggiungiProvvigioni",
+  "mod": "compravendite",
+  "score": 1,
+  "line": 8068,
+  "amb": 0.22
+ },
+ "Ps": {
+  "orig": "fiscaleCv",
+  "mod": "compravendite",
+  "score": 1,
+  "line": 8176,
+  "amb": 0.13
+ },
+ "Fs": {
+  "orig": "costiAcquirente",
+  "mod": "compravendite",
+  "score": 1,
+  "line": 8183,
+  "amb": 0.47
+ },
+ "Pc": {
+  "orig": "ogg",
+  "mod": "assistente",
+  "score": 1,
+  "line": 11196,
+  "amb": 0.2
+ },
+ "Fc": {
+  "orig": "s",
+  "mod": "assistente",
+  "score": 1,
+  "line": 11202,
+  "amb": 0.25
+ },
+ "ZS": {
+  "orig": "giorno",
+  "mod": "assistente",
+  "score": 1,
+  "line": 42162,
+  "amb": 0.5
+ },
+ "Lc": {
+  "orig": "dataOk",
+  "mod": "assistente",
+  "score": 1,
+  "line": 11364,
+  "amb": 0.5
+ },
+ "Rc": {
+  "orig": "norm",
+  "mod": "assistente",
+  "score": 1,
+  "line": 11365,
+  "amb": 0.75
+ },
+ "zc": {
+  "orig": "trovaCv",
+  "mod": "assistente",
+  "score": 1,
+  "line": 11366,
+  "amb": 0.4
+ },
+ "Bc": {
+  "orig": "trovaContratto",
+  "mod": "assistente",
+  "score": 1,
+  "line": 11371,
+  "amb": 0.4
+ },
+ "Vc": {
+  "orig": "trovaPratica",
+  "mod": "assistente",
+  "score": 1,
+  "line": 11372,
+  "amb": 0.4
+ },
+ "Hc": {
+  "orig": "verificaProposta",
+  "mod": "assistente",
+  "score": 1,
+  "line": 11373,
+  "amb": 0.25
+ },
+ "Uc": {
+  "orig": "descriviProposta",
+  "mod": "assistente",
+  "score": 1,
+  "line": 11450,
+  "amb": 0.22
+ },
+ "Wc": {
+  "orig": "applicaProposta",
+  "mod": "assistente",
+  "score": 1,
+  "line": 11522,
+  "amb": 0.25
+ }
+}

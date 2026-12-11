@@ -1,0 +1,382 @@
+// Modello dei dati di CONTI Gestionale (ricostruito dalla versione 2.11.0).
+import type { TipoLocazione, Venditore } from './calcoli';
+import type { ParametriFiscali } from './calcoli/parametri';
+
+// ---------- Pagamenti ----------
+
+export type TipoPratica = 'Compravendita' | 'Locazione' | 'Perizia' | 'Consulenza';
+
+/** Voce di pagamento (rata) di una parte. */
+export interface Voce {
+  id: string;
+  voce: string;
+  descr: string;
+  importo: number;
+  scadenza: string; // ISO
+  fattura: { n: string; data: string } | null;
+  incasso: string | null; // data di pagamento
+  /** Agente a cui è attribuita la voce (null = agente della pratica). */
+  agente: string | null;
+  /** Quota di rimborso spese (non è utile dell'agenzia). */
+  rimborso: number;
+  modalita: string | null;
+}
+export interface Parte {
+  ruolo: string;
+  nome: string;
+  /** Provvigione pattuita. */
+  prov: number;
+  /** Percentuale di provvigione (solo indicativa). */
+  perc: number | null;
+  rate: Voce[];
+}
+export interface Pratica {
+  id: string;
+  rif: string;
+  tipo: TipoPratica;
+  immobile: string;
+  agente: string;
+  aperta: string; // ISO
+  parti: Parte[];
+}
+
+export interface Config {
+  agenti: string[];
+  voci: Record<TipoPratica, string[]>;
+  modalita: string[];
+}
+
+/** Cosa calcolare in una sezione del report. */
+export type Metrica = 'separati' | 'utile' | 'rimborsi' | 'totale';
+export type SezioneReport = 'grafico' | 'modalita' | 'agente' | 'tipo' | 'voce';
+export type ReportPref = Record<SezioneReport, { visibile: boolean; mostra: Metrica }>;
+
+export interface Preferenze {
+  giorniAvviso: number;
+  nascondiConcluse: boolean;
+  mostraAgente: boolean;
+  usaFatture: boolean;
+  report: ReportPref;
+}
+
+export type StatoVoce = 'dafatturare' | 'ritardo' | 'fatturata' | 'incassata';
+export type StatoParte = StatoVoce | 'vuota';
+
+// ---------- Scadenziario ----------
+
+export type PaletteKey = 'bosco' | 'terracotta' | 'ardesia' | 'ocra' | 'vigna' | 'pietra';
+export type Prio = 'alta' | 'media' | 'bassa';
+export type StatoAttivita = 'todo' | 'doing' | 'done';
+
+export interface Categoria { id: string; label: string; palette: PaletteKey }
+export interface SottoAttivita { id: string; text: string; done: boolean }
+export interface Attivita {
+  id: string;
+  title: string;
+  date: string; // ISO
+  cat: string;
+  prio: Prio;
+  status: StatoAttivita;
+  reminder: string;
+  notes: string;
+  subs: SottoAttivita[];
+  /** Collegamenti ('' = nessuno). */
+  praticaId: string;
+  progettoId: string;
+  contrattoId: string;
+  compravenditaId: string;
+  completedAt: string | null;
+}
+export interface ScadenziarioCfg {
+  cats: Categoria[];
+  defaultCat: string;
+  /** Categoria delle attività create da una pratica. */
+  pratCat: string;
+  defaultPrio: Prio;
+  defaultReminder: string;
+  pratDays: number;
+  showDone: boolean;
+  notifiche: boolean;
+  avvioAutomatico: boolean;
+}
+
+// ---------- Progetti immobiliari ----------
+
+export type StatoProgetto = 'acquisto' | 'ristrutturazione' | 'vendita' | 'venduto';
+export type StatoFase = 'Previsto' | 'In corso' | 'Completata';
+export interface VoceCosto { nome: string; importo: number }
+export interface CategoriaLavori { nome: string; budget: number; consFinale: number; avanz: number }
+export interface FaseLavori { nome: string; ps: number; pe: number; as: number | null; ae: number | null; stato: StatoFase }
+export interface Milestone { nome: string; mese: number; stato: StatoFase }
+export interface Sal {
+  fornitore: string;
+  categoria: string;
+  importo: number;
+  pct: number;
+  pagato: number;
+  ritenuta: number;
+  fiscale: 'incrementativa' | 'detraibile' | string;
+}
+export interface Progetto {
+  id: string;
+  comune: string;
+  indirizzo: string;
+  ref: string;
+  tipo: string;
+  epc: string;
+  status: StatoProgetto;
+  acquisto: { prezzo: number; dataRogito: string; voci: VoceCosto[] };
+  lavoriBudget: number;
+  avanz: number; // 0..1
+  durataMesi: number;
+  workMonths: number;
+  mant: { rendita: number; aliquotaImu: number; categoriaCatastale: string; voci: VoceCosto[] };
+  financing: null | { attivo: boolean; tipo: string; importo: number; tasso: number; mesi: number };
+  superbonus: null | { tipo: 'cessione' | 'detrazione'; importo: number };
+  abitazionePrincipale: boolean;
+  vendita: { prezzoTarget: number; prezzoRealizzato: number | null; giorni: number | null; uscita: VoceCosto[] };
+  categorie: CategoriaLavori[];
+  fasi: FaseLavori[];
+  milestones: Milestone[];
+  sal: Sal[];
+}
+export interface ProgettiCfg {
+  aliquotaSostitutiva: number; // 0..1
+  aliquotaIrpef: number; // 0..1, marginale stimata
+  anniEsenzione: number; // oltre questi anni di detenzione la plusvalenza è esente
+  costiTecniciPct: number; // 0..1 del budget lavori
+  scenarioPess: number; // 0..1, ribasso sul prezzo target
+  scenarioOtt: number;
+  intestazione: string;
+  sottotitoloStampa: string;
+  sottotitoloPortafoglio: string;
+  categorieSal: string[];
+  categorieSpesa: string[];
+  nuovo: { aliquotaImu: number; categoriaCatastale: string; durataMesi: number; workMonths: number; epc: string };
+  vociAcquisto: VoceCosto[];
+  vociMant: VoceCosto[];
+  vociUscita: VoceCosto[];
+}
+
+// ---------- Locazioni ----------
+
+export type TipoSoggetto = 'Persona fisica' | 'Società';
+export interface Soggetto {
+  id: string;
+  nome: string;
+  tipo: TipoSoggetto;
+  doc: string; // C.F. / P. IVA
+  tel: string;
+  email: string;
+  residenza: string;
+  note: string;
+}
+/** Proprietario di un immobile con la sua quota di possesso (in %, la somma fa 100). */
+export interface QuotaProprieta { id: string; quota: number }
+export interface Immobile {
+  id: string;
+  proprietari: QuotaProprieta[];
+  indirizzo: string; // via
+  civico: string;
+  comune: string;
+  tipologia: string;
+  piano: string;
+  mq: number | null;
+  vani: string;
+  classe: string; // classe energetica
+  categoria: string; // categoria catastale, es. "A/2"
+  rc: number | null; // rendita catastale
+  foglio: string;
+  particella: string;
+  sub: string;
+  note: string;
+}
+export type StatoAdempimento = 'da_fare' | 'in_corso' | 'completato';
+export interface Adempimento {
+  id: string;
+  tipo: string; // chiave del tipo (impostazioni) oppure 'custom'
+  etichetta: string; // descrizione libera se tipo = 'custom'
+  scadenza: string; // ISO
+  stato: StatoAdempimento;
+  completatoIl: string | null;
+  note: string;
+}
+export interface Contratto {
+  id: string;
+  rif: string;
+  immobileId: string;
+  /** Conduttori (id degli inquilini), il primo è l'intestatario principale. */
+  inquilini: string[];
+  tipo: string; // tipologia di contratto
+  canone: number; // mensile
+  deposito: number | null;
+  cedolare: boolean;
+  inizio: string; // ISO
+  scadenza: string; // ISO
+  codiceReg: string;
+  stato: 'attivo' | 'cessato';
+  /** Pratica di locazione collegata ('' = nessuna). */
+  praticaId: string;
+  note: string;
+  /** Codice identificativo dell'Agenzia delle Entrate (es. TSE26T002552000BB). */
+  identificativo?: string;
+  /** Adeguamento ISTAT del canone: % della variazione FOI applicata (0 = non previsto). Assente = 75. */
+  istatPct?: number;
+  /** Ultimo anniversario per cui l'adeguamento ISTAT è stato applicato o saltato. */
+  ultimoIstat?: string;
+  /** Imposta di registro: tipo di locazione, canone concordato, unica soluzione. Assente = dedotto dal contratto. */
+  registro?: { tipo: TipoLocazione; concordato: boolean; unica: boolean };
+  /** Documenti allegati (PDF del contratto, ricevute…) salvati nella cartella dati. */
+  allegati?: { nome: string; file: string }[];
+  adempimenti: Adempimento[];
+  storico: { data: string; testo: string }[];
+}
+export interface Locazioni {
+  proprietari: Soggetto[];
+  inquilini: Soggetto[];
+  immobili: Immobile[];
+  contratti: Contratto[];
+}
+export interface ModelloContratto {
+  id: string;
+  nome: string;
+  titolo: string; // intestazione del documento
+  intro: string; // premessa
+  sezioni: { id: string; label: string; attiva: boolean; testo: string }[];
+}
+export interface LocazioniCfg {
+  tipologieImmobile: string[];
+  tipiContratto: string[];
+  adempimenti: { key: string; label: string }[];
+  classiEnergetiche: string[];
+  aliquoteImu: { comune: string; anno: number; aliquota: number }[];
+  /** Giorni entro cui registrare un nuovo contratto. */
+  giorniRegistrazione: number;
+  /** Alla chiusura di un'annualità (imposta di registro, ISTAT) crea quella dell'anno successivo. */
+  ricorrenti: boolean;
+  notifiche: boolean;
+  /** Modelli di contratto per la stampa unione. */
+  modelli: ModelloContratto[];
+  /** Variazioni annue dell'indice ISTAT FOI per mese (es. 2026-09 → 1,6%), inserite dall'utente. */
+  indiciIstat: { mese: string; variazione: number }[];
+}
+
+// ---------- Compravendite ----------
+
+export type StatoCv = 'attiva' | 'conclusa' | 'persa' | 'ritirata';
+export type StatoDoc = 'mancante' | 'richiesto' | 'ricevuto' | 'non_necessario';
+export interface ParteCv {
+  id: string;
+  ruolo: 'venditore' | 'acquirente';
+  nome: string;
+  tipo: TipoSoggetto;
+  doc: string;
+  tel: string;
+  email: string;
+  residenza: string;
+  quota: number | null;
+}
+export interface DocumentoCv {
+  id: string;
+  gruppo: string;
+  nome: string;
+  stato: StatoDoc;
+  /** Chi deve fornirlo: venditore, acquirente, agenzia, notaio, amministratore, banca, tecnico. */
+  fornitore: string;
+  /** Fase entro cui serve (chiave della fase; '' = nessun vincolo). */
+  perFase: string;
+  richiestoIl: string | null;
+  ricevutoIl: string | null;
+  note: string;
+  allegato?: { nome: string; file: string };
+}
+export interface VisitaCv { id: string; data: string; cliente: string; tel: string; esito: 'interessato' | 'da_ricontattare' | 'non_interessato'; note: string }
+export interface PropostaCv {
+  id: string; data: string; acquirente: string; importo: number; deposito: number | null; validaFino: string; condizioni: string;
+  esito: 'in_attesa' | 'accettata' | 'rifiutata' | 'controproposta' | 'scaduta'; controproposta: number | null; note: string;
+}
+export interface ImmobileCv {
+  indirizzo: string; civico: string; comune: string; tipologia: string; piano: string; mq: number | null; vani: string; classe: string;
+  categoria: string; rc: number | null; foglio: string; particella: string; sub: string;
+}
+export interface Compravendita {
+  id: string;
+  rif: string; // "CV 001"
+  /** Pratica di Pagamenti collegata (provvigioni e rimborsi); '' = nessuna. */
+  praticaId: string;
+  agente: string;
+  immobile: ImmobileCv;
+  parti: ParteCv[];
+  prezzoRichiesto: number | null;
+  prezzoTrattato: number | null;
+  /** Provvigioni pattuite (in euro). */
+  provvigioneVenditore: number | null;
+  provvigioneAcquirente: number | null;
+  /** Fase attuale (chiave delle impostazioni) e date in cui ogni fase è stata raggiunta. */
+  fase: string;
+  date: Record<string, string>;
+  stato: StatoCv;
+  motivo: string; // trattativa persa o ritirata
+  incarico: { scadenza: string; esclusiva: boolean };
+  /** Preliminare: firma, caparra confirmatoria, acconti sul prezzo, termine del rogito e data di registrazione. */
+  compromesso: { data: string; caparra: number | null; acconti: number | null; rogitoEntro: string; registratoIl: string };
+  rogito: { data: string; ora: string; notaio: string };
+  mutuo: { necessario: boolean; banca: string; importo: number | null; scadenzaDelibera: string };
+  /** Dati per le imposte d'acquisto (assente = privato, prima casa, prezzo-valore). */
+  fiscale?: { venditore: Venditore; primaCasa: boolean; prezzoValore: boolean; pertinenze: { categoria: string; rendita: number | null }[]; notaio: number | null };
+  visite: VisitaCv[];
+  proposte: PropostaCv[];
+  documenti: DocumentoCv[];
+  /** Voci di provvigione già proposte nella pratica (per non riproporle). */
+  provvigioniCreate: boolean;
+  note: string;
+  storico: { data: string; testo: string }[];
+}
+export interface CompravenditeCfg {
+  /** Fasi in ordine; `gruppo` è la colonna della vista Trattative (fasi consecutive con lo stesso gruppo stanno insieme). */
+  fasi: { key: string; label: string; gruppo: string }[];
+  /** Documenti inseriti in ogni nuova compravendita. */
+  documenti: { gruppo: string; nome: string; fornitore: string; perFase: string }[];
+  tipologie: string[];
+  /** Giorni dopo cui un documento richiesto e non ricevuto va sollecitato. */
+  giorniSollecito: number;
+  /** Provvigione proposta, in % sul prezzo, per ciascuna parte. */
+  provvigionePct: number;
+  /** Fase in cui proporre le voci di provvigione nella pratica. */
+  faseProvvigioni: string;
+  notifiche: boolean;
+  modelli: ModelloContratto[];
+}
+
+// ---------- Archivio ----------
+
+export interface AppData {
+  cv: Compravendita[];
+  cvCfg: CompravenditeCfg;
+  pratiche: Pratica[];
+  progetti: Progetto[];
+  config: Config;
+  preferenze: Preferenze;
+  attivita: Attivita[];
+  scad: ScadenziarioCfg;
+  progCfg: ProgettiCfg;
+  loc: Locazioni;
+  locCfg: LocazioniCfg;
+  /** Parametri fiscali dei calcoli (aliquote, sanzioni, tassi). */
+  fisco: ParametriFiscali;
+}
+
+export interface LoadResult extends AppData {
+  dbPath: string;
+}
+
+/** Backup automatico in una cartella scelta (impostazione del computer, fuori dall'archivio). */
+export interface BackupAuto {
+  attivo: boolean;
+  cartella: string;
+  frequenza: 'giornaliero' | 'settimanale';
+  /** Copie da conservare nella cartella (le più vecchie vengono eliminate). */
+  copie: number;
+  /** Data e ora dell'ultimo backup riuscito (ISO). */
+  ultimo: string | null;
+}

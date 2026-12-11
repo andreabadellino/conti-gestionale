@@ -1,0 +1,65 @@
+{
+  "name": "conti-pagamenti",
+  "productName": "CONTI Gestionale",
+  "version": "2.11.0",
+  "description": "CONTI Gestionale — pratiche, scadenziario e progetti immobiliari",
+  "author": "Conti Immobiliare",
+  "private": true,
+  "main": "dist-electron/electron/main.js",
+  "scripts": {
+    "dev": "npm run build:electron && concurrently -k \"vite\" \"wait-on tcp:5173 && cross-env VITE_DEV_SERVER_URL=http://localhost:5173 electron .\"",
+    "build:electron": "tsc -p electron/tsconfig.json",
+    "build:renderer": "tsc --noEmit -p tsconfig.json && vite build",
+    "build": "npm run build:renderer && npm run build:electron",
+    "test": "npm run build:electron && vitest run",
+    "start": "npm run build && electron .",
+    "dist:win": "npm run build && electron-builder --win nsis --x64"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.3.0",
+    "sql.js": "^1.15.1",
+    "tesseract.js": "^5.1.1"
+  },
+  "devDependencies": {
+    "@fontsource/cormorant-garamond": "^5.3.1",
+    "@fontsource/dm-sans": "^5.3.1",
+    "@fontsource/jetbrains-mono": "^5.3.1",
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@types/sql.js": "^1.16.1",
+    "@vitejs/plugin-react": "^6.3.1",
+    "concurrently": "^10.1.0",
+    "cross-env": "^10.1.0",
+    "electron": "45.0.0",
+    "electron-builder": "^26.18.1",
+    "lucide-react": "^0.577.0",
+    "pdfjs-dist": "4.10.38",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "typescript": "^5.9.3",
+    "vite": "^8.4.2",
+    "vitest": "^5.0.5",
+    "wait-on": "^9.5.1"
+  },
+  "build": {
+    "appId": "it.contiimmobiliare.pagamenti",
+    "productName": "CONTI Gestionale",
+    "copyright": "© 2026 Conti Immobiliare",
+    "directories": { "output": "release" },
+    "files": ["dist/**", "dist-electron/**", "build/icon.png", "package.json"],
+    "asar": true,
+    "asarUnpack": ["node_modules/**"],
+    "extraResources": [{ "from": "build/tessdata", "to": "tessdata" }],
+    "win": { "target": "nsis", "icon": "build/icon.png" },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "artifactName": "CONTI-Gestionale-Setup-${version}.${ext}",
+      "shortcutName": "CONTI Gestionale",
+      "uninstallDisplayName": "CONTI Gestionale"
+    }
+  },
+  "license": "UNLICENSED"
+}

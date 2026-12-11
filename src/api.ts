@@ -1,0 +1,201 @@
+// Accesso ai dati e alle funzioni del computer: in Electron passa da `window.api` (preload),
+// nell'anteprima del browser usa localStorage e i download.
+import { normalizzaCompravendite, normalizzaCvCfg } from './compravendite';
+import { normalizzaLoc, normalizzaLocCfg } from './locazioni';
+import { PREF_DEFAULT, defConfig, normalizzaReport } from './logic';
+import { normalizzaProgCfg } from './progetti';
+import { normalizzaScad } from './scad';
+import { normalizzaParametri } from './calcoli/parametri';
+import type { AppData, BackupAuto, LoadResult } from './types';
+
+/** Chiave dell'archivio nell'anteprima del browser. */
+const STORAGE_KEY = 'conti-pagamenti-dev';
+
+/** Esito di una scelta di file JSON: annullata (null), file non valido o contenuto letto. */
+export type EsitoJson = null | { error: string } | { json: unknown };
+/** PDF scelto dall'utente. */
+export interface PdfScelto { nome: string; percorso: string; dati: Uint8Array }
+/** File da copiare tra gli allegati: dal percorso sul disco oppure dai dati. */
+export interface FileAllegato { nome: string; percorso?: string; dati?: Uint8Array }
+/** Allegato salvato nella cartella dati (percorso relativo). */
+export interface AllegatoSalvato { nome: string; file: string }
+/** Filtro della finestra di salvataggio. */
+export interface FiltroFile { name: string; extensions: string[] }
+
+/** Stato del backup automatico come lo restituisce il processo principale. */
+export interface StatoBackupAuto extends BackupAuto {
+  /** Ultimo errore del backup (null = nessuno). */
+  errore: string | null;
+  /** La cartella scelta esiste ed è raggiungibile. */
+  esiste: boolean;
+}
+
+/** Stato dell'assistente AI. */
+export interface StatoAi {
+  chiave: boolean;
+  modello: string;
+  modelli: { id: string; nome: string }[];
+  cifratura: boolean;
+  inCorso: boolean;
+}
+/** Proposta di modifica dell'assistente, da confermare. */
+export interface PropostaAi { id: string; tipo: string; dati: Record<string, unknown> }
+/** Eventi inviati dall'assistente durante una risposta. */
+export type EventoAi =
+  | { tipo: 'testo'; testo: string }
+  | { tipo: 'strumento'; nome: string }
+  | { tipo: 'proposta'; proposta: PropostaAi }
+  | { tipo: 'errore'; messaggio: string }
+  | { tipo: 'fine'; token?: unknown };
+
+export interface Api {
+  load: () => Promise<LoadResult>;
+  save: (data: AppData) => Promise<boolean>;
+  saveSync: (data: AppData) => boolean;
+  openDataFolder: () => Promise<string>;
+  /** Percorso del backup salvato, null se annullato. */
+  exportBackup: () => Promise<string | null>;
+  importBackup: () => Promise<null | { error: string } | LoadResult>;
+  exportCsv: () => Promise<string | null>;
+  exportAttivita: (json: unknown) => Promise<string | null>;
+  importAttivita: () => Promise<EsitoJson>;
+  salvaJson: (nome: string, titolo: string, json: unknown) => Promise<string | null>;
+  apriJson: (titolo: string) => Promise<EsitoJson>;
+  salvaFile: (nome: string, titolo: string, dati: Uint8Array | string, filtro?: FiltroFile) => Promise<string | null>;
+  /** Apre un file con l'applicazione predefinita; restituisce un messaggio d'errore ('' = riuscito). */
+  apriFile: (percorso: string) => Promise<string>;
+  scegliPdf: () => Promise<PdfScelto[]>;
+  ocr: (img: Uint8Array) => Promise<{ testo: string; confidenza: number }>;
+  salvaAllegati: (contrattoId: string, files: FileAllegato[]) => Promise<AllegatoSalvato[]>;
+  apriAllegato: (file: string) => Promise<string>;
+  eliminaAllegato: (file: string) => Promise<boolean>;
+  salvaIcs: (nome: string, testo: string) => Promise<string | null>;
+  /** Apertura di un'attività dalla notifica di sistema; restituisce la funzione per smettere di ascoltare. Solo desktop. */
+  onApriAttivita?: (cb: (id: string | null) => void) => () => void;
+  /** Assistente AI (solo desktop). */
+  ai?: {
+    stato: () => Promise<StatoAi>;
+    chiave: (k: string | null) => Promise<StatoAi | { errore: string }>;
+    modello: (m: string) => Promise<StatoAi>;
+    nuova: () => Promise<boolean>;
+    interrompi: () => Promise<boolean>;
+    invia: (testo: string, dati: AppData, today: string) => Promise<boolean>;
+    onEvento: (cb: (ev: EventoAi) => void) => () => void;
+  };
+  /** Backup automatico in una cartella (solo desktop). */
+  backupAuto?: {
+    get: () => Promise<StatoBackupAuto>;
+    set: (patch: Partial<BackupAuto>) => Promise<StatoBackupAuto>;
+    cartella: () => Promise<string | null>;
+    esegui: () => Promise<StatoBackupAuto>;
+    apri: () => Promise<string>;
+  };
+}
+
+declare global {
+  interface Window { api?: Api }
+}
+
+/** Unisce i dati salvati (anche parziali o di versioni precedenti) con i valori predefiniti. */
+export function normalizzaDati(d: Partial<AppData>): AppData {
+  return {
+    cv: normalizzaCompravendite(d.cv),
+    cvCfg: normalizzaCvCfg(d.cvCfg),
+    pratiche: d.pratiche || [],
+    progetti: d.progetti || [],
+    config: { ...defConfig(), ...(d.config || {}) },
+    preferenze: { ...PREF_DEFAULT, ...(d.preferenze || {}), report: normalizzaReport(d.preferenze?.report) },
+    attivita: d.attivita || [],
+    scad: normalizzaScad(d.scad),
+    progCfg: normalizzaProgCfg(d.progCfg),
+    loc: normalizzaLoc(d.loc),
+    locCfg: normalizzaLocCfg(d.locCfg),
+    fisco: normalizzaParametri(d.fisco),
+  };
+}
+
+/** Scarica un file nel browser. */
+function scarica(nome: string, blob: Blob) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = nome;
+  a.click();
+}
+
+/** Anteprima nel browser: archivio in localStorage, salvataggi come download. */
+const browserApi: Api = {
+  async load() {
+    let d: Partial<AppData> | null = null;
+    try {
+      d = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null');
+    } catch { /* ignora */ }
+    return { ...normalizzaDati(d || {}), dbPath: 'localStorage (anteprima browser)' };
+  },
+  async save(d) {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(d));
+    } catch { /* ignora */ }
+    return true;
+  },
+  saveSync(d) {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(d));
+    } catch { /* ignora */ }
+    return true;
+  },
+  async openDataFolder() {
+    return '';
+  },
+  async exportBackup() {
+    return null;
+  },
+  async importBackup() {
+    return null;
+  },
+  async exportCsv() {
+    return null;
+  },
+  async exportAttivita() {
+    return null;
+  },
+  async importAttivita() {
+    return null;
+  },
+  async salvaJson(nome, _titolo, json) {
+    scarica(nome, new Blob([JSON.stringify(json, null, 2)], { type: 'application/json' }));
+    return nome;
+  },
+  async apriJson() {
+    return null;
+  },
+  async salvaFile(nome, _titolo, dati) {
+    scarica(nome, new Blob([dati as BlobPart]));
+    return nome;
+  },
+  async apriFile() {
+    return '';
+  },
+  async scegliPdf() {
+    return [];
+  },
+  async ocr() {
+    return { testo: '', confidenza: 0 };
+  },
+  async salvaAllegati() {
+    return [];
+  },
+  async apriAllegato() {
+    return '';
+  },
+  async eliminaAllegato() {
+    return true;
+  },
+  async salvaIcs(nome, testo) {
+    scarica(nome, new Blob([testo], { type: 'text/calendar' }));
+    return nome;
+  },
+};
+
+/** Vero nell'app desktop (Electron). */
+export const isDesktop = typeof window !== 'undefined' && !!window.api;
+export const api: Api = (typeof window !== 'undefined' && window.api) || browserApi;
