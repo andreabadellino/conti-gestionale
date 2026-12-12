@@ -34,10 +34,12 @@ Il sorgente originale della versione 2.11.0 è andato perso ed è stato ricostru
 la logica è stata ricompilata in modo identico all'originale e le schermate sono state confrontate pixel per pixel con quelle della 2.11.0 (37 su 38 identiche, l'ultima differiva solo per il percorso della cartella di prova).
 I file recuperati e il bundle decompilato restano in `recuperato/` come riferimento; la procedura è descritta in `tools/RICOSTRUZIONE.md`.
 
-### 2.15.0
-- Rubrica: per le persone fisiche Cognome, Nome e Codice fiscale; per le società Nominativo e P. IVA. Si possono indicare più numeri di telefono e più indirizzi email (in elenco il primo, con «+N» se ce ne sono altri). La scheda mostra i dati in sola lettura; il pulsante **Modifica** apre il modulo (Annulla/Salva) e la modifica viene scritta in tutte le schede collegate.
+### 2.15.1
 - Gli stessi campi (Tipo, Cognome/Nome/Codice fiscale oppure Nominativo/P. IVA, più telefoni e più email, residenza o sede) sono nei moduli di proprietari, inquilini e parti delle compravendite. I suggerimenti della rubrica compaiono scrivendo il cognome (o il nominativo della società) e scegliendo una persona si copiano cognome, nome, codice fiscale, tutti i telefoni e le email e la residenza.
 - Dati esistenti: i numeri o gli indirizzi scritti nella stessa casella («335 1111111 / 0172 412345», «a@x.it; b@y.it») diventano recapiti separati all'apertura dell'archivio; per i nominativi già in archivio cognome e nome vengono proposti dividendo il nominativo (l'ultima parola è il nome) e salvati alla prima modifica della scheda.
+
+### 2.15.0
+- Rubrica: per le persone fisiche Cognome, Nome e Codice fiscale; per le società Nominativo e P. IVA. Si possono indicare più numeri di telefono e più indirizzi email (in elenco il primo, con «+N» se ce ne sono altri). La scheda mostra i dati in sola lettura; il pulsante **Modifica** apre il modulo (Annulla/Salva) e la modifica viene scritta in tutte le schede collegate.
 - Aliquote IMU: nuova colonna facoltativa «Concordato ‰» con l'aliquota agevolata per le abitazioni locate a canone concordato (Bra 5,5‰, Alba 5,3‰ dai prospetti 2026; vuota = come l'ordinaria). Per gli immobili con un contratto concordato in corso la stima IMU usa quell'aliquota e la riduzione di legge del 25%; nella calcolatrice c'è la casella «Abitazione locata a canone concordato», precompilata dal contratto.
 
 ### 2.14.1
