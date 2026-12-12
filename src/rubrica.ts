@@ -38,17 +38,43 @@ export interface Persona extends DatiPersona {
 const testo = (v: unknown) => (typeof v === 'string' ? v.trim() : '');
 const elenco = (v: unknown) => (Array.isArray(v) ? v.map(testo).filter(Boolean) : []);
 
-/** Campi aggiuntivi di un soggetto letti dall'archivio: presenti solo se valorizzati. */
-export function normalizzaContattiExtra(x: Record<string, unknown>): ContattiExtra {
-  const out: ContattiExtra = {};
+/**
+ * Telefoni scritti nella stessa casella («335 1111111 / 347 2222222», «0172 41234; 333 55555»):
+ * si separano solo se ogni parte sembra un numero (almeno 6 cifre), altrimenti il testo resta intero.
+ */
+export function separaTelefoni(t: string): string[] {
+  const s = t.trim();
+  if (!s)
+    return [];
+  const parti = s.split(/\s*[;,/|]\s*|\s+-\s+|\s+e\s+/i).map(x => x.trim()).filter(Boolean);
+  return parti.length > 1 && parti.every(x => (x.match(/\d/g) || []).length >= 6) ? parti : [s];
+}
+/** Email scritte nella stessa casella («a@x.it; b@y.it»): si separano solo se ogni parte è un indirizzo. */
+export function separaEmail(t: string): string[] {
+  const s = t.trim();
+  if (!s)
+    return [];
+  const parti = s.split(/[\s;,]+/).filter(Boolean);
+  return parti.length > 1 && parti.every(x => /^[^@\s]+@[^@\s]+$/.test(x)) ? parti : [s];
+}
+
+/**
+ * Recapiti e campi aggiuntivi di un soggetto letti dall'archivio. Migrazione dei dati delle versioni
+ * precedenti: più numeri o indirizzi scritti nella stessa casella diventano recapiti separati
+ * (il primo resta in `tel`/`email`, gli altri in `altriTel`/`altreEmail`).
+ */
+export function normalizzaContatti(x: Record<string, unknown>): { tel: string; email: string } & ContattiExtra {
+  const telefoni = unisciTelefoni([...separaTelefoni(testo(x.tel)), ...elenco(x.altriTel).flatMap(separaTelefoni)]);
+  const emails = unisciRecapiti([...separaEmail(testo(x.email)), ...elenco(x.altreEmail).flatMap(separaEmail)]);
+  const out: { tel: string; email: string } & ContattiExtra = { tel: telefoni[0] || '', email: emails[0] || '' };
   if (testo(x.cognome))
     out.cognome = testo(x.cognome);
   if (testo(x.nomeProprio))
     out.nomeProprio = testo(x.nomeProprio);
-  if (elenco(x.altriTel).length)
-    out.altriTel = elenco(x.altriTel);
-  if (elenco(x.altreEmail).length)
-    out.altreEmail = elenco(x.altreEmail);
+  if (telefoni.length > 1)
+    out.altriTel = telefoni.slice(1);
+  if (emails.length > 1)
+    out.altreEmail = emails.slice(1);
   return out;
 }
 
@@ -105,7 +131,6 @@ export function chiaveDoc(doc: string) {
 }
 
 interface Grezza { nome: string; tipo: TipoSoggetto; cognome: string; nomeProprio: string; doc: string; telefoni: string[]; emails: string[]; residenza: string; note: string; fonte: Fonte; peso: number }
-type Anagrafica = { nome: string; tipo: TipoSoggetto; doc: string; tel: string; email: string; residenza: string } & ContattiExtra;
 const grezza = (s: Anagrafica, note: string, fonte: Fonte, peso: number): Grezza => ({
   nome: s.nome, tipo: s.tipo, cognome: s.cognome || '', nomeProprio: s.nomeProprio || '', doc: s.doc,
   telefoni: [s.tel, ...(s.altriTel || [])], emails: [s.email, ...(s.altreEmail || [])], residenza: s.residenza, note, fonte, peso,
@@ -224,6 +249,61 @@ export function extraDa(p: Persona): ContattiExtra {
     altreEmail: p.emails.length > 1 ? p.emails.slice(1) : undefined,
   };
 }
+/** Dati anagrafici di una scheda (proprietario, inquilino, parte di compravendita) modificati nei moduli. */
+export type Anagrafica = { nome: string; tipo: TipoSoggetto; doc: string; tel: string; email: string; residenza: string } & ContattiExtra;
+
+/**
+ * Cognome e nome da mostrare nel modulo: quelli salvati o, per le schede delle versioni precedenti
+ * che hanno solo il nominativo, la divisione proposta (l'ultima parola è il nome).
+ */
+export function cognomeNome(s: Pick<Anagrafica, 'nome' | 'cognome' | 'nomeProprio'>) {
+  return dividiNome(s.nome, s.cognome || '', s.nomeProprio || '');
+}
+
+/** Modifica che porta una scheda al tipo indicato, convertendo nominativo e cognome/nome. */
+export function cambiaTipo(s: Anagrafica, tipo: TipoSoggetto): Partial<Anagrafica> {
+  if (tipo === s.tipo)
+    return {};
+  if (tipo === 'Società')
+    return { tipo, cognome: undefined, nomeProprio: undefined };
+  return { tipo, ...cognomeNome(s) };
+}
+
+/** Campi da copiare in una scheda quando si sceglie una persona della rubrica (i dati mancanti restano quelli scritti). */
+export function daRubrica(x: Persona, s: Anagrafica): Partial<Anagrafica> {
+  const pf = x.tipo === 'Persona fisica';
+  return {
+    nome: x.nome, tipo: x.tipo,
+    cognome: pf ? x.cognome || undefined : undefined,
+    nomeProprio: pf ? x.nomeProprio || undefined : undefined,
+    doc: x.doc || s.doc,
+    residenza: x.residenza || s.residenza,
+    ...(x.telefoni.length ? { tel: x.telefoni[0], altriTel: x.telefoni.length > 1 ? x.telefoni.slice(1) : undefined } : {}),
+    ...(x.emails.length ? { email: x.emails[0], altreEmail: x.emails.length > 1 ? x.emails.slice(1) : undefined } : {}),
+  };
+}
+
+/**
+ * Scheda pronta da salvare: per le persone fisiche il nominativo diventa «Cognome Nome» e cognome e
+ * nome vengono salvati (così le schede delle versioni precedenti passano ai nuovi campi alla prima
+ * modifica); per le società restano solo nominativo e P. IVA. Recapiti senza vuoti né doppioni.
+ */
+export function pulisciAnagrafica<T extends Anagrafica>(s: T): T {
+  const telefoni = unisciTelefoni([s.tel, ...(s.altriTel || [])]);
+  const emails = unisciRecapiti([s.email, ...(s.altreEmail || [])]);
+  const pf = s.tipo === 'Persona fisica';
+  const cn = pf ? cognomeNome(s) : { cognome: '', nomeProprio: '' };
+  return pulito({
+    ...s,
+    nome: pf ? nominativo({ tipo: s.tipo, nome: s.nome, cognome: cn.cognome, nomeProprio: cn.nomeProprio }) : s.nome.trim(),
+    doc: s.doc.trim(), residenza: s.residenza.trim(),
+    cognome: cn.cognome.trim() || undefined, nomeProprio: cn.nomeProprio.trim() || undefined,
+    tel: telefoni[0] || '', email: emails[0] || '',
+    altriTel: telefoni.length > 1 ? telefoni.slice(1) : undefined,
+    altreEmail: emails.length > 1 ? emails.slice(1) : undefined,
+  });
+}
+
 /** Toglie le chiavi undefined (così i campi vuoti non restano nell'archivio). */
 function pulito<T extends object>(o: T): T {
   return Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined)) as T;

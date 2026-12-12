@@ -2,13 +2,13 @@
 import { useState, type ReactNode } from 'react';
 import { Plus, Trash, X } from 'lucide-react';
 import type { Ctx } from '../App';
-import type { Compravendita, ImmobileCv, ParteCv, TipoSoggetto } from '../types';
+import type { Compravendita, ImmobileCv, ParteCv } from '../types';
 import { CATEGORIE_CATASTALI } from '../locazioni';
 import { nuovaParte, provvigioneProposta } from '../compravendite';
 import { Num } from './ProgettoEditor';
 import { Cerca } from './Cerca';
-import { NomeSuggerito } from './NomeSuggerito';
-import { extraDa } from '../rubrica';
+import { CampiAnagrafica } from './Anagrafica';
+import { pulisciAnagrafica } from '../rubrica';
 
 type Ruolo = ParteCv['ruolo'];
 
@@ -66,7 +66,7 @@ export function CvEditor({ ctx, iniziale, nuovo, chiudi }: { ctx: Ctx; iniziale:
     }
     const pulita: Compravendita = {
       ...c,
-      parti: c.parti.filter(p => p.nome.trim()).map(p => ({ ...p, nome: p.nome.trim() })),
+      parti: c.parti.map(pulisciAnagrafica).filter(p => p.nome),
       immobile: { ...c.immobile, indirizzo: c.immobile.indirizzo.trim(), comune: c.immobile.comune.trim() },
     };
     ctx.cv.salva(pulita, nuovo ? `Compravendita ${pulita.rif} creata` : 'Compravendita salvata');
@@ -84,27 +84,11 @@ export function CvEditor({ ctx, iniziale, nuovo, chiudi }: { ctx: Ctx; iniziale:
       >
         {parti.map(p => (
           <div key={p.id} className="pe-sal">
-            <div className="pe-g4">
-              <Campo label="Nominativo" span={2}>
-                <NomeSuggerito data={data} className="input h36" value={p.nome} onChange={nome => setParte(p.id, { nome })} placeholder="Cognome e nome o ragione sociale"
-                  escludi={x => x.fonti.some(f => f.k === 'cv' && f.parteId === p.id)}
-                  onScegli={x => setParte(p.id, { ...extraDa(x), nome: x.nome, tipo: x.tipo, doc: x.doc || p.doc, tel: x.tel || p.tel, email: x.email || p.email, residenza: x.residenza || p.residenza })} />
-              </Campo>
-              <Campo label="Tipo">
-                <select className="select h36" value={p.tipo} onChange={e => setParte(p.id, { tipo: e.target.value as TipoSoggetto })}>
-                  <option>{'Persona fisica'}</option>
-                  <option>{'Società'}</option>
-                </select>
-              </Campo>
-              <div style={{ display: 'flex', alignItems: 'flex-end', gap: 8 }}>
-                {ruolo === 'venditore' && <Campo label="Quota (%)"><Num value={p.quota} opzionale onChange={quota => setParte(p.id, { quota })} /></Campo>}
-                <button className="icon-btn" aria-label={`Togli ${p.nome || ruolo}`} title="Togli" onClick={() => set({ parti: c.parti.filter(x => x.id !== p.id) })}><Trash size={15} strokeWidth={1.5} /></button>
-              </div>
-              <Campo label={p.tipo === 'Società' ? 'P. IVA' : 'Codice fiscale'}>{testo(p.doc, doc => setParte(p.id, { doc }))}</Campo>
-              <Campo label="Telefono">{testo(p.tel, tel => setParte(p.id, { tel }))}</Campo>
-              <Campo label="Email">{testo(p.email, email => setParte(p.id, { email }))}</Campo>
-              <Campo label={p.tipo === 'Società' ? 'Sede' : 'Residenza'}>{testo(p.residenza, residenza => setParte(p.id, { residenza }), 'Via, civico, comune')}</Campo>
-            </div>
+            <CampiAnagrafica data={data} v={p} onChange={patch => setParte(p.id, patch)} azioni={<>
+              {ruolo === 'venditore' && <Campo label="Quota (%)"><Num value={p.quota} opzionale onChange={quota => setParte(p.id, { quota })} /></Campo>}
+              <button className="icon-btn" aria-label={`Togli ${p.nome || ruolo}`} title="Togli" onClick={() => set({ parti: c.parti.filter(x => x.id !== p.id) })}><Trash size={15} strokeWidth={1.5} /></button>
+            </>}
+              escludi={x => x.fonti.some(f => f.k === 'cv' && f.parteId === p.id)} />
           </div>
         ))}
         {!parti.length && <span className="note">{'Nessun '}{ruolo === 'venditore' ? 'venditore' : 'acquirente'}{'.'}</span>}
