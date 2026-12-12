@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { normalizzaDati } from '../src/api';
 import { normalizza, normalizzaLoc } from '../src/locazioni';
 import { normalizzaCv } from '../src/compravendite';
-import { aggiornaPersona, chiaveDoc, chiaveNome, chiavePersona, dividiNome, rubrica, suggerisci, unisciTelefoni } from '../src/rubrica';
+import { aggiornaPersona, cambiaTipo, chiaveDoc, chiaveNome, chiavePersona, cognomeNome, daRubrica, dividiNome, pulisciAnagrafica, rubrica, separaEmail, separaTelefoni, suggerisci, unisciTelefoni } from '../src/rubrica';
 import { cercaTutto, punteggio } from '../src/ricerca';
 import type { AppData, Pratica } from '../src/types';
 
@@ -157,5 +157,44 @@ describe('ricerca globale', () => {
       d.pratiche.push(pratica('x' + i, ['Bianchi Carla']));
     expect(cercaTutto(d, 'bianchi').filter(r => r.tipo === 'pratica').length).toBe(5);
     expect(cercaTutto(d, 'bianchi', 20).filter(r => r.tipo === 'pratica').length).toBe(9);
+  });
+});
+
+describe('anagrafiche nei moduli (2.15)', () => {
+  it('migrazione: più recapiti nella stessa casella diventano recapiti separati', () => {
+    const s = normalizza.soggetto({ id: 'a', nome: 'Bianchi Anna', tel: '335 1111111 / 0172 412345', email: 'anna@x.it; anna.b@y.it' });
+    expect(s.tel).toBe('335 1111111');
+    expect(s.altriTel).toEqual(['0172 412345']);
+    expect(s.email).toBe('anna@x.it');
+    expect(s.altreEmail).toEqual(['anna.b@y.it']);
+    // testo che non è un elenco di numeri resta com'è
+    expect(separaTelefoni('335 1111111 (ore pasti)')).toEqual(['335 1111111 (ore pasti)']);
+    expect(separaTelefoni('0172/412345')).toEqual(['0172/412345']);
+    expect(separaEmail('anna@x.it (lavoro)')).toEqual(['anna@x.it (lavoro)']);
+    const p = normalizzaCv({ id: 'v', parti: [{ id: 'q', ruolo: 'venditore', nome: 'Gialli Luca', tel: '333 1234567, 347 7654321' }] }).parti[0];
+    expect([p.tel, ...(p.altriTel || [])]).toEqual(['333 1234567', '347 7654321']);
+  });
+  it('salvataggio: cognome e nome per le persone fisiche, nominativo per le società', () => {
+    const base = { nome: 'De Luca Anna', tipo: 'Persona fisica' as const, doc: '', tel: '', email: '', residenza: '' };
+    // scheda delle versioni precedenti: la divisione proposta viene salvata
+    expect(cognomeNome(base)).toEqual({ cognome: 'De Luca', nomeProprio: 'Anna' });
+    const pf = pulisciAnagrafica({ ...base, nome: 'Rossi Maria Teresa', cognome: 'Rossi', nomeProprio: 'Maria Teresa', tel: '', altriTel: ['333 1', '', '333 1'] });
+    expect(pf).toMatchObject({ nome: 'Rossi Maria Teresa', cognome: 'Rossi', nomeProprio: 'Maria Teresa', tel: '333 1' });
+    expect(pf.altriTel).toBeUndefined();
+    const soc = pulisciAnagrafica({ ...base, ...cambiaTipo(base, 'Società'), nome: ' Immobiliare Srl ' });
+    expect(soc).toMatchObject({ nome: 'Immobiliare Srl', tipo: 'Società' });
+    expect('cognome' in soc).toBe(false);
+    expect(cambiaTipo({ ...base, nome: 'Verdi Laura', tipo: 'Società' }, 'Persona fisica')).toMatchObject({ cognome: 'Verdi', nomeProprio: 'Laura' });
+  });
+  it('scelta dalla rubrica: copia cognome, nome e tutti i recapiti', () => {
+    const d = archivio();
+    const d2 = aggiornaPersona(d, rubrica(d).find(p => p.nome === 'Rossi Mario')!.fonti, {
+      tipo: 'Persona fisica', nome: '', cognome: 'Rossi', nomeProprio: 'Mario', doc: CF_ROSSI,
+      telefoni: ['333 1111111', '0172 999999'], emails: ['mario@example.com', 'm.rossi@lavoro.it'], residenza: 'Bra', note: '',
+    });
+    const rossi = rubrica(d2).find(p => p.chiave === 'd:' + CF_ROSSI)!;
+    const scheda = { nome: 'Ross', tipo: 'Persona fisica' as const, doc: '', tel: '', email: '', residenza: 'Alba' };
+    const patch = daRubrica(rossi, scheda);
+    expect(patch).toMatchObject({ nome: 'Rossi Mario', cognome: 'Rossi', nomeProprio: 'Mario', doc: CF_ROSSI, tel: '333 1111111', altriTel: ['0172 999999'], email: 'mario@example.com', altreEmail: ['m.rossi@lavoro.it'], residenza: 'Bra' });
   });
 });

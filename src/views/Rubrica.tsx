@@ -2,13 +2,14 @@
 // con la scheda di ciascuna e la modifica dei contatti propagata a tutte le schede collegate.
 import { useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
-import { ArrowLeft, Pencil, Plus, Printer, Search, Trash } from 'lucide-react';
+import { ArrowLeft, Pencil, Printer, Search } from 'lucide-react';
 import type { Ctx } from '../App';
 import type { TipoSoggetto } from '../types';
 import { fmtD } from '../logic';
 import { etichettaImmobile, haInquilino, haProprietario } from '../locazioni';
 import { aggiornaPersona, chiavePersona, dividiNome, nominativo, rubrica, ruoliPersona } from '../rubrica';
 import { DatiScheda } from './LocScheda';
+import { Recapiti } from './Anagrafica';
 import type { DatiPersona, Persona } from '../rubrica';
 import { usePersistente } from '../ordinamento';
 
@@ -138,31 +139,6 @@ const datiDi = (p: Persona): DatiPersona => ({
   tipo: p.tipo, nome: p.nome, cognome: p.cognome, nomeProprio: p.nomeProprio, doc: p.doc,
   telefoni: p.telefoni.length ? p.telefoni : [''], emails: p.emails.length ? p.emails : [''], residenza: p.residenza, note: p.note,
 });
-
-/** Elenco modificabile di recapiti (telefoni o email): una casella per riga, con aggiungi e rimuovi. */
-function Recapiti({ label, valori, onChange, tipo, aggiungi }: { label: string; valori: string[]; onChange: (v: string[]) => void; tipo: 'tel' | 'email'; aggiungi: string }) {
-  return (
-    <div className="field">
-      {label}
-      <div className="stack" style={{ gap: 8 }}>
-        {valori.map((v, i) => (
-          <div key={i} style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-            <input className="input" style={{ flex: 1, minWidth: 0 }} type={tipo} inputMode={tipo === 'tel' ? 'tel' : 'email'} value={v} aria-label={`${label} ${i + 1}`}
-              placeholder={i === 0 ? 'Principale' : ''} onChange={e => onChange(valori.map((x, j) => (j === i ? e.target.value : x)))} />
-            {valori.length > 1 && (
-              <button className="icon-btn" aria-label={`Rimuovi ${label.toLowerCase()} ${i + 1}`} onClick={() => onChange(valori.filter((_, j) => j !== i))}>
-                <Trash size={15} strokeWidth={1.5} />
-              </button>
-            )}
-          </div>
-        ))}
-        <button className="link" style={{ alignSelf: 'flex-start', display: 'inline-flex', alignItems: 'center', gap: 4 }} onClick={() => onChange([...valori, ''])}>
-          <Plus size={14} strokeWidth={1.5} />{aggiungi}
-        </button>
-      </div>
-    </div>
-  );
-}
 
 function SchedaPersona({ ctx, p, indietro, setSel }: { ctx: Ctx; p: Persona; indietro: () => void; setSel: (k: string | null) => void }) {
   const [f, setF] = useState<DatiPersona | null>(null);

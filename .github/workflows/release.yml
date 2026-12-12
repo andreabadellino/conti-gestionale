@@ -1,0 +1,70 @@
+# Pubblica una release quando arriva sul repository una versione nuova (campo "version" di package.json
+# senza la release corrispondente). Costruisce l'installer come `npm run dist:nsis` e allega il file
+# CONTI-Gestionale-Setup-<versione>.exe, che l'aggiornamento automatico del programma riconosce.
+# Le note sono il file .github/note/<versione>.md, se c'è, altrimenti la sezione "### <versione>" del README.
+name: Release
+
+on:
+  push:
+    branches: ['main', 'claude/**']
+    paths: ['package.json', '.github/workflows/release.yml', '.github/note/**']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Versione da pubblicare
+        id: v
+        run: |
+          V=$(node -p "require('./package.json').version")
+          echo "versione=$V" >> "$GITHUB_OUTPUT"
+          if gh release view "v$V" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            echo "La release v$V esiste già: niente da fare."
+            echo "nuova=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "nuova=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/setup-node@v4
+        if: steps.v.outputs.nuova == 'true'
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Installer
+        if: steps.v.outputs.nuova == 'true'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq nsis
+          npm ci
+          npm test
+          npm run dist:nsis
+
+      - name: Note della versione
+        if: steps.v.outputs.nuova == 'true'
+        run: |
+          V="${{ steps.v.outputs.versione }}"
+          if [ -s ".github/note/$V.md" ]; then cp ".github/note/$V.md" note.md; else
+          awk -v t="### $V" '$0 == t {on=1; next} /^### / && on {exit} on' README.md > note.md; fi
+          [ -s note.md ] || echo "CONTI Gestionale $V" > note.md
+          cat note.md
+
+      - name: Pubblica
+        if: steps.v.outputs.nuova == 'true'
+        run: |
+          V="${{ steps.v.outputs.versione }}"
+          gh release create "v$V" "release/CONTI-Gestionale-Setup-$V.exe" \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "CONTI Gestionale $V" --notes-file note.md --latest

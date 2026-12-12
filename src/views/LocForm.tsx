@@ -16,8 +16,8 @@ import {
   proprietariDi, quoteUguali, registroContratto, sommaQuote,
 } from '../locazioni';
 import { Cerca } from './Cerca';
-import { NomeSuggerito } from './NomeSuggerito';
-import { extraDa } from '../rubrica';
+import { CampiAnagrafica } from './Anagrafica';
+import { pulisciAnagrafica } from '../rubrica';
 import { nuovaGestione } from '../incassi';
 import { Num } from './ProgettoEditor';
 
@@ -153,8 +153,8 @@ export function LocForms({ ctx, pila, setPila }: { ctx: Ctx; pila: FormLoc[]; se
     let toast = '';
     let modifica: (d: AppData) => AppData;
     if (s.kind === 'proprietario' || s.kind === 'inquilino') {
-      const sog: Soggetto = normalizza.soggetto({ ...s.bozza, nome: val('nome').trim() });
-      if (!sog.nome) return errore('Indicare il nominativo.');
+      const sog: Soggetto = normalizza.soggetto(pulisciAnagrafica(s.bozza));
+      if (!sog.nome) return errore(sog.tipo === 'Società' ? 'Indicare il nominativo.' : 'Indicare cognome e nome.');
       const chiave = s.kind === 'proprietario' ? 'proprietari' : 'inquilini';
       modifica = d => ({
         ...d,
@@ -329,20 +329,10 @@ export function LocForms({ ctx, pila, setPila }: { ctx: Ctx; pila: FormLoc[]; se
   let corpo: ReactNode = null;
   let largo = false;
   if (s.kind === 'proprietario' || s.kind === 'inquilino') {
-    const societa = s.bozza.tipo === 'Società';
+    const sb = s.bozza;
     corpo = <>
-      <label className="field">Nominativo *
-        <NomeSuggerito data={data} autoFocus value={val('nome')} onChange={nome => aggiorna({ nome })} placeholder="Cognome e nome o ragione sociale"
-          escludi={x => x.fonti.some(f => (f.k === 'proprietario' || f.k === 'inquilino') && f.id === val('id'))}
-          onScegli={x => aggiorna({ ...extraDa(x), nome: x.nome, tipo: x.tipo, doc: x.doc || val('doc'), tel: x.tel || val('tel'), email: x.email || val('email'), residenza: x.residenza || val('residenza'), note: val('note') || x.note })} />
-      </label>
-      <div className="field">Tipo{scelta('tipo', [['Persona fisica', 'Persona fisica'], ['Società', 'Società']])}</div>
-      <div className="grid2">
-        <label className="field">{societa ? 'P. IVA' : 'Codice fiscale'}{campo('doc')}</label>
-        <label className="field">Telefono{campo('tel')}</label>
-      </div>
-      <label className="field">Email{campo('email')}</label>
-      <label className="field">{societa ? 'Sede' : 'Residenza'}{campo('residenza', 'Via, civico, comune')}</label>
+      <CampiAnagrafica data={data} v={sb} autoFocus onChange={aggiorna}
+        escludi={x => x.fonti.some(f => (f.k === 'proprietario' || f.k === 'inquilino') && f.id === sb.id)} />
       <label className="field">Note{campo('note')}</label>
     </>;
   } else if (s.kind === 'immobile') {

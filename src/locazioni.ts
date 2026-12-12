@@ -1,7 +1,7 @@
 // Locazioni: regole ricavate dal prototipo "Scadenziario Contratti" (classe Component).
 import { days, fmtD, numIt, uid } from './logic';
 import { addDays } from './scad';
-import { normalizzaContattiExtra } from './rubrica';
+import { normalizzaContatti } from './rubrica';
 import { RIDUZIONE_IMU_CONCORDATO, modelliDefault, normalizzaModelli } from './documenti';
 import { PARAMETRI_DEFAULT, TIPI_LOCAZIONE, aggiungiAnni, aggiungiGiorni, aggiungiMesi, mesiTra, registroLocazione, scadenzaAnnualita, slittaAlLavorativo } from './calcoli';
 import type { ParametriFiscali, TipoLocazione } from './calcoli';
@@ -220,8 +220,8 @@ export function nuovoImmobile(extra: Partial<Immobile> = {}): Immobile {
 function soggetto(x: Grezzo): Soggetto {
   return {
     id: str(x.id) || uid(), nome: str(x.nome ?? x.name), tipo: (x.tipo === 'Società' ? 'Società' : 'Persona fisica'),
-    doc: str(x.doc), tel: str(x.tel), email: str(x.email), residenza: str(x.residenza), note: str(x.note),
-    ...normalizzaContattiExtra(x),
+    doc: str(x.doc), residenza: str(x.residenza), note: str(x.note),
+    ...normalizzaContatti(x),
   };
 }
 /** Proprietari con quota; fino alla 2.5 c'era un solo `proprietarioId` (quota 100%). */
