@@ -5,6 +5,7 @@ import { Plus, UserRound, Wallet } from 'lucide-react';
 import type { Ctx } from '../App';
 import { api, isDesktop } from '../api';
 import type { Api, EsitoControllo } from '../api';
+import { Sposta, sposta } from './Sposta';
 import { seedCompravendite } from '../compravendite';
 import { seedLocazioni } from '../locazioni';
 import { TIPI, defConfig, rinominaAgente, rinominaModalita, rinominaVoce, usoAgente, usoModalita } from '../logic';
@@ -168,7 +169,7 @@ export function Impostazioni({ ctx, dbPath, replaceData }: { ctx: Ctx; dbPath: s
               <span className="note">Elenco proposto alla creazione di una pratica. Rinominando un agente si aggiornano anche le pratiche e i pagamenti già registrati.</span>
             </div>
             <div className="card">
-              {config.agenti.map(a => {
+              {config.agenti.map((a, i) => {
                 const r = rinomina?.kind === 'agente' && rinomina.old === a ? rinomina : null;
                 const uso = usoAgente(data.pratiche, a);
                 return (
@@ -180,6 +181,7 @@ export function Impostazioni({ ctx, dbPath, replaceData }: { ctx: Ctx; dbPath: s
                         <span className="small muted">{uso.pr === 1 ? '1 pratica' : `${uso.pr} pratiche`}{uso.pag ? ` · ${uso.pag === 1 ? '1 pagamento' : `${uso.pag} pagamenti`}` : ''}</span>
                         <button className="link" onClick={() => setRinomina({ kind: 'agente', old: a, val: a })}>Rinomina</button>
                         {config.agenti.length > 1 && <button className="link muted" onClick={() => salva({ config: { ...config, agenti: config.agenti.filter(x => x !== a) } }, `Agente ${a} rimosso`)}>Rimuovi</button>}
+                        <Sposta i={i} n={config.agenti.length} nome={a} onSposta={delta => salva({ config: { ...config, agenti: sposta(config.agenti, i, delta) } })} />
                       </>
                     )}
                   </div>
@@ -197,7 +199,7 @@ export function Impostazioni({ ctx, dbPath, replaceData }: { ctx: Ctx; dbPath: s
               <span className="note">Proposte in "Segna pagata". Rinominando una modalità si aggiornano anche i pagamenti già registrati; rimuovendola, quei pagamenti la conservano.</span>
             </div>
             <div className="card">
-              {config.modalita.map(m => {
+              {config.modalita.map((m, i) => {
                 const r = rinomina?.kind === 'modalita' && rinomina.old === m ? rinomina : null;
                 const n = usoModalita(data.pratiche, m);
                 return (
@@ -209,6 +211,7 @@ export function Impostazioni({ ctx, dbPath, replaceData }: { ctx: Ctx; dbPath: s
                         <span className="small muted">{n === 1 ? '1 pagamento' : n ? `${n} pagamenti` : 'non ancora usata'}</span>
                         <button className="link" onClick={() => setRinomina({ kind: 'modalita', old: m, val: m })}>Rinomina</button>
                         <button className="link muted" onClick={() => salva({ config: { ...config, modalita: config.modalita.filter(x => x !== m) } }, `Modalità "${m}" rimossa`)}>Rimuovi</button>
+                        <Sposta i={i} n={config.modalita.length} nome={m} onSposta={delta => salva({ config: { ...config, modalita: sposta(config.modalita, i, delta) } })} />
                       </>
                     )}
                   </div>
@@ -247,6 +250,7 @@ export function Impostazioni({ ctx, dbPath, replaceData }: { ctx: Ctx; dbPath: s
                           <>
                             <button className="link" onClick={() => setRinomina({ kind: 'voce', tipo: tipoVoci, old: v, val: v })}>Rinomina</button>
                             <button className="link muted" onClick={() => salva({ config: { ...config, voci: { ...config.voci, [tipoVoci]: config.voci[tipoVoci].filter(x => x !== v) } } }, `Voce "${v}" rimossa`)}>Rimuovi</button>
+                            <Sposta i={i} n={config.voci[tipoVoci].length} primo={1} nome={v} onSposta={delta => salva({ config: { ...config, voci: { ...config.voci, [tipoVoci]: sposta(config.voci[tipoVoci], i, delta) } } })} />
                           </>
                         )}
                       </>

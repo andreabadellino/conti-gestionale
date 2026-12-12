@@ -1,4 +1,5 @@
 // Impostazioni → Attività: etichette, modelli di pratica e regole automatiche.
+import { Sposta, sposta } from './Sposta';
 import { useState } from 'react';
 import { Plus, X } from 'lucide-react';
 import type { Ctx } from '../ctx';
@@ -75,10 +76,10 @@ export function ImpostazioniAutomazioni({ ctx }: { ctx: Ctx }) {
       <section className="section">
         {testa('Attività — Etichette', "Si aggiungono a un'attività con @nome nell'inserimento rapido o dal pannello di dettaglio.")}
         <div className="card">
-          {cfg.etichette.map(e => {
+          {cfg.etichette.map((e, ie) => {
             const n = data.attivita.filter(a => a.labels.includes(e.id)).length;
             return (
-              <div key={e.id} className="trow" style={{ gridTemplateColumns: '196px minmax(0,1fr) 190px', padding: '10px 20px' }}>
+              <div key={e.id} className="trow" style={{ gridTemplateColumns: '196px minmax(0,1fr) 250px', padding: '10px 20px' }}>
                 <div style={{ display: 'flex', gap: 6 }}>
                   {PALETTE_KEYS.map(k => (
                     <button key={k} className={`swatch${e.palette === k ? ' on' : ''}`} title={PALETTE[k].label} aria-label={PALETTE[k].label} style={{ background: PALETTE[k].bg }} onClick={() => setEt(e.id, { palette: k })}>
@@ -98,6 +99,7 @@ export function ImpostazioniAutomazioni({ ctx }: { ctx: Ctx }) {
                       scad: { ...d.scad, etichette: d.scad.etichette.filter(x => x.id !== e.id) },
                     }), { toast: `Etichetta @${e.nome} eliminata` })}
                   >Elimina</button>
+                  <Sposta i={ie} n={cfg.etichette.length} nome={e.nome} onSposta={delta => salva({ etichette: sposta(cfg.etichette, ie, delta) }, false)} />
                 </div>
               </div>
             );
@@ -111,7 +113,7 @@ export function ImpostazioniAutomazioni({ ctx }: { ctx: Ctx }) {
 
       <section className="section">
         {testa('Attività — Modelli di pratica', "Ogni passo diventa un'attività con la sua scadenza (giorni dall'inizio). Si applicano dalla scheda di una pratica, compravendita, contratto o progetto, oppure con una regola.")}
-        {cfg.modelli.map(m => (
+        {cfg.modelli.map((m, im) => (
           <div key={m.id} className="card" style={{ padding: '14px 20px', display: 'flex', flexDirection: 'column', gap: 10 }}>
             <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
               <input className="input h36" style={{ flex: 1, minWidth: 220, fontWeight: 500 }} value={m.nome} placeholder="Nome del modello" onChange={e => setMod(m.id, { nome: e.target.value }, true)} />
@@ -130,6 +132,7 @@ export function ImpostazioniAutomazioni({ ctx }: { ctx: Ctx }) {
                 style={{ color: 'var(--danger)', borderColor: 'rgba(26,23,20,0.14)' }}
                 onClick={() => salva({ modelli: cfg.modelli.filter(x => x.id !== m.id), regole: cfg.regole.map(r => (r.action === 'template' && r.value === m.id ? { ...r, on: false, value: '' } : r)) }, false, `Modello "${m.nome}" eliminato`)}
               >Elimina</button>
+              <Sposta i={im} n={cfg.modelli.length} nome={m.nome} onSposta={delta => salva({ modelli: sposta(cfg.modelli, im, delta) }, false)} />
             </div>
             {m.passi.map((p, i) => (
               <div key={i} style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
@@ -144,7 +147,9 @@ export function ImpostazioniAutomazioni({ ctx }: { ctx: Ctx }) {
                   onChange={e => setMod(m.id, { passi: m.passi.map((x, j) => (j === i ? { ...x, offset: Math.min(999, parseInt(e.target.value.replace(/\D/g, '')) || 0) } : x)) }, true)}
                 />
                 <span className="note">giorni</span>
-                <button className="icon-btn" aria-label="Elimina passo" onClick={() => setMod(m.id, { passi: m.passi.filter((_, j) => j !== i) })}><X size={14} strokeWidth={1.5} /></button>
+                <Sposta i={i} n={m.passi.length} nome={p.titolo} onSposta={delta => setMod(m.id, { passi: sposta(m.passi, i, delta) })}>
+                  <button className="icon-btn" aria-label="Elimina passo" onClick={() => setMod(m.id, { passi: m.passi.filter((_, j) => j !== i) })}><X size={14} strokeWidth={1.5} /></button>
+                </Sposta>
               </div>
             ))}
             <button className="link" style={{ alignSelf: 'flex-start' }} onClick={() => setMod(m.id, { passi: [...m.passi, { titolo: '', offset: m.passi.at(-1)?.offset ?? 0 }] })}>+ Aggiungi passo</button>
@@ -159,13 +164,14 @@ export function ImpostazioniAutomazioni({ ctx }: { ctx: Ctx }) {
 
       <section className="section">
         {testa('Attività — Regole automatiche', 'Condizione: parole del titolo, @etichetta, #lista, p1…p4, oggi, in ritardo, senza data; "&" = e, "|" = oppure, "!" = non. Vuota = tutte le attività.')}
-        {cfg.regole.map(r => (
+        {cfg.regole.map((r, ir) => (
           <div key={r.id} className="card" style={{ padding: '14px 20px', display: 'flex', flexDirection: 'column', gap: 10, opacity: r.on ? 1 : 0.7 }}>
             <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
               <button className={`switch${r.on ? ' on' : ''}`} role="switch" aria-checked={r.on} aria-label="Regola attiva" onClick={() => setReg(r.id, { on: !r.on })}><span /></button>
               <input className="input h36" style={{ flex: 1, fontWeight: 500 }} value={r.nome} placeholder={fraseRegola(r, cfg)} onChange={e => setReg(r.id, { nome: e.target.value }, true)} />
               <span className="small muted">{r.runs ? `applicata ${r.runs} ${r.runs === 1 ? 'volta' : 'volte'}` : ''}</span>
               <button className="btn btn-secondary xs" style={{ color: 'var(--danger)', borderColor: 'rgba(26,23,20,0.14)' }} onClick={() => salva({ regole: cfg.regole.filter(x => x.id !== r.id) }, false, 'Regola eliminata')}>Elimina</button>
+              <Sposta i={ir} n={cfg.regole.length} nome={r.nome} onSposta={delta => salva({ regole: sposta(cfg.regole, ir, delta) }, false)} />
             </div>
             <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
               <select className="select sm" value={r.trigger} onChange={e => setReg(r.id, { trigger: e.target.value as RegolaAttivita['trigger'] })}>

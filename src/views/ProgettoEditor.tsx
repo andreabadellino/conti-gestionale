@@ -1,4 +1,5 @@
 // Editor dei progetti immobiliari (pannello laterale) e campo numerico con decimali all'italiana.
+import { Sposta, sposta } from './Sposta';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Plus, Trash, X } from 'lucide-react';
 import type { Ctx } from '../App';
@@ -97,7 +98,7 @@ export function Voci({ voci, onChange, placeholder, etichetta = 'Voce', totale, 
   nota?: string;
 }) {
   const aggiorna = (indice: number, patch: Partial<VoceCosto>) => onChange(voci.map((v, i) => (i === indice ? { ...v, ...patch } : v)));
-  const griglia = { gridTemplateColumns: '1.8fr 1fr 36px' };
+  const griglia = { gridTemplateColumns: '1.8fr 1fr 96px' };
   return (
     <div className="pe-voci">
       {voci.length > 0 && (
@@ -111,9 +112,11 @@ export function Voci({ voci, onChange, placeholder, etichetta = 'Voce', totale, 
         <div key={i} className="pe-tr" style={griglia}>
           <input className="input h36" aria-label={`Nome ${etichetta.toLowerCase()} ${i + 1}`} value={v.nome} onChange={(e) => aggiorna(i, { nome: e.target.value })} placeholder={placeholder} />
           <Num value={v.importo} onChange={(n) => aggiorna(i, { importo: n ?? 0 })} />
-          <button className="icon-btn" aria-label={`Rimuovi ${v.nome || 'voce'}`} title="Rimuovi" onClick={() => onChange(voci.filter((_, j) => j !== i))}>
-            <Trash size={15} strokeWidth={1.5} />
-          </button>
+          <Sposta i={i} n={voci.length} nome={v.nome} onSposta={delta => onChange(sposta(voci, i, delta))}>
+            <button className="icon-btn" aria-label={`Rimuovi ${v.nome || 'voce'}`} title="Rimuovi" onClick={() => onChange(voci.filter((_, j) => j !== i))}>
+              <Trash size={15} strokeWidth={1.5} />
+            </button>
+          </Sposta>
         </div>
       ))}
       <div className="pe-voci-foot">

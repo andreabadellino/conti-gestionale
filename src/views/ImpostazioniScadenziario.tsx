@@ -1,4 +1,5 @@
 // Impostazioni → Attività: liste e sezioni, valori proposti, etichette, modelli, regole, notifiche e dati.
+import { Sposta, sposta } from './Sposta';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ChevronDown, ChevronRight, Plus, X } from 'lucide-react';
 import { ImpostazioniAutomazioni } from './ImpostazioniAutomazioni';
@@ -49,7 +50,7 @@ function useConferma() {
   });
 }
 
-const GRIGLIA_CATEGORIE = '196px minmax(0,1fr) 330px';
+const GRIGLIA_CATEGORIE = '196px minmax(0,1fr) 400px';
 
 export function ImpostazioniScadenziario({ ctx }: { ctx: Ctx }) {
   const { data } = ctx;
@@ -102,7 +103,7 @@ export function ImpostazioniScadenziario({ ctx }: { ctx: Ctx }) {
             <span>{'Nome'}</span>
             <span>{'Attività'}</span>
           </div>
-          {cfg.cats.map((cat) => {
+          {cfg.cats.map((cat, ic) => {
             const elimina = conferma(`cat:${cat.id}`, () => {
               const cats = cfg.cats.filter((c) => c.id !== cat.id);
               // le attività della categoria passano alla predefinita (o alla prima rimasta)
@@ -167,6 +168,7 @@ export function ImpostazioniScadenziario({ ctx }: { ctx: Ctx }) {
                   >
                     {elimina.attiva ? 'Conferma' : 'Elimina'}
                   </button>
+                  <Sposta i={ic} n={cfg.cats.length} nome={cat.label} onSposta={delta => salva({ cats: sposta(cfg.cats, ic, delta) })} />
                 </div>
               </div>
               {aperta === cat.id && (
@@ -180,12 +182,7 @@ export function ImpostazioniScadenziario({ ctx }: { ctx: Ctx }) {
                         placeholder="Nome della sezione"
                         onChange={(e) => salva({ cats: cfg.cats.map((c) => (c.id === cat.id ? { ...c, sezioni: c.sezioni.map((x) => (x.id === z.id ? { ...x, nome: e.target.value } : x)) } : c)) }, true)}
                       />
-                      <button className="icon-btn" title="Sposta su" aria-label="Sposta su" disabled={!i} onClick={() => salva({ cats: cfg.cats.map((c) => {
-                        if (c.id !== cat.id) return c;
-                        const s = [...c.sezioni];
-                        [s[i - 1], s[i]] = [s[i], s[i - 1]];
-                        return { ...c, sezioni: s };
-                      }) })}>↑</button>
+                      <Sposta i={i} n={cat.sezioni.length} nome={z.nome} onSposta={delta => salva({ cats: cfg.cats.map((c) => (c.id === cat.id ? { ...c, sezioni: sposta(c.sezioni, i, delta) } : c)) })} />
                       <button
                         className="icon-btn"
                         title="Elimina sezione (le attività restano nella lista)"

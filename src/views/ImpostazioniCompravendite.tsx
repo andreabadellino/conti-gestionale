@@ -8,6 +8,7 @@ import type { CompravenditeCfg } from '../types';
 import { ImpostazioniModelli } from './ImpostazioniModelli';
 import { Elenco, Riga } from './ImpostazioniProgetti';
 import { Num } from './ProgettoEditor';
+import { Sposta, sposta } from './Sposta';
 
 type DocumentoCfg = CompravenditeCfg['documenti'][number];
 
@@ -20,15 +21,10 @@ export function ImpostazioniCompravendite({ ctx }: { ctx: Ctx }) {
   const [nuovaFase, setNuovaFase] = useState('');
   const salva = (patch: Partial<CompravenditeCfg>, differito = true, toast?: string) => ctx.mutate(d => ({ ...d, cvCfg: { ...d.cvCfg, ...patch } }), { differito, toast });
   const inFase = (key: string) => data.cv.filter(c => c.fase === key).length;
-  const sposta = (i: number, delta: number) => {
-    const fasi = [...cfg.fasi];
-    const [f] = fasi.splice(i, 1);
-    fasi.splice(i + delta, 0, f);
-    salva({ fasi }, false);
-  };
+  const spostaFase = (i: number, delta: number) => salva({ fasi: sposta(cfg.fasi, i, delta) }, false);
   const aggiornaDoc = (i: number, patch: Partial<DocumentoCfg>, differito = true) => salva({ documenti: cfg.documenti.map((d, j) => (j === i ? { ...d, ...patch } : d)) }, differito);
   const gruppiDoc = [...new Set(['Immobile', 'Condominio', 'Venditore', 'Acquirente', 'Altro', ...cfg.documenti.map(d => d.gruppo)])];
-  const colonneDoc = '140px minmax(0,1fr) 150px 170px 40px';
+  const colonneDoc = '140px minmax(0,1fr) 150px 170px 96px';
   return (
     <>
       <section className="section">
@@ -53,8 +49,8 @@ export function ImpostazioniCompravendite({ ctx }: { ctx: Ctx }) {
                 <input className="input h36" style={{ flex: 1 }} value={f.label} aria-label={`Nome fase ${i + 1}`} onChange={e => salva({ fasi: cfg.fasi.map(x => (x.key === f.key ? { ...x, label: e.target.value } : x)) })} />
                 <input className="input h36" style={{ width: 190 }} list="cv-gruppi" value={f.gruppo} placeholder="Colonna" aria-label={`Colonna della fase ${f.label}`} title="Colonna della vista Trattative" onChange={e => salva({ fasi: cfg.fasi.map(x => (x.key === f.key ? { ...x, gruppo: e.target.value } : x)) })} />
                 <span className="note" style={{ width: 110 }}>{n === 1 ? '1 trattativa' : n ? `${n} trattative` : ''}</span>
-                <button className="icon-btn" disabled={i === 0} aria-label="Sposta su" onClick={() => sposta(i, -1)}><ArrowUp size={15} strokeWidth={1.5} /></button>
-                <button className="icon-btn" disabled={i === cfg.fasi.length - 1} aria-label="Sposta giù" onClick={() => sposta(i, 1)}><ArrowDown size={15} strokeWidth={1.5} /></button>
+                <button className="icon-btn" disabled={i === 0} aria-label="Sposta su" onClick={() => spostaFase(i, -1)}><ArrowUp size={15} strokeWidth={1.5} /></button>
+                <button className="icon-btn" disabled={i === cfg.fasi.length - 1} aria-label="Sposta giù" onClick={() => spostaFase(i, 1)}><ArrowDown size={15} strokeWidth={1.5} /></button>
                 <button className="icon-btn" disabled={bloccata} style={{ opacity: bloccata ? 0.3 : 1 }} title={FASI_PREDEFINITE.has(f.key) ? 'Fase predefinita: si può solo rinominare' : n ? 'Ci sono trattative in questa fase' : 'Togli'} aria-label={`Togli ${f.label}`} onClick={() => salva({ fasi: cfg.fasi.filter(x => x.key !== f.key) }, false)}><Trash size={15} strokeWidth={1.5} /></button>
               </div>
             );
@@ -94,7 +90,9 @@ export function ImpostazioniCompravendite({ ctx }: { ctx: Ctx }) {
                 <option value="">Nessun vincolo</option>
                 {cfg.fasi.map(f => <option key={f.key} value={f.key}>{f.label}</option>)}
               </select>
-              <button className="icon-btn" aria-label={`Togli ${d.nome}`} onClick={() => salva({ documenti: cfg.documenti.filter((_x, j) => j !== i) }, false)}><Trash size={15} strokeWidth={1.5} /></button>
+              <Sposta i={i} n={cfg.documenti.length} nome={d.nome} onSposta={delta => salva({ documenti: sposta(cfg.documenti, i, delta) }, false)}>
+                <button className="icon-btn" aria-label={`Togli ${d.nome}`} onClick={() => salva({ documenti: cfg.documenti.filter((_x, j) => j !== i) }, false)}><Trash size={15} strokeWidth={1.5} /></button>
+              </Sposta>
             </div>
           ))}
           <div className="set-foot">

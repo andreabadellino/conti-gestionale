@@ -6,6 +6,7 @@ import { uid } from '../logic';
 import { locCfgDefault, locVuote } from '../locazioni';
 import type { LocazioniCfg } from '../types';
 import { Num } from './ProgettoEditor';
+import { Sposta, sposta } from './Sposta';
 import { Elenco, Riga } from './ImpostazioniProgetti';
 import { ImpostazioniModelli } from './ImpostazioniModelli';
 
@@ -19,7 +20,7 @@ function Switch({ on, onChange, label }: { on: boolean; onChange: (v: boolean) =
   );
 }
 
-const GRIGLIA_ALIQUOTE = 'minmax(0,1fr) 110px 130px 40px';
+const GRIGLIA_ALIQUOTE = 'minmax(0,1fr) 110px 130px 96px';
 
 export function ImpostazioniLocazioni({ ctx }: { ctx: Ctx }) {
   const { data, today } = ctx;
@@ -79,9 +80,11 @@ export function ImpostazioniLocazioni({ ctx }: { ctx: Ctx }) {
                 <span className="pill" style={{ background: 'var(--paper-100)', color: 'var(--ink-600)', width: 110, textAlign: 'center' }}>
                   {n === 1 ? '1 registrato' : `${n} registrati`}
                 </span>
-                <button className="icon-btn" aria-label={`Elimina ${t.label}`} title="Elimina" disabled={cfg.adempimenti.length <= 1} onClick={() => eliminaTipo(t.key, t.label)}>
-                  <Trash size={15} strokeWidth={1.5} />
-                </button>
+                <Sposta i={i} n={cfg.adempimenti.length} nome={t.label} onSposta={delta => salva({ adempimenti: sposta(cfg.adempimenti, i, delta) }, false)}>
+                  <button className="icon-btn" aria-label={`Elimina ${t.label}`} title="Elimina" disabled={cfg.adempimenti.length <= 1} onClick={() => eliminaTipo(t.key, t.label)}>
+                    <Trash size={15} strokeWidth={1.5} />
+                  </button>
+                </Sposta>
               </div>
             );
           })}
@@ -123,13 +126,15 @@ export function ImpostazioniLocazioni({ ctx }: { ctx: Ctx }) {
           <span className="note">Per ogni tipologia di contratto: mesi di preavviso per la disdetta (il promemoria "Termine per la disdetta" cade a questa distanza dalla scadenza) e durata del rinnovo proposto. Una tipologia senza riga trova la regola per somiglianza (4+4, 3+2, transitorio, commerciale, foresteria, box).</span>
         </div>
         <div className="card">
-          <div className="thead" style={{ gridTemplateColumns: 'minmax(0,1fr) 110px 120px 40px', padding: '10px 20px' }}><span>Tipologia</span><span>Preavviso (mesi)</span><span>Rinnovo (anni)</span><span /></div>
+          <div className="thead" style={{ gridTemplateColumns: 'minmax(0,1fr) 110px 120px 96px', padding: '10px 20px' }}><span>Tipologia</span><span>Preavviso (mesi)</span><span>Rinnovo (anni)</span><span /></div>
           {cfg.regole.map((r, i) => (
-            <div key={i} className="trow" style={{ gridTemplateColumns: 'minmax(0,1fr) 110px 120px 40px', padding: '6px 20px' }}>
+            <div key={i} className="trow" style={{ gridTemplateColumns: 'minmax(0,1fr) 110px 120px 96px', padding: '6px 20px' }}>
               <input className="input h36" value={r.tipo} title={r.primaScadenza} onChange={e => salva({ regole: cfg.regole.map((x, j) => (j === i ? { ...x, tipo: e.target.value } : x)) })} />
               <Num value={r.mesi} w={90} onChange={n => salva({ regole: cfg.regole.map((x, j) => (j === i ? { ...x, mesi: Math.max(0, Math.min(24, Math.round(n ?? 0))) } : x)) })} />
               <Num value={r.rinnovoAnni} w={90} onChange={n => salva({ regole: cfg.regole.map((x, j) => (j === i ? { ...x, rinnovoAnni: Math.max(0, Math.min(12, Math.round(n ?? 0))) } : x)) })} />
-              <button className="icon-btn" aria-label={`Togli ${r.tipo}`} onClick={() => salva({ regole: cfg.regole.filter((_, j) => j !== i) }, false)}><Trash size={15} strokeWidth={1.5} /></button>
+              <Sposta i={i} n={cfg.regole.length} nome={r.tipo} onSposta={delta => salva({ regole: sposta(cfg.regole, i, delta) }, false)}>
+                <button className="icon-btn" aria-label={`Togli ${r.tipo}`} onClick={() => salva({ regole: cfg.regole.filter((_, j) => j !== i) }, false)}><Trash size={15} strokeWidth={1.5} /></button>
+              </Sposta>
             </div>
           ))}
           <div className="set-foot">
@@ -210,9 +215,11 @@ export function ImpostazioniLocazioni({ ctx }: { ctx: Ctx }) {
               <input className="input h36" value={a.comune} onChange={(e) => aggiornaAliquota(i, { comune: e.target.value })} placeholder="Comune" />
               <Num value={a.anno} onChange={(n) => aggiornaAliquota(i, { anno: Math.round(n ?? 0) })} />
               <Num value={a.aliquota} onChange={(n) => aggiornaAliquota(i, { aliquota: n ?? 0 })} />
-              <button className="icon-btn" aria-label="Rimuovi aliquota" onClick={() => salva({ aliquoteImu: cfg.aliquoteImu.filter((_, j) => j !== i) }, false)}>
-                <Trash size={15} strokeWidth={1.5} />
-              </button>
+              <Sposta i={i} n={cfg.aliquoteImu.length} nome={a.comune} onSposta={delta => salva({ aliquoteImu: sposta(cfg.aliquoteImu, i, delta) }, false)}>
+                <button className="icon-btn" aria-label="Rimuovi aliquota" onClick={() => salva({ aliquoteImu: cfg.aliquoteImu.filter((_, j) => j !== i) }, false)}>
+                  <Trash size={15} strokeWidth={1.5} />
+                </button>
+              </Sposta>
             </div>
           ))}
           <div className="set-foot">

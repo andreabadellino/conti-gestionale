@@ -1,4 +1,5 @@
 // Modelli di documento per la stampa unione: editor generico (locazioni per default, compravendite con `sezione`).
+import { Sposta, sposta as spostaIn } from './Sposta';
 import { useRef, useState, type FocusEvent, type ReactNode } from 'react';
 import { ArrowDown, ArrowUp, Copy, Pencil, Plus, Trash } from 'lucide-react';
 import type { Ctx } from '../App';
@@ -122,7 +123,7 @@ export function ImpostazioniModelli({ ctx, sezione }: { ctx: Ctx; sezione?: Sezi
         </span>
       </div>
       <div className="card">
-        {modelli.map((m) => (
+        {modelli.map((m, im) => (
           <div key={m.id} className={`mod-riga${aperto === m.id ? ' aperto' : ''}`}>
             <div className="pref-row">
               <div className="stack" style={{ gap: 2 }}>
@@ -145,6 +146,7 @@ export function ImpostazioniModelli({ ctx, sezione }: { ctx: Ctx; sezione?: Sezi
                 <button className="icon-btn" title="Elimina" aria-label="Elimina modello" onClick={() => elimina(m)}>
                   <Trash size={15} strokeWidth={1.5} />
                 </button>
+                <Sposta i={im} n={modelli.length} nome={m.nome} onSposta={delta => salva(spostaIn(modelli, im, delta), false)} />
               </div>
             </div>
             {aperto === m.id && (

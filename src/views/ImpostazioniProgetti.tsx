@@ -6,6 +6,7 @@ import { api, isDesktop } from '../api';
 import { CAT_CATASTALI, EPC, normalizzaProgetto, progCfgDefault, seedProgetti } from '../progetti';
 import type { ProgettiCfg, VoceCosto } from '../types';
 import { Num, Voci } from './ProgettoEditor';
+import { Sposta, sposta } from './Sposta';
 
 /** Riga di impostazione: titolo e descrizione a sinistra, controlli a destra. */
 export function Riga({ titolo, descr, children }: { titolo: ReactNode; descr?: ReactNode; children?: ReactNode }) {
@@ -48,16 +49,18 @@ export function Elenco({ titolo, descr, voci, onChange, placeholder, minimo = 0 
         {voci.map((v, i) => (
           <div key={i} className="pref-row" style={{ padding: '8px 20px' }}>
             <input className="input h36" style={{ flex: 1 }} value={v} placeholder={placeholder} onChange={(e) => onChange(voci.map((x, j) => (j === i ? e.target.value : x)), true)} />
-            <button
-              className="icon-btn"
-              aria-label={`Rimuovi ${v}`}
-              title="Rimuovi"
-              disabled={voci.length <= minimo}
-              style={{ opacity: voci.length <= minimo ? 0.35 : 1 }}
-              onClick={() => onChange(voci.filter((_, j) => j !== i))}
-            >
-              <Trash size={15} strokeWidth={1.5} />
-            </button>
+            <Sposta i={i} n={voci.length} nome={v} onSposta={delta => onChange(sposta(voci, i, delta))}>
+              <button
+                className="icon-btn"
+                aria-label={`Rimuovi ${v}`}
+                title="Rimuovi"
+                disabled={voci.length <= minimo}
+                style={{ opacity: voci.length <= minimo ? 0.35 : 1 }}
+                onClick={() => onChange(voci.filter((_, j) => j !== i))}
+              >
+                <Trash size={15} strokeWidth={1.5} />
+              </button>
+            </Sposta>
           </div>
         ))}
         {!voci.length && (
