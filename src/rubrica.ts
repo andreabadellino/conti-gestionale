@@ -361,3 +361,72 @@ export function ruoliPersona(p: Persona): string[] {
   }
   return [...r];
 }
+
+// ---------- Schede da completare ----------
+
+/** Dato mancante o da controllare in una scheda della rubrica. */
+export type Mancanza = 'doc' | 'docErrato' | 'tel' | 'email' | 'residenza';
+export const MANCANZE: Mancanza[] = ['doc', 'docErrato', 'tel', 'email', 'residenza'];
+/** Etichetta breve («manca …») per persone fisiche e società. */
+export function etichettaMancanza(m: Mancanza, societa: boolean): string {
+  switch (m) {
+    case 'doc': return societa ? 'manca P. IVA' : 'manca codice fiscale';
+    case 'docErrato': return societa ? 'P. IVA da controllare' : 'codice fiscale da controllare';
+    case 'tel': return 'manca telefono';
+    case 'email': return 'manca email';
+    case 'residenza': return societa ? 'manca sede' : 'manca residenza';
+  }
+}
+
+const DISPARI = [1, 0, 5, 7, 9, 13, 15, 17, 19, 21, 2, 4, 18, 20, 11, 3, 6, 8, 12, 14, 16, 10, 22, 25, 24, 23];
+/** Vero se il codice fiscale di 16 caratteri ha il carattere di controllo corretto (omocodie comprese). */
+export function codiceFiscaleValido(cf: string): boolean {
+  const s = cf.toUpperCase();
+  if (!/^[A-Z]{6}[0-9LMNPQRSTUV]{2}[A-EHLMPRST][0-9LMNPQRSTUV]{2}[A-Z][0-9LMNPQRSTUV]{3}[A-Z]$/.test(s))
+    return false;
+  let somma = 0;
+  for (let i = 0; i < 15; i++) {
+    const c = s.charCodeAt(i);
+    const v = c <= 57 ? c - 48 : c - 65; // cifre e lettere valgono uguale (0-9 = A-J)
+    somma += i % 2 === 0 ? DISPARI[v] : v;
+  }
+  return String.fromCharCode(65 + (somma % 26)) === s[15];
+}
+/** Vero se la partita IVA di 11 cifre ha la cifra di controllo corretta. */
+export function partitaIvaValida(pi: string): boolean {
+  if (!/^\d{11}$/.test(pi))
+    return false;
+  let somma = 0;
+  for (let i = 0; i < 10; i++) {
+    let n = Number(pi[i]);
+    if (i % 2 === 1) {
+      n *= 2;
+      if (n > 9)
+        n -= 9;
+    }
+    somma += n;
+  }
+  return (10 - (somma % 10)) % 10 === Number(pi[10]);
+}
+
+/**
+ * Dati mancanti o da controllare. Le persone che compaiono solo nelle pratiche dei pagamenti non si
+ * controllano: lì si salva soltanto il nominativo. Le società possono avere P. IVA o codice fiscale numerico.
+ */
+export function mancanze(p: Persona): Mancanza[] {
+  if (!p.fonti.some(f => f.k !== 'pratica'))
+    return [];
+  const out: Mancanza[] = [];
+  const doc = chiaveDoc(p.doc) || p.doc.trim().toUpperCase().replace(/\s+/g, '');
+  if (!doc)
+    out.push('doc');
+  else if (!(codiceFiscaleValido(doc) || partitaIvaValida(doc)))
+    out.push('docErrato');
+  if (!p.telefoni.some(t => t.trim()))
+    out.push('tel');
+  if (!p.emails.some(e => e.trim()))
+    out.push('email');
+  if (!p.residenza.trim())
+    out.push('residenza');
+  return out;
+}

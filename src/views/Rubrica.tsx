@@ -7,10 +7,11 @@ import type { Ctx } from '../App';
 import type { TipoSoggetto } from '../types';
 import { fmtD } from '../logic';
 import { etichettaImmobile, haInquilino, haProprietario } from '../locazioni';
-import { aggiornaPersona, chiavePersona, dividiNome, nominativo, rubrica, ruoliPersona } from '../rubrica';
+import { MANCANZE, aggiornaPersona, chiavePersona, dividiNome, etichettaMancanza, mancanze, nominativo, rubrica, ruoliPersona } from '../rubrica';
 import { DatiScheda } from './LocScheda';
 import { Recapiti } from './Anagrafica';
-import type { DatiPersona, Persona } from '../rubrica';
+import { PostaPersona } from './Posta';
+import type { DatiPersona, Mancanza, Persona } from '../rubrica';
 import { usePersistente } from '../ordinamento';
 
 const semplifica = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
@@ -20,13 +21,17 @@ const corrisponde = (q: string, ...campi: string[]) => {
   return parole.every(p => t.includes(p));
 };
 
-type Filtro = 'tutti' | 'loc' | 'cv' | 'pratiche';
-const FILTRI: [Filtro, string][] = [['tutti', 'Tutti'], ['loc', 'Locazioni'], ['cv', 'Compravendite'], ['pratiche', 'Pratiche']];
+type Filtro = 'tutti' | 'loc' | 'cv' | 'pratiche' | 'incompleti';
+const FILTRI: [Filtro, string][] = [['tutti', 'Tutti'], ['loc', 'Locazioni'], ['cv', 'Compravendite'], ['pratiche', 'Pratiche'], ['incompleti', 'Da completare']];
 
 export function Rubrica({ ctx, sel, setSel }: { ctx: Ctx; sel: string | null; setSel: (k: string | null) => void }) {
   const persone = useMemo(() => rubrica(ctx.data), [ctx.data]);
   const [q, setQ] = useState('');
   const [filtro, setFiltro] = usePersistente<Filtro>('filtro-rubrica', 'tutti');
+  /** Nella vista «Da completare»: solo chi ha questo dato mancante (null = qualsiasi). */
+  const [manca, setManca] = useState<Mancanza | null>(null);
+  const mancanti = useMemo(() => new Map(persone.map(p => [p.chiave, mancanze(p)])), [persone]);
+  const incompleti = persone.filter(p => mancanti.get(p.chiave)!.length);
   const persona = sel ? persone.find(p => p.chiave === sel) : undefined;
   if (persona)
     return <SchedaPersona key={persona.chiave} ctx={ctx} p={persona} indietro={() => setSel(null)} setSel={setSel} />;
@@ -37,6 +42,8 @@ export function Rubrica({ ctx, sel, setSel }: { ctx: Ctx; sel: string | null; se
     if (filtro === 'cv' && !p.fonti.some(f => f.k === 'cv'))
       return false;
     if (filtro === 'pratiche' && !p.fonti.some(f => f.k === 'pratica'))
+      return false;
+    if (filtro === 'incompleti' && (manca ? !mancanti.get(p.chiave)!.includes(manca) : !mancanti.get(p.chiave)!.length))
       return false;
     return !q || corrisponde(q, p.nome, p.doc, ...p.telefoni, ...p.emails, p.residenza);
   });
@@ -50,14 +57,25 @@ export function Rubrica({ ctx, sel, setSel }: { ctx: Ctx; sel: string | null; se
           <span style={{ fontSize: 15, color: 'var(--ink-500)' }}>{persone.length} persone e società da locazioni, compravendite e pratiche</span>
         </div>
         <button className="btn btn-secondary pg-btn" onClick={() => ctx.stampaElenco({
-          titolo: 'Rubrica', intestazione: [`${righe.length} nominativi${q ? ` · ricerca "${q}"` : ''}`],
-          cols: ['Nominativo', 'C.F. / P. IVA', 'Compare come', 'Telefoni', 'Email', 'Residenza / sede'],
-          righe: righe.map(p => [p.nome, p.doc, ruoliPersona(p).join(', '), p.telefoni.join(', '), p.emails.join(', '), p.residenza]),
+          titolo: filtro === 'incompleti' ? 'Rubrica · schede da completare' : 'Rubrica', intestazione: [`${righe.length} nominativi${q ? ` · ricerca "${q}"` : ''}`],
+          cols: ['Nominativo', 'C.F. / P. IVA', 'Compare come', 'Telefoni', 'Email', 'Residenza / sede', ...(filtro === 'incompleti' ? ['Da completare'] : [])],
+          righe: righe.map(p => [p.nome, p.doc, ruoliPersona(p).join(', '), p.telefoni.join(', '), p.emails.join(', '), p.residenza,
+            ...(filtro === 'incompleti' ? [mancanti.get(p.chiave)!.map(m => etichettaMancanza(m, p.tipo === 'Società')).join(', ')] : [])]),
         })}><Printer size={16} strokeWidth={1.5} />Stampa</button>
       </header>
       <div className="pg-tabs" style={{ marginTop: -8 }}>
-        {FILTRI.map(([k, l]) => <button key={k} className={filtro === k ? 'on' : ''} onClick={() => setFiltro(k)}>{l}</button>)}
+        {FILTRI.map(([k, l]) => <button key={k} className={filtro === k ? 'on' : ''} onClick={() => setFiltro(k)}>{l}{k === 'incompleti' && incompleti.length > 0 ? ` (${incompleti.length})` : ''}</button>)}
       </div>
+      {filtro === 'incompleti' && (
+        <div className="rb-mancanze">
+          <button className={!manca ? 'on' : ''} onClick={() => setManca(null)}>Tutti i dati ({incompleti.length})</button>
+          {MANCANZE.map(m => {
+            const n = incompleti.filter(p => mancanti.get(p.chiave)!.includes(m)).length;
+            return n > 0 && <button key={m} className={manca === m ? 'on' : ''} onClick={() => setManca(manca === m ? null : m)}>{etichettaMancanza(m, false).replace('codice fiscale', 'CF / P. IVA').replace('residenza', 'residenza / sede')} ({n})</button>;
+          })}
+          <span className="note">Le persone presenti solo nelle pratiche dei pagamenti non sono controllate: lì si salva solo il nominativo.</span>
+        </div>
+      )}
       <div className="search">
         <Search size={16} strokeWidth={1.5} />
         <input className="input" value={q} onChange={e => setQ(e.target.value)} placeholder="Cerca nome, codice fiscale, telefono, email…" aria-label="Cerca nella rubrica" />
@@ -73,7 +91,10 @@ export function Rubrica({ ctx, sel, setSel }: { ctx: Ctx; sel: string | null; se
                 <span className="ellipsis" style={{ fontWeight: 500 }}>{p.nome || 'Senza nome'}</span>
                 <span className="mono ellipsis" style={{ fontSize: 11 }}>{p.doc || '—'}</span>
               </div>
-              <div className="rb-ruoli">{ruoliPersona(p).map(r => <span key={r} className="rb-ruolo">{r}</span>)}</div>
+              <div className="rb-ruoli">
+                {ruoliPersona(p).map(r => <span key={r} className="rb-ruolo">{r}</span>)}
+                {filtro === 'incompleti' && mancanti.get(p.chiave)!.map(m => <span key={m} className="rb-ruolo rb-manca">{etichettaMancanza(m, p.tipo === 'Società')}</span>)}
+              </div>
               <div className="stack">
                 <span className="small ellipsis">{p.tel || '—'}{p.telefoni.length > 1 && <span className="muted"> +{p.telefoni.length - 1}</span>}</span>
                 <span className="small muted ellipsis">{p.email}{p.emails.length > 1 ? ` +${p.emails.length - 1}` : ''}</span>
@@ -81,7 +102,7 @@ export function Rubrica({ ctx, sel, setSel }: { ctx: Ctx; sel: string | null; se
               <span className="small ellipsis">{p.residenza || '—'}</span>
             </div>
           ))}
-          {!righe.length && <div className="empty">{persone.length ? 'Nessun risultato.' : 'Nessuna persona in archivio: compariranno qui proprietari, inquilini e parti di compravendite e pratiche.'}</div>}
+          {!righe.length && <div className="empty">{filtro === 'incompleti' && !q ? 'Tutte le schede sono complete.' : persone.length ? 'Nessun risultato.' : 'Nessuna persona in archivio: compariranno qui proprietari, inquilini e parti di compravendite e pratiche.'}</div>}
         </div>
       </div>
     </div>
@@ -172,6 +193,12 @@ function SchedaPersona({ ctx, p, indietro, setSel }: { ctx: Ctx; p: Persona; ind
         <span className="eyebrow">{ruoliPersona(p).join(' · ')}</span>
         <h1 className="h1" style={{ margin: '8px 0 2px' }}>{p.nome || 'Senza nome'}</h1>
         <span style={{ fontSize: 15, color: 'var(--ink-500)' }}>{p.tipo} · {schede === 1 ? 'compare in 1 scheda' : `compare in ${schede} schede`}</span>
+        {!f && mancanze(p).length > 0 && (
+          <div className="rb-ruoli" style={{ marginTop: 10, alignItems: 'center' }}>
+            {mancanze(p).map(m => <span key={m} className="rb-ruolo rb-manca">{etichettaMancanza(m, societa)}</span>)}
+            <button className="link small" style={{ marginLeft: 4 }} onClick={() => setF(datiDi(p))}>Completa</button>
+          </div>
+        )}
       </div>
 
       {!f ? (
@@ -243,6 +270,7 @@ function SchedaPersona({ ctx, p, indietro, setSel }: { ctx: Ctx; p: Persona; ind
           </div>
         </section>
       ))}
+      <PostaPersona ctx={ctx} emails={p.emails} />
     </div>
   );
 }

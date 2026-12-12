@@ -7,6 +7,7 @@ import type { Soggetto } from '../types';
 import { fmtD, fmtE } from '../logic';
 import { contesto, elencoNomi, haInquilino, haProprietario, indirizzoImmobile, inquiliniDi, proprietariDi, statoContratto } from '../locazioni';
 import { ThOrdina, confronta, usePersistente } from '../ordinamento';
+import { mancanzeContratto, mancanzeImmobile } from '../completezza';
 import type { Ordine } from '../ordinamento';
 
 /** Testo senza accenti e minuscolo, per la ricerca. */
@@ -32,6 +33,15 @@ function Intestazione({ eyebrow, titolo, sotto, azione }: { eyebrow: string; tit
   );
 }
 
+/** Pulsante del filtro «Da completare» con il numero di schede incomplete. */
+export function FiltroDaCompletare({ attivo, n, onClick }: { attivo: boolean; n: number; onClick: () => void }) {
+  return <button className={`btn btn-secondary sm da-completare${attivo ? ' on' : ''}`} onClick={onClick} title="Mostra solo le schede con dati mancanti">Da completare ({n})</button>;
+}
+/** Etichette dei dati mancanti, su una riga intera della tabella. */
+export function RigaMancanze({ xs }: { xs: string[] }) {
+  return <div className="rb-ruoli" style={{ gridColumn: '1 / -1', marginTop: 4 }}>{xs.map(x => <span key={x} className="rb-ruolo rb-manca">{x}</span>)}</div>;
+}
+
 function CampoCerca({ q, setQ, ph }: { q: string; setQ: (q: string) => void; ph: string }) {
   return (
     <div className="search">
@@ -43,16 +53,17 @@ function CampoCerca({ q, setQ, ph }: { q: string; setQ: (q: string) => void; ph:
 
 // ---------- Contratti ----------
 
-interface FiltriContratti { tipo: string; comune: string; stato: '' | 'attivo' | 'cessato' }
+interface FiltriContratti { tipo: string; comune: string; stato: '' | 'attivo' | 'cessato'; incompleti: boolean }
 
 export function LocContratti({ ctx }: { ctx: Ctx }) {
   const { data, today } = ctx;
   const loc = data.loc;
-  const [filtri, setFiltri] = usePersistente<FiltriContratti>('filtri-contratti', { tipo: '', comune: '', stato: 'attivo' });
+  const [filtri, setFiltri] = usePersistente<FiltriContratti>('filtri-contratti', { tipo: '', comune: '', stato: 'attivo', incompleti: false });
   const [q, setQ] = useState('');
   const [ordine, setOrdine] = usePersistente<Ordine>('ordine-contratti', { chiave: 'scad', desc: false });
   const righe = loc.contratti
-    .map(c => ({ c, ...contesto(loc, c), st: statoContratto(c, today) }))
+    .map(c => ({ c, ...contesto(loc, c), st: statoContratto(c, today), manca: mancanzeContratto(c, loc) }))
+    .filter(x => !filtri.incompleti || x.manca.length)
     .filter(x => (!filtri.stato || x.c.stato === filtri.stato) && (!filtri.tipo || x.c.tipo === filtri.tipo) && (!filtri.comune || x.imm?.comune === filtri.comune))
     .filter(x => !q || corrisponde(q, x.propNomi, x.inqNomi, x.imm?.indirizzo, x.imm?.civico, x.imm?.comune, x.c.codiceReg, x.c.rif, x.c.tipo));
   type Riga = (typeof righe)[number];
@@ -72,9 +83,9 @@ export function LocContratti({ ctx }: { ctx: Ctx }) {
   const griglia = { gridTemplateColumns: 'minmax(0,1.1fr) minmax(0,1fr) minmax(0,1.3fr) 130px minmax(0,0.9fr) 100px 100px 150px' };
   const th = (k: string, label: string, destra = false) => <span><ThOrdina k={k} label={label} ordine={ordine} setOrdine={setOrdine} destra={destra} /></span>;
   const stampa = () => ctx.stampaElenco({
-    titolo: 'Contratti di locazione', intestazione: [`${righe.length} contratti${filtri.stato ? ` ${filtri.stato === 'attivo' ? 'attivi' : 'cessati'}` : ''}${filtri.tipo ? ` · ${filtri.tipo}` : ''}${filtri.comune ? ` · ${filtri.comune}` : ''}${q ? ` · ricerca "${q}"` : ''}`],
-    cols: ['Proprietario', 'Inquilino', 'Immobile', 'Cod. reg.', 'Tipologia', 'Canone', 'Scadenza', 'Stato'], numeriche: [5],
-    righe: righe.map(x => [x.propNomi, x.inqNomi, `${indirizzoImmobile(x.imm)}${x.imm?.comune ? `, ${x.imm.comune}` : ''}`, x.c.codiceReg, x.c.tipo, fmtE(x.c.canone), fmtD(x.c.scadenza), x.st.label]),
+    titolo: filtri.incompleti ? 'Contratti di locazione da completare' : 'Contratti di locazione', intestazione: [`${righe.length} contratti${filtri.stato ? ` ${filtri.stato === 'attivo' ? 'attivi' : 'cessati'}` : ''}${filtri.tipo ? ` · ${filtri.tipo}` : ''}${filtri.comune ? ` · ${filtri.comune}` : ''}${q ? ` · ricerca "${q}"` : ''}`],
+    cols: ['Proprietario', 'Inquilino', 'Immobile', 'Cod. reg.', 'Tipologia', 'Canone', 'Scadenza', 'Stato', ...(filtri.incompleti ? ['Da completare'] : [])], numeriche: [5],
+    righe: righe.map(x => [x.propNomi, x.inqNomi, `${indirizzoImmobile(x.imm)}${x.imm?.comune ? `, ${x.imm.comune}` : ''}`, x.c.codiceReg, x.c.tipo, fmtE(x.c.canone), fmtD(x.c.scadenza), x.st.label, ...(filtri.incompleti ? [x.manca.join(', ')] : [])]),
   });
 
   return (
@@ -101,6 +112,7 @@ export function LocContratti({ ctx }: { ctx: Ctx }) {
             <button key={k} className={filtri.stato === k ? 'on' : ''} onClick={() => setFiltri({ ...filtri, stato: k })}>{label}</button>
           ))}
         </div>
+        <FiltroDaCompletare attivo={filtri.incompleti} n={loc.contratti.filter(c => mancanzeContratto(c, loc).length).length} onClick={() => setFiltri({ ...filtri, incompleti: !filtri.incompleti })} />
       </div>
       <div className="card scroll-x">
         <div style={{ minWidth: 1100 }}>
@@ -114,7 +126,7 @@ export function LocContratti({ ctx }: { ctx: Ctx }) {
             {th('scad', 'Scadenza', true)}
             {th('stato', 'Stato')}
           </div>
-          {righe.map(({ c, imm, propNomi, inqNomi, st }) => (
+          {righe.map(({ c, imm, propNomi, inqNomi, st, manca }) => (
             <div key={c.id} className="trow click" style={griglia} onClick={() => ctx.loc.apri('contratto', c.id)}>
               <span className="ellipsis" style={{ fontWeight: 500 }} title={propNomi}>{propNomi}</span>
               <span className="ellipsis" title={inqNomi}>{inqNomi}</span>
@@ -127,6 +139,7 @@ export function LocContratti({ ctx }: { ctx: Ctx }) {
               <span className="r">{fmtE(c.canone)}</span>
               <span className="r" style={{ fontSize: 13 }}>{fmtD(c.scadenza)}</span>
               <span><span className="pill" style={{ color: st.color, background: st.bg }}>{st.label}</span></span>
+              {filtri.incompleti && <RigaMancanze xs={manca} />}
             </div>
           ))}
           {!righe.length && (
@@ -144,18 +157,19 @@ export function LocContratti({ ctx }: { ctx: Ctx }) {
 
 // ---------- Immobili ----------
 
-interface FiltriImmobili { tipo: string; comune: string; loc: '' | 'locato' | 'sfitto' }
+interface FiltriImmobili { tipo: string; comune: string; loc: '' | 'locato' | 'sfitto'; incompleti: boolean }
 
 export function LocImmobili({ ctx }: { ctx: Ctx }) {
   const loc = ctx.data.loc;
-  const [filtri, setFiltri] = usePersistente<FiltriImmobili>('filtri-immobili', { tipo: '', comune: '', loc: '' });
+  const [filtri, setFiltri] = usePersistente<FiltriImmobili>('filtri-immobili', { tipo: '', comune: '', loc: '', incompleti: false });
   const [q, setQ] = useState('');
   const [ordine, setOrdine] = usePersistente<Ordine>('ordine-immobili', { chiave: 'imm', desc: false });
   const righe = loc.immobili
     .map(m => {
       const att = loc.contratti.find(c => c.immobileId === m.id && c.stato === 'attivo');
-      return { m, att, prop: elencoNomi(proprietariDi(loc, m).map(x => x.s), ''), inq: att ? elencoNomi(inquiliniDi(loc, att), '') : '' };
+      return { m, att, prop: elencoNomi(proprietariDi(loc, m).map(x => x.s), ''), inq: att ? elencoNomi(inquiliniDi(loc, att), '') : '', manca: mancanzeImmobile(m) };
     })
+    .filter(x => !filtri.incompleti || x.manca.length)
     .filter(x => (!filtri.tipo || x.m.tipologia === filtri.tipo) && (!filtri.comune || x.m.comune === filtri.comune) && (!filtri.loc || (filtri.loc === 'locato') === !!x.att))
     .filter(x => !q || corrisponde(q, x.m.indirizzo, x.m.civico, x.m.comune, x.prop, x.inq, x.m.tipologia, `fg ${x.m.foglio} part ${x.m.particella} sub ${x.m.sub}`));
   type Riga = (typeof righe)[number];
@@ -179,9 +193,9 @@ export function LocImmobili({ ctx }: { ctx: Ctx }) {
       <Intestazione eyebrow="Locazioni · archivio" titolo="Immobili" sotto={`${righe.length} di ${loc.immobili.length} immobili · ${sfitti} sfitti`} azione={
         <div style={{ display: 'flex', gap: 8 }}>
           <button className="btn btn-secondary pg-btn" onClick={() => ctx.stampaElenco({
-            titolo: 'Immobili', intestazione: [`${righe.length} immobili${filtri.tipo ? ` · ${filtri.tipo}` : ''}${filtri.comune ? ` · ${filtri.comune}` : ''}${filtri.loc ? ` · ${filtri.loc === 'locato' ? 'locati' : 'sfitti'}` : ''}${q ? ` · ricerca "${q}"` : ''}`],
-            cols: ['Immobile', 'Tipologia', 'm²', 'Dati catastali', 'Proprietari', 'Inquilino', 'Canone'], numeriche: [2, 6],
-            righe: righe.map(x => [`${indirizzoImmobile(x.m)}${x.m.comune ? `, ${x.m.comune}` : ''}`, x.m.tipologia, x.m.mq == null ? '' : String(x.m.mq), [x.m.foglio && `Fg ${x.m.foglio}`, x.m.particella && `Part. ${x.m.particella}`, x.m.sub && `Sub ${x.m.sub}`, x.m.categoria].filter(Boolean).join(' · '), x.prop, x.inq || 'sfitto', x.att ? fmtE(x.att.canone) : '']),
+            titolo: filtri.incompleti ? 'Immobili da completare' : 'Immobili', intestazione: [`${righe.length} immobili${filtri.tipo ? ` · ${filtri.tipo}` : ''}${filtri.comune ? ` · ${filtri.comune}` : ''}${filtri.loc ? ` · ${filtri.loc === 'locato' ? 'locati' : 'sfitti'}` : ''}${q ? ` · ricerca "${q}"` : ''}`],
+            cols: ['Immobile', 'Tipologia', 'm²', 'Dati catastali', 'Proprietari', 'Inquilino', 'Canone', ...(filtri.incompleti ? ['Da completare'] : [])], numeriche: [2, 6],
+            righe: righe.map(x => [`${indirizzoImmobile(x.m)}${x.m.comune ? `, ${x.m.comune}` : ''}`, x.m.tipologia, x.m.mq == null ? '' : String(x.m.mq), [x.m.foglio && `Fg ${x.m.foglio}`, x.m.particella && `Part. ${x.m.particella}`, x.m.sub && `Sub ${x.m.sub}`, x.m.categoria].filter(Boolean).join(' · '), x.prop, x.inq || 'sfitto', x.att ? fmtE(x.att.canone) : '', ...(filtri.incompleti ? [x.manca.join(', ')] : [])]),
           })}><Printer size={16} strokeWidth={1.5} />Stampa</button>
           <button className="btn btn-primary" onClick={() => ctx.loc.nuovo('immobile')}><Plus size={16} strokeWidth={1.5} />Nuovo immobile</button>
         </div>
@@ -201,6 +215,7 @@ export function LocImmobili({ ctx }: { ctx: Ctx }) {
             <button key={k} className={filtri.loc === k ? 'on' : ''} onClick={() => setFiltri({ ...filtri, loc: k })}>{label}</button>
           ))}
         </div>
+        <FiltroDaCompletare attivo={filtri.incompleti} n={loc.immobili.filter(m => mancanzeImmobile(m).length).length} onClick={() => setFiltri({ ...filtri, incompleti: !filtri.incompleti })} />
       </div>
       <div className="card scroll-x">
         <div style={{ minWidth: 900 }}>
@@ -212,7 +227,7 @@ export function LocImmobili({ ctx }: { ctx: Ctx }) {
             {th('loc', 'Locazione')}
             {th('canone', 'Canone', true)}
           </div>
-          {righe.map(({ m, att, prop, inq }) => (
+          {righe.map(({ m, att, prop, inq, manca }) => (
             <div key={m.id} className="trow click" style={griglia} onClick={() => ctx.loc.apri('immobile', m.id)}>
               <div className="stack">
                 <span className="ellipsis" style={{ fontWeight: 500 }}>{indirizzoImmobile(m)}</span>
@@ -234,6 +249,7 @@ export function LocImmobili({ ctx }: { ctx: Ctx }) {
                 )}
               </span>
               <span className="r">{att ? fmtE(att.canone) : '—'}</span>
+              {filtri.incompleti && <RigaMancanze xs={manca} />}
             </div>
           ))}
           {!righe.length && <div className="empty">{loc.immobili.length ? 'Nessun immobile corrisponde ai filtri.' : 'Nessun immobile in archivio.'}</div>}

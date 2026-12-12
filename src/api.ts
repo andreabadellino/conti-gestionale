@@ -7,6 +7,7 @@ import { normalizzaProgCfg } from './progetti';
 import { normalizzaAttivita, normalizzaScad } from './scad';
 import { normalizzaParametri } from './calcoli/parametri';
 import type { AppData, BackupAuto, LoadResult } from './types';
+import type { Casella, EsitoRicerca, MessaggioAperto } from './posta';
 
 /** Chiave dell'archivio nell'anteprima del browser. */
 const STORAGE_KEY = 'conti-pagamenti-dev';
@@ -58,6 +59,9 @@ export type EventoAi =
   | { tipo: 'errore'; messaggio: string }
   | { tipo: 'fine'; token?: unknown };
 
+/** Caselle di posta di questo computer (la password non esce mai dal processo principale). */
+export interface StatoPosta { caselle: (Casella & { password: boolean })[]; cifratura: boolean }
+
 export interface Api {
   load: () => Promise<LoadResult>;
   save: (data: AppData) => Promise<boolean>;
@@ -102,6 +106,17 @@ export interface Api {
     installa: () => Promise<boolean>;
     pagina: () => Promise<unknown>;
     onProgresso: (cb: (pct: number) => void) => () => void;
+  };
+  /** Posta in sola lettura (solo desktop). */
+  posta?: {
+    stato: () => Promise<StatoPosta>;
+    salva: (id: string, patch: Partial<Casella>, password?: string | null) => Promise<StatoPosta | { errore: string }>;
+    /** '' se il collegamento riesce, altrimenti il motivo. */
+    prova: (id: string) => Promise<string>;
+    cerca: (indirizzi: string[]) => Promise<EsitoRicerca>;
+    apri: (id: string, cartella: string, uid: number) => Promise<MessaggioAperto | { errore: string }>;
+    allegato: (id: string, cartella: string, uid: number, idx: number, azione: 'apri' | 'salva') => Promise<{ errore: string; percorso?: string | null }>;
+    gmail: (messageId: string) => Promise<unknown>;
   };
   backupAuto?: {
     get: () => Promise<StatoBackupAuto>;
