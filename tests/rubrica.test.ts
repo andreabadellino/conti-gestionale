@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { normalizzaDati } from '../src/api';
 import { normalizza, normalizzaLoc } from '../src/locazioni';
 import { normalizzaCv } from '../src/compravendite';
-import { aggiornaPersona, chiaveDoc, chiaveNome, chiavePersona, rubrica, suggerisci } from '../src/rubrica';
+import { aggiornaPersona, chiaveDoc, chiaveNome, chiavePersona, dividiNome, rubrica, suggerisci, unisciTelefoni } from '../src/rubrica';
 import { cercaTutto, punteggio } from '../src/ricerca';
 import type { AppData, Pratica } from '../src/types';
 
@@ -67,7 +67,7 @@ describe('rubrica', () => {
   it('propaga le modifiche in tutte le schede', () => {
     const d = archivio();
     const rossi = rubrica(d).find(p => p.chiave === 'd:' + CF_ROSSI)!;
-    const nuovo = { nome: 'Rossi Mario', tipo: rossi.tipo, doc: CF_ROSSI, tel: '340 2222222', email: 'm.rossi@example.com', residenza: 'Bra, via Roma 1', note: 'cliente storico' };
+    const nuovo = { nome: '', cognome: 'Rossi', nomeProprio: 'Mario', tipo: rossi.tipo, doc: CF_ROSSI, telefoni: ['340 2222222'], emails: ['m.rossi@example.com'], residenza: 'Bra, via Roma 1', note: 'cliente storico' };
     const x = aggiornaPersona(d, rossi.fonti, nuovo);
     expect(x.loc.proprietari[0]).toMatchObject({ tel: '340 2222222', email: 'm.rossi@example.com', note: 'cliente storico' });
     expect(x.cv[0].parti[0]).toMatchObject({ nome: 'Rossi Mario', doc: CF_ROSSI, tel: '340 2222222', residenza: 'Bra, via Roma 1' });
@@ -76,15 +76,47 @@ describe('rubrica', () => {
     expect(x.loc.inquilini).toEqual(d.loc.inquilini);
     // dopo la modifica resta una sola persona
     expect(rubrica(x).filter(p => p.nome === 'Rossi Mario').length).toBe(1);
-    expect(chiavePersona(nuovo)).toBe('d:' + CF_ROSSI);
+    expect(chiavePersona({ nome: 'Rossi Mario', doc: nuovo.doc })).toBe('d:' + CF_ROSSI);
   });
 
   it('rinomina anche nelle pratiche', () => {
     const d = archivio();
     const neri = rubrica(d).find(p => p.nome === 'Neri Paolo')!;
-    const x = aggiornaPersona(d, neri.fonti, { ...neri, nome: 'Neri Paolo Giovanni' });
+    const x = aggiornaPersona(d, neri.fonti, { ...neri, nomeProprio: 'Paolo Giovanni' });
     expect(x.pratiche[0].parti[1].nome).toBe('Neri Paolo Giovanni');
     expect(x.cv[0].parti[1].nome).toBe('Neri Paolo Giovanni');
+  });
+
+  it('cognome e nome separati, più telefoni ed email', () => {
+    const d = archivio();
+    const rossi = rubrica(d).find(p => p.chiave === 'd:' + CF_ROSSI)!;
+    // senza dati salvati si stima: ultima parola = nome
+    expect(rossi).toMatchObject({ cognome: 'Rossi', nomeProprio: 'Mario', telefoni: ['333 1111111'], emails: ['mario@example.com'] });
+    const x = aggiornaPersona(d, rossi.fonti, { ...rossi, cognome: 'De Rossi', nomeProprio: 'Mario Luigi', telefoni: ['340 2222222', '', '+39 340 2222222', '0172 123456'], emails: ['a@example.com', 'b@example.com'] });
+    expect(x.loc.proprietari[0]).toMatchObject({ nome: 'De Rossi Mario Luigi', cognome: 'De Rossi', nomeProprio: 'Mario Luigi', tel: '340 2222222', altriTel: ['0172 123456'], email: 'a@example.com', altreEmail: ['b@example.com'] });
+    expect(x.cv[0].parti[0]).toMatchObject({ nome: 'De Rossi Mario Luigi', cognome: 'De Rossi', altriTel: ['0172 123456'] });
+    expect(x.pratiche[0].parti[0].nome).toBe('De Rossi Mario Luigi');
+    const dopo = rubrica(x).find(p => p.chiave === 'd:' + CF_ROSSI)!;
+    expect(dopo).toMatchObject({ cognome: 'De Rossi', nomeProprio: 'Mario Luigi', telefoni: ['340 2222222', '0172 123456'], emails: ['a@example.com', 'b@example.com'] });
+    // i campi sopravvivono alla rilettura dell'archivio
+    expect(normalizza.soggetto(JSON.parse(JSON.stringify(x.loc.proprietari[0])))).toMatchObject({ cognome: 'De Rossi', altriTel: ['0172 123456'], altreEmail: ['b@example.com'] });
+    // tornando a un solo recapito i campi aggiuntivi spariscono
+    const y = aggiornaPersona(x, dopo.fonti, { ...dopo, telefoni: ['340 2222222'], emails: [] });
+    expect(y.loc.proprietari[0].altriTel).toBeUndefined();
+    expect(y.loc.proprietari[0].email).toBe('');
+    // società: nominativo e P. IVA, niente cognome/nome
+    const z = aggiornaPersona(y, dopo.fonti, { ...dopo, tipo: 'Società', nome: 'Rossi Immobiliare S.r.l.', doc: '01234567890' });
+    expect(z.loc.proprietari[0]).toMatchObject({ nome: 'Rossi Immobiliare S.r.l.', tipo: 'Società' });
+    expect(z.loc.proprietari[0].cognome).toBeUndefined();
+  });
+
+  it('stima di cognome e nome e confronto dei telefoni', () => {
+    expect(dividiNome('De Luca Anna')).toEqual({ cognome: 'De Luca', nomeProprio: 'Anna' });
+    expect(dividiNome('Bianchi')).toEqual({ cognome: 'Bianchi', nomeProprio: '' });
+    // dati salvati non più coerenti con il nominativo (rinominato altrove): si torna alla stima
+    expect(dividiNome('Verdi Carla', 'Rossi', 'Mario')).toEqual({ cognome: 'Verdi', nomeProprio: 'Carla' });
+    expect(dividiNome('Mario Rossi', 'Rossi', 'Mario')).toEqual({ cognome: 'Rossi', nomeProprio: 'Mario' });
+    expect(unisciTelefoni(['333 111 2222', '+39 3331112222', '0039 333-111-2222', ' '])).toEqual(['333 111 2222']);
   });
 
   it('suggerimenti per nome o codice fiscale', () => {

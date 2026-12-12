@@ -1,12 +1,14 @@
 // Rubrica: tutte le persone dell'archivio (anagrafiche, compravendite, pratiche) in un unico elenco,
 // con la scheda di ciascuna e la modifica dei contatti propagata a tutte le schede collegate.
 import { useMemo, useState } from 'react';
-import { ArrowLeft, Printer, Search } from 'lucide-react';
+import type { ReactNode } from 'react';
+import { ArrowLeft, Pencil, Plus, Printer, Search, Trash } from 'lucide-react';
 import type { Ctx } from '../App';
 import type { TipoSoggetto } from '../types';
 import { fmtD } from '../logic';
 import { etichettaImmobile, haInquilino, haProprietario } from '../locazioni';
-import { aggiornaPersona, chiavePersona, rubrica, ruoliPersona } from '../rubrica';
+import { aggiornaPersona, chiavePersona, dividiNome, nominativo, rubrica, ruoliPersona } from '../rubrica';
+import { DatiScheda } from './LocScheda';
 import type { DatiPersona, Persona } from '../rubrica';
 import { usePersistente } from '../ordinamento';
 
@@ -35,7 +37,7 @@ export function Rubrica({ ctx, sel, setSel }: { ctx: Ctx; sel: string | null; se
       return false;
     if (filtro === 'pratiche' && !p.fonti.some(f => f.k === 'pratica'))
       return false;
-    return !q || corrisponde(q, p.nome, p.doc, p.tel, p.email, p.residenza);
+    return !q || corrisponde(q, p.nome, p.doc, ...p.telefoni, ...p.emails, p.residenza);
   });
   const griglia = { gridTemplateColumns: 'minmax(0,1.3fr) minmax(0,1fr) minmax(0,1.2fr) minmax(0,1.3fr)' };
   return (
@@ -48,8 +50,8 @@ export function Rubrica({ ctx, sel, setSel }: { ctx: Ctx; sel: string | null; se
         </div>
         <button className="btn btn-secondary pg-btn" onClick={() => ctx.stampaElenco({
           titolo: 'Rubrica', intestazione: [`${righe.length} nominativi${q ? ` · ricerca "${q}"` : ''}`],
-          cols: ['Nominativo', 'C.F. / P. IVA', 'Compare come', 'Telefono', 'Email', 'Residenza / sede'],
-          righe: righe.map(p => [p.nome, p.doc, ruoliPersona(p).join(', '), p.tel, p.email, p.residenza]),
+          cols: ['Nominativo', 'C.F. / P. IVA', 'Compare come', 'Telefoni', 'Email', 'Residenza / sede'],
+          righe: righe.map(p => [p.nome, p.doc, ruoliPersona(p).join(', '), p.telefoni.join(', '), p.emails.join(', '), p.residenza]),
         })}><Printer size={16} strokeWidth={1.5} />Stampa</button>
       </header>
       <div className="pg-tabs" style={{ marginTop: -8 }}>
@@ -72,8 +74,8 @@ export function Rubrica({ ctx, sel, setSel }: { ctx: Ctx; sel: string | null; se
               </div>
               <div className="rb-ruoli">{ruoliPersona(p).map(r => <span key={r} className="rb-ruolo">{r}</span>)}</div>
               <div className="stack">
-                <span className="small ellipsis">{p.tel || '—'}</span>
-                <span className="small muted ellipsis">{p.email}</span>
+                <span className="small ellipsis">{p.tel || '—'}{p.telefoni.length > 1 && <span className="muted"> +{p.telefoni.length - 1}</span>}</span>
+                <span className="small muted ellipsis">{p.email}{p.emails.length > 1 ? ` +${p.emails.length - 1}` : ''}</span>
               </div>
               <span className="small ellipsis">{p.residenza || '—'}</span>
             </div>
@@ -132,23 +134,58 @@ function collegamenti(ctx: Ctx, p: Persona) {
   return out;
 }
 
+const datiDi = (p: Persona): DatiPersona => ({
+  tipo: p.tipo, nome: p.nome, cognome: p.cognome, nomeProprio: p.nomeProprio, doc: p.doc,
+  telefoni: p.telefoni.length ? p.telefoni : [''], emails: p.emails.length ? p.emails : [''], residenza: p.residenza, note: p.note,
+});
+
+/** Elenco modificabile di recapiti (telefoni o email): una casella per riga, con aggiungi e rimuovi. */
+function Recapiti({ label, valori, onChange, tipo, aggiungi }: { label: string; valori: string[]; onChange: (v: string[]) => void; tipo: 'tel' | 'email'; aggiungi: string }) {
+  return (
+    <div className="field">
+      {label}
+      <div className="stack" style={{ gap: 8 }}>
+        {valori.map((v, i) => (
+          <div key={i} style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+            <input className="input" style={{ flex: 1, minWidth: 0 }} type={tipo} inputMode={tipo === 'tel' ? 'tel' : 'email'} value={v} aria-label={`${label} ${i + 1}`}
+              placeholder={i === 0 ? 'Principale' : ''} onChange={e => onChange(valori.map((x, j) => (j === i ? e.target.value : x)))} />
+            {valori.length > 1 && (
+              <button className="icon-btn" aria-label={`Rimuovi ${label.toLowerCase()} ${i + 1}`} onClick={() => onChange(valori.filter((_, j) => j !== i))}>
+                <Trash size={15} strokeWidth={1.5} />
+              </button>
+            )}
+          </div>
+        ))}
+        <button className="link" style={{ alignSelf: 'flex-start', display: 'inline-flex', alignItems: 'center', gap: 4 }} onClick={() => onChange([...valori, ''])}>
+          <Plus size={14} strokeWidth={1.5} />{aggiungi}
+        </button>
+      </div>
+    </div>
+  );
+}
+
 function SchedaPersona({ ctx, p, indietro, setSel }: { ctx: Ctx; p: Persona; indietro: () => void; setSel: (k: string | null) => void }) {
-  const iniziale: DatiPersona = { nome: p.nome, tipo: p.tipo, doc: p.doc, tel: p.tel, email: p.email, residenza: p.residenza, note: p.note };
-  const [f, setF] = useState<DatiPersona>(iniziale);
-  const modificato = (Object.keys(f) as (keyof DatiPersona)[]).some(k => f[k] !== iniziale[k]);
+  const [f, setF] = useState<DatiPersona | null>(null);
   const link = collegamenti(ctx, p);
   const gruppi = [...new Set(link.map(l => l.gruppo))];
-  const societa = f.tipo === 'Società';
   const schede = p.fonti.length;
   const conNote = p.fonti.some(x => x.k === 'proprietario' || x.k === 'inquilino');
   const salva = () => {
-    if (!f.nome.trim())
-      return ctx.toast('Indicare il nominativo.');
-    ctx.mutate(d => aggiornaPersona(d, p.fonti, { ...f, nome: f.nome.trim() }), { toast: schede > 1 ? `Dati aggiornati in ${schede} schede` : 'Dati aggiornati' });
-    setSel(chiavePersona(f));
+    if (!f)
+      return;
+    const nome = nominativo(f);
+    if (!nome)
+      return ctx.toast(f.tipo === 'Società' ? 'Indicare il nominativo.' : 'Indicare cognome e nome.');
+    ctx.mutate(d => aggiornaPersona(d, p.fonti, { ...f, nome }), { toast: schede > 1 ? `Dati aggiornati in ${schede} schede` : 'Dati aggiornati' });
+    setF(null);
+    setSel(chiavePersona({ nome, doc: f.doc }));
   };
-  const campo = (k: Exclude<keyof DatiPersona, 'tipo'>, label: string, ph = '') => (
-    <label className="field">{label}<input className="input" value={f[k]} placeholder={ph} onChange={e => setF({ ...f, [k]: e.target.value })} /></label>
+  const elencoRecapiti = (xs: string[], tipo: 'tel' | 'email') => xs.length
+    ? <span className="stack" style={{ gap: 2 }}>{xs.map(x => tipo === 'email' ? <a key={x} className="link" href={`mailto:${x}`}>{x}</a> : <span key={x}>{x}</span>)}</span>
+    : '';
+  const societa = (f ?? p).tipo === 'Società';
+  const testo = (k: 'nome' | 'cognome' | 'nomeProprio' | 'doc' | 'residenza' | 'note', label: string, ph = '', auto = false) => f && (
+    <label className="field">{label}<input className="input" value={f[k]} placeholder={ph} autoFocus={auto} onChange={e => setF({ ...f, [k]: e.target.value })} /></label>
   );
   return (
     <div className="view g24">
@@ -158,31 +195,62 @@ function SchedaPersona({ ctx, p, indietro, setSel }: { ctx: Ctx; p: Persona; ind
       <div className="stack" style={{ gap: 0 }}>
         <span className="eyebrow">{ruoliPersona(p).join(' · ')}</span>
         <h1 className="h1" style={{ margin: '8px 0 2px' }}>{p.nome || 'Senza nome'}</h1>
-        <span style={{ fontSize: 15, color: 'var(--ink-500)' }}>{schede === 1 ? 'Compare in 1 scheda' : `Compare in ${schede} schede`}</span>
+        <span style={{ fontSize: 15, color: 'var(--ink-500)' }}>{p.tipo} · {schede === 1 ? 'compare in 1 scheda' : `compare in ${schede} schede`}</span>
       </div>
 
-      <section className="card" style={{ padding: '20px 24px', display: 'grid', gap: 14 }}>
-        <div className="grid2">
-          {campo('nome', 'Nominativo', 'Cognome e nome o ragione sociale')}
-          <label className="field">Tipo
-            <select className="select" value={f.tipo} onChange={e => setF({ ...f, tipo: e.target.value as TipoSoggetto })}>
-              <option>Persona fisica</option><option>Società</option>
-            </select>
-          </label>
-          {campo('doc', societa ? 'P. IVA' : 'Codice fiscale')}
-          {campo('tel', 'Telefono')}
-          {campo('email', 'Email')}
-          {campo('residenza', societa ? 'Sede' : 'Residenza', 'Via, civico, comune')}
-        </div>
-        {conNote && campo('note', 'Note')}
-        <div style={{ display: 'flex', gap: 12, alignItems: 'center', justifyContent: 'flex-end' }}>
-          <span className="small muted" style={{ marginRight: 'auto' }}>
-            {schede > 1 ? `Le modifiche vengono scritte in tutte le ${schede} schede in cui compare${p.fonti.some(x => x.k === 'pratica') ? ' (nelle pratiche solo il nome)' : ''}.` : 'Le modifiche vengono scritte nella scheda di origine.'}
-          </span>
-          {modificato && <button className="btn btn-secondary" onClick={() => setF(iniziale)}>Annulla</button>}
-          <button className="btn btn-primary" disabled={!modificato} onClick={salva}>Salva</button>
-        </div>
-      </section>
+      {!f ? (
+        <section className="card" style={{ padding: '20px 24px', display: 'grid', gap: 14 }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+            <span className="parte-ruolo">{societa ? 'Dati della società' : 'Dati anagrafici'}</span>
+            <button className="btn btn-secondary sm pg-btn" onClick={() => setF(datiDi(p))}><Pencil size={15} strokeWidth={1.5} />Modifica</button>
+          </div>
+          <DatiScheda righe={[
+            ...(societa
+              ? [['Nominativo', p.nome], ['P. IVA', p.doc]] as [string, ReactNode][]
+              : [['Cognome', p.cognome], ['Nome', p.nomeProprio], ['Codice fiscale', <span className="mono">{p.doc}</span>]] as [string, ReactNode][]),
+            [p.telefoni.length > 1 ? 'Telefoni' : 'Telefono', elencoRecapiti(p.telefoni, 'tel')],
+            ['Email', elencoRecapiti(p.emails, 'email')],
+            [societa ? 'Sede' : 'Residenza', p.residenza],
+            ...(conNote && p.note ? [['Note', p.note] as [string, ReactNode]] : []),
+          ]} />
+        </section>
+      ) : (
+        <section className="card" style={{ padding: '20px 24px', display: 'grid', gap: 14 }}>
+          <span className="parte-ruolo">Modifica dati</span>
+          <div className="grid2">
+            <label className="field">Tipo
+              <select className="select" value={f.tipo} onChange={e => {
+                const tipo = e.target.value as TipoSoggetto;
+                // passando da società a persona fisica si propone la divisione del nominativo, e viceversa
+                setF(tipo === 'Società' ? { ...f, tipo, nome: nominativo(f) } : { ...f, tipo, ...dividiNome(f.nome, f.cognome, f.nomeProprio) });
+              }}>
+                <option>Persona fisica</option><option>Società</option>
+              </select>
+            </label>
+            <span />
+            {f.tipo === 'Società' ? <>
+              {testo('nome', 'Nominativo', 'Ragione sociale', true)}
+              {testo('doc', 'P. IVA')}
+            </> : <>
+              {testo('cognome', 'Cognome', '', true)}
+              {testo('nomeProprio', 'Nome')}
+              {testo('doc', 'Codice fiscale')}
+              <span />
+            </>}
+            <Recapiti label="Telefono" tipo="tel" valori={f.telefoni} onChange={telefoni => setF({ ...f, telefoni })} aggiungi="Aggiungi telefono" />
+            <Recapiti label="Email" tipo="email" valori={f.emails} onChange={emails => setF({ ...f, emails })} aggiungi="Aggiungi email" />
+            {testo('residenza', f.tipo === 'Società' ? 'Sede' : 'Residenza', 'Via, civico, comune')}
+          </div>
+          {conNote && testo('note', 'Note')}
+          <div style={{ display: 'flex', gap: 12, alignItems: 'center', justifyContent: 'flex-end' }}>
+            <span className="small muted" style={{ marginRight: 'auto' }}>
+              {schede > 1 ? `Le modifiche vengono scritte in tutte le ${schede} schede in cui compare${p.fonti.some(x => x.k === 'pratica') ? ' (nelle pratiche solo il nominativo)' : ''}.` : 'Le modifiche vengono scritte nella scheda di origine.'}
+            </span>
+            <button className="btn btn-secondary" onClick={() => setF(null)}>Annulla</button>
+            <button className="btn btn-primary" onClick={salva}>Salva</button>
+          </div>
+        </section>
+      )}
 
       {gruppi.map(g => (
         <section key={g} className="section">

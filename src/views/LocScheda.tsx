@@ -58,7 +58,7 @@ function ElencoSoggetti({ ctx, kind, xs }: { ctx: Ctx; kind: KindLoc; xs: { s: S
 }
 
 /** Griglia etichetta/valore dei dati della scheda (i valori vuoti diventano "—"). */
-function DatiScheda({ righe }: { righe: [string, ReactNode][] }) {
+export function DatiScheda({ righe }: { righe: [string, ReactNode][] }) {
   return (
     <div className="lc-dati">
       {righe.map(([label, valore]) => (
@@ -293,7 +293,7 @@ export function SchedaImmobile({ ctx, id }: { ctx: Ctx; id: string }) {
   const proprietari = proprietariDi(loc, m);
   const contratti = loc.contratti.filter(c => c.immobileId === m.id).sort(perStatoEInizio);
   const attivo = contratti.find(c => c.stato === 'attivo');
-  const imu = imuImmobile(m, data.locCfg);
+  const imu = imuImmobile(m, data.locCfg, attivo);
 
   return (
     <div className="view g24">
@@ -332,7 +332,7 @@ export function SchedaImmobile({ ctx, id }: { ctx: Ctx; id: string }) {
             ['Particella', m.particella],
             ['Subalterno', m.sub],
             ['IMU annua stimata', imu
-              ? <>{fmtE(imu.imu)} <span className="small muted">(×{imu.molt}, {String(imu.aliquota).replace('.', ',')}‰)</span></>
+              ? <>{fmtE(imu.imu)} <span className="small muted">(×{imu.molt}, {String(imu.aliquota).replace('.', ',')}‰{imu.concordato ? ', canone concordato −25%' : ''})</span></>
               : <span className="small muted">servono rendita, categoria e aliquota del comune</span>],
             ...(m.note ? [['Note', m.note] as [string, ReactNode]] : []),
           ]} />

@@ -1,4 +1,5 @@
 // Compravendite: trattative di vendita con fasi, documenti, visite, proposte e scadenze.
+import { normalizzaContattiExtra } from './rubrica';
 import { days, fmtD, nextRif, numIt, uid } from './logic';
 import { addDays } from './scad';
 import { normalizzaModelli } from './documenti';
@@ -124,7 +125,7 @@ export function normalizzaCv(x: Grezzo): Compravendita {
   return {
     id: str(x.id) || uid(), rif: str(x.rif), praticaId: str(x.praticaId), agente: str(x.agente),
     immobile: { ...v, ...Object.fromEntries(Object.entries(im).filter(([k, val]) => k in v && typeof val === 'string')), mq: numN(im.mq), rc: numN(im.rc) },
-    parti: arr(x.parti, p => ({ id: str(p.id) || uid(), ruolo: p.ruolo === 'acquirente' ? 'acquirente' : 'venditore', nome: str(p.nome), tipo: p.tipo === 'Società' ? 'Società' : 'Persona fisica', doc: str(p.doc), tel: str(p.tel), email: str(p.email), residenza: str(p.residenza), quota: numN(p.quota) })),
+    parti: arr(x.parti, p => ({ id: str(p.id) || uid(), ruolo: p.ruolo === 'acquirente' ? 'acquirente' : 'venditore', nome: str(p.nome), tipo: p.tipo === 'Società' ? 'Società' : 'Persona fisica', doc: str(p.doc), tel: str(p.tel), email: str(p.email), residenza: str(p.residenza), quota: numN(p.quota), ...normalizzaContattiExtra(p) })),
     prezzoRichiesto: numN(x.prezzoRichiesto), prezzoTrattato: numN(x.prezzoTrattato),
     provvigioneVenditore: numN(x.provvigioneVenditore), provvigioneAcquirente: numN(x.provvigioneAcquirente),
     fase: str(x.fase) || 'incarico',

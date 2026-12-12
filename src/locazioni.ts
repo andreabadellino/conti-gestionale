@@ -1,7 +1,8 @@
 // Locazioni: regole ricavate dal prototipo "Scadenziario Contratti" (classe Component).
 import { days, fmtD, numIt, uid } from './logic';
 import { addDays } from './scad';
-import { modelliDefault, normalizzaModelli } from './documenti';
+import { normalizzaContattiExtra } from './rubrica';
+import { RIDUZIONE_IMU_CONCORDATO, modelliDefault, normalizzaModelli } from './documenti';
 import { PARAMETRI_DEFAULT, TIPI_LOCAZIONE, aggiungiAnni, aggiungiGiorni, aggiungiMesi, mesiTra, registroLocazione, scadenzaAnnualita, slittaAlLavorativo } from './calcoli';
 import type { ParametriFiscali, TipoLocazione } from './calcoli';
 import type { Adempimento, Contratto, GestioneContratto, Immobile, Locazioni, LocazioniCfg, QuotaProprieta, RegolaContratto, Soggetto, StatoAdempimento } from './types';
@@ -67,16 +68,17 @@ export const REGOLE_DEFAULT: RegolaContratto[] = [
  * hanno pubblicato il prospetto 2026: valgono quelle del 2025. Abitazioni locate a canone concordato:
  * Bra 5,5‰ (anche transitori e studenti), Alba 5,3‰.
  */
-export const ALIQUOTE_IMU_ZONA: { comune: string; anno: number; aliquota: number }[] = [
+const CONCORDATO_ZONA: Record<string, number> = { Bra: 5.5, Alba: 5.3 };
+export const ALIQUOTE_IMU_ZONA: { comune: string; anno: number; aliquota: number; concordato: number | null }[] = [
   ['Bra', 10], ['Alba', 9.4], ['Cherasco', 9.5], ['Barbaresco', 9.9], ['Canale', 9.4], ['Cervere', 10.6],
   ["Corneliano d'Alba", 9], ["Diano d'Alba", 9.1], ['Grinzane Cavour', 10], ['Guarene', 9.5], ['La Morra', 8.1],
   ['Montelupo Albese', 9.5], ["Monticello d'Alba", 9.5], ['Narzole', 9.5], ['Neive', 9.5], ["Piobesi d'Alba", 10.1],
   ['Pocapaglia', 9.2], ['Roddi', 9], ['Sanfrè', 9], ["Santa Vittoria d'Alba", 8.6], ['Sommariva del Bosco', 9.4],
   ['Sommariva Perno', 8.6], ['Treiso', 9.6], ['Verduno', 10], ["Vezza d'Alba", 10.6],
-].map(([comune, aliquota]) => ({ comune: comune as string, anno: 2026, aliquota: aliquota as number }));
+].map(([comune, aliquota]) => ({ comune: comune as string, anno: 2026, aliquota: aliquota as number, concordato: CONCORDATO_ZONA[comune as string] ?? null }));
 
 /** Inserisce o sostituisce (stesso comune e anno) le aliquote indicate; le altre righe restano. */
-export function aggiornaAliquote<T extends { comune: string; anno: number; aliquota: number }>(attuali: T[], nuove: { comune: string; anno: number; aliquota: number }[]) {
+export function aggiornaAliquote(attuali: LocazioniCfg['aliquoteImu'], nuove: LocazioniCfg['aliquoteImu']) {
   const k = (a: { comune: string; anno: number }) => `${a.comune.trim().toLowerCase()}|${a.anno}`;
   const mappa = new Map(nuove.map(a => [k(a), a]));
   let cambiate = 0;
@@ -85,11 +87,11 @@ export function aggiornaAliquote<T extends { comune: string; anno: number; aliqu
     if (!n)
       return a;
     mappa.delete(k(a));
-    if (n.aliquota !== a.aliquota)
+    if (n.aliquota !== a.aliquota || n.concordato !== a.concordato)
       cambiate++;
-    return { ...a, aliquota: n.aliquota };
+    return { ...a, aliquota: n.aliquota, concordato: n.concordato };
   });
-  const aggiunte = [...mappa.values()].map(a => ({ ...a }) as T);
+  const aggiunte = [...mappa.values()].map(a => ({ ...a }));
   return { aliquote: [...out, ...aggiunte], cambiate, aggiunte: aggiunte.length };
 }
 
@@ -138,7 +140,7 @@ export function normalizzaLocCfg(x: unknown): LocazioniCfg {
     adempimenti: tipiAd,
     classiEnergetiche: lista(o.classiEnergetiche, d.classiEnergetiche),
     aliquoteImu: Array.isArray(o.aliquoteImu)
-      ? (o.aliquoteImu as Grezzo[]).filter(a => a && typeof a.comune === 'string').map(a => ({ comune: a.comune, anno: Math.round(+a.anno || 0), aliquota: +a.aliquota || 0 }))
+      ? (o.aliquoteImu as Grezzo[]).filter(a => a && typeof a.comune === 'string').map(a => ({ comune: a.comune, anno: Math.round(+a.anno || 0), aliquota: +a.aliquota || 0, concordato: numN(a.concordato) }))
       : d.aliquoteImu,
     giorniRegistrazione: Math.max(0, Math.min(365, Math.round(numN(o.giorniRegistrazione) ?? d.giorniRegistrazione))),
     ricorrenti: typeof o.ricorrenti === 'boolean' ? o.ricorrenti : d.ricorrenti,
@@ -158,14 +160,20 @@ export function normalizzaLocCfg(x: unknown): LocazioniCfg {
     vociSpese: Array.isArray(o.vociSpese) ? [...new Set((o.vociSpese as unknown[]).map(v => str(v).trim()).filter(Boolean))] : d.vociSpese,
   };
 }
-/** Aliquota IMU (‰) del comune: quella dell'anno più recente; null se non impostata. */
-export function aliquotaComune(cfg: LocazioniCfg, comune: string) {
+/**
+ * Aliquota IMU (‰) del comune: quella dell'anno più recente; con `concordato` quella per le abitazioni
+ * locate a canone concordato, se il comune ne ha una. null se non impostata.
+ */
+export function aliquotaComune(cfg: LocazioniCfg, comune: string, concordato = false) {
   const c = comune.trim().toLowerCase();
   if (!c)
     return null;
   const r = cfg.aliquoteImu.filter(a => a.comune.trim().toLowerCase() === c).sort((a, b) => b.anno - a.anno)[0];
-  return r ? r.aliquota : null;
+  if (!r)
+    return null;
+  return concordato && r.concordato != null ? r.concordato : r.aliquota;
 }
+export { RIDUZIONE_IMU_CONCORDATO };
 export const CATEGORIE_CATASTALI = ['A/1', 'A/2', 'A/3', 'A/4', 'A/5', 'A/6', 'A/7', 'A/8', 'A/9', 'A/10', 'A/11', 'B/1', 'C/1', 'C/2', 'C/3', 'C/4', 'C/5', 'C/6', 'C/7', 'D', 'D/5'];
 const CAT_PER_TIPOLOGIA: Record<string, string> = { Appartamento: 'A/2', Villetta: 'A/7', Negozio: 'C/1', Ufficio: 'A/10', Magazzino: 'C/2', 'Box auto': 'C/6' };
 export const categoriaPerTipologia = (t: string) => CAT_PER_TIPOLOGIA[t] || '';
@@ -186,13 +194,20 @@ export function moltiplicatore(cat: string) {
     return 65;
   return null;
 }
-/** IMU annua stimata: rendita × 1,05 × moltiplicatore × aliquota ‰; null se mancano dati. */
-export function imuImmobile(m: Immobile, cfg: LocazioniCfg) {
+/**
+ * IMU annua stimata: rendita × 1,05 × moltiplicatore × aliquota ‰; null se mancano dati.
+ * Se l'immobile è abitativo e locato con il contratto indicato a canone concordato, usa l'aliquota
+ * agevolata del comune e la riduzione di legge del 25%.
+ */
+export function imuImmobile(m: Immobile, cfg: LocazioniCfg, contratto?: Contratto | null) {
   const molt = moltiplicatore(m.categoria);
-  const aliquota = aliquotaComune(cfg, m.comune);
+  const rg = contratto && contratto.stato === 'attivo' ? registroContratto(contratto, m) : null;
+  const concordato = !!rg && rg.tipo === 'abitativo' && rg.concordato;
+  const aliquota = aliquotaComune(cfg, m.comune, concordato);
   if (!m.rc || molt == null || aliquota == null)
     return null;
-  return { imu: Math.round(m.rc * 1.05 * molt * aliquota) / 1000, aliquota, molt };
+  const lordo = m.rc * 1.05 * molt * aliquota / 1000;
+  return { imu: Math.round(lordo * (concordato ? 1 - RIDUZIONE_IMU_CONCORDATO : 1) * 100) / 100, aliquota, molt, concordato };
 }
 // ---------- Normalizzazione ----------
 export const locVuote = (): Locazioni => ({ proprietari: [], inquilini: [], immobili: [], contratti: [] });
@@ -206,6 +221,7 @@ function soggetto(x: Grezzo): Soggetto {
   return {
     id: str(x.id) || uid(), nome: str(x.nome ?? x.name), tipo: (x.tipo === 'Società' ? 'Società' : 'Persona fisica'),
     doc: str(x.doc), tel: str(x.tel), email: str(x.email), residenza: str(x.residenza), note: str(x.note),
+    ...normalizzaContattiExtra(x),
   };
 }
 /** Proprietari con quota; fino alla 2.5 c'era un solo `proprietarioId` (quota 100%). */

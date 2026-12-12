@@ -128,7 +128,7 @@ function SchedaLocazione({ tipo, d, id, modo, today }: { tipo: TipoStampaLoc; d:
     const quote = proprietariDi(loc, imm);
     const contratti = loc.contratti.filter(c => c.immobileId === imm.id).sort((x, y) => y.inizio.localeCompare(x.inizio));
     const inEssere = contratti.find(c => c.stato === 'attivo');
-    const stimaImu = imuImmobile(imm, cfg);
+    const stimaImu = imuImmobile(imm, cfg, inEssere);
     intestazione = [
       indirizzoImmobile(imm),
       `${imm.comune} · ${imm.tipologia}${imm.mq ? ` · mq ${imm.mq}` : ''}`,
@@ -145,7 +145,7 @@ function SchedaLocazione({ tipo, d, id, modo, today }: { tipo: TipoStampaLoc; d:
           ['Classe energetica', imm.classe],
           ['Categoria catastale', imm.categoria],
           ['Rendita catastale', imm.rc == null ? '' : fmtE2(imm.rc)],
-          ['IMU annua stimata', stimaImu ? fmtE(stimaImu.imu) : ''],
+          ['IMU annua stimata', stimaImu ? `${fmtE(stimaImu.imu)}${stimaImu.concordato ? ' (canone concordato, −25%)' : ''}` : ''],
         ]} />
         {quote.length === 1 && <Blocco titolo="Proprietà" righe={anagrafica(quote[0].s, 'Residenza / sede').slice(0, 5)} />}
         {quote.length > 1 && (
@@ -278,7 +278,7 @@ function ProspettoImposte({ c, d }: { c: StatoCalcolo; d: AppData }) {
         ['Rivalutazione 5%', euro(c.rc * 1.05)],
         [`Moltiplicatore ${c.categoria}`, `× ${r.molt}`],
         ['Base imponibile', euro(r.base)],
-        [<b>{`IMU annua (aliquota ${String(c.aliquota).replace('.', ',')}‰${c.comune ? `, ${c.comune}` : ''})`}</b>, <b>{euro(r.imu)}</b>],
+        [<b>{`IMU annua (aliquota ${String(c.aliquota).replace('.', ',')}‰${c.comune ? `, ${c.comune}` : ''}${c.concordato ? ', canone concordato −25%' : ''})`}</b>, <b>{euro(r.imu)}</b>],
       ]} />
       <Tabella
         titolo={cedolare ? 'Locazione — cedolare secca' : 'Locazione — regime ordinario'}

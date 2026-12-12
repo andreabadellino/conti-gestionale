@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 import { Printer, RotateCcw } from 'lucide-react';
 import type { Ctx } from '../App';
 import { fmtE2 } from '../logic';
-import { aliquotaComune, categoriaPerTipologia, CATEGORIE_CATASTALI, contesto, elencoNomi, etichettaImmobile, fmtQuota, indirizzoImmobile, moltiplicatore, proprietariDi } from '../locazioni';
+import { aliquotaComune, registroContratto, categoriaPerTipologia, CATEGORIE_CATASTALI, contesto, elencoNomi, etichettaImmobile, fmtQuota, indirizzoImmobile, moltiplicatore, proprietariDi } from '../locazioni';
 import { calcolaImposte, DESCR_CATEGORIE, ripartisciImposte, type DatiCalcolo } from '../documenti';
 import { Cerca } from './Cerca';
 import { Num } from './ProgettoEditor';
@@ -31,6 +31,7 @@ export const calcoloVuoto = (): StatoCalcolo => ({
   cedolareAliq: 21,
   copie: 2,
   pagine: 4,
+  concordato: false,
 });
 
 /** Precompila il calcolo dall'immobile (rendita, comune, categoria, aliquota IMU) e dal contratto indicato o da quello attivo. */
@@ -40,9 +41,11 @@ export function precompila(ctx: Ctx, stato: StatoCalcolo, immobileId: string, co
   let s: StatoCalcolo = { ...stato, immobileId, contrattoId: '' };
   if (imm) {
     s = { ...s, rc: imm.rc ?? 0, comune: imm.comune, categoria: imm.categoria || categoriaPerTipologia(imm.tipologia) || s.categoria };
-    const aliquota = aliquotaComune(ctx.data.locCfg, imm.comune);
-    if (aliquota != null) s.aliquota = aliquota;
     const c = loc.contratti.find(x => x.id === contrattoId) || loc.contratti.find(x => x.immobileId === imm.id && x.stato === 'attivo');
+    const rg = c ? registroContratto(c, imm) : null;
+    s.concordato = !!rg && rg.tipo === 'abitativo' && rg.concordato;
+    const aliquota = aliquotaComune(ctx.data.locCfg, imm.comune, s.concordato);
+    if (aliquota != null) s.aliquota = aliquota;
     if (c) s = { ...s, contrattoId: c.id, canoneAnnuo: c.canone * 12, regime: c.cedolare ? 'cedolare' : 'ordinario' };
   }
   return s;
@@ -138,11 +141,11 @@ export function LocCalcolatrice({ ctx, stato, setStato }: { ctx: Ctx; stato: Sta
                   value={s.comune}
                   placeholder="Seleziona o scrivi il comune"
                   options={comuni.map(comune => {
-                    const a = aliquotaComune(data.locCfg, comune);
+                    const a = aliquotaComune(data.locCfg, comune, !!s.concordato);
                     return { value: comune, label: comune, sub: a == null ? 'aliquota non impostata' : `Aliquota ${String(a).replace('.', ',')}‰` };
                   })}
                   onChange={comune => {
-                    const a = aliquotaComune(data.locCfg, comune);
+                    const a = aliquotaComune(data.locCfg, comune, !!s.concordato);
                     upd({ comune, ...(a == null ? {} : { aliquota: a }) });
                   }}
                   onAdd={comune => upd({ comune })}
@@ -150,6 +153,14 @@ export function LocCalcolatrice({ ctx, stato, setStato }: { ctx: Ctx; stato: Sta
               </div>
               <label className="field">Aliquota IMU (‰)<Num value={s.aliquota} onChange={v => upd({ aliquota: v ?? 0 })} /></label>
             </div>
+            <label className="check">
+              <input type="checkbox" checked={!!s.concordato} onChange={e => {
+                const concordato = e.target.checked;
+                const a = aliquotaComune(data.locCfg, s.comune, concordato);
+                upd({ concordato, ...(a == null ? {} : { aliquota: a }) });
+              }} />
+              {'Abitazione locata a canone concordato (aliquota agevolata del comune e IMU ridotta del 25%)'}
+            </label>
             <span className="note">Le aliquote per comune si impostano in Impostazioni → Locazioni e si precompilano scegliendo il comune.</span>
           </section>
           <section className="card calc-box">
@@ -194,7 +205,11 @@ export function LocCalcolatrice({ ctx, stato, setStato }: { ctx: Ctx; stato: Sta
             {riga('Rivalutazione 5%', euro(s.rc * 1.05))}
             {riga(`Moltiplicatore ${s.categoria}`, `× ${molt}`)}
             {riga('Base imponibile', euro(r.base))}
-            {riga(`Aliquota ${String(s.aliquota).replace('.', ',')}‰`, euro(r.imu), true)}
+            {s.concordato ? <>
+              {riga(`Aliquota ${String(s.aliquota).replace('.', ',')}‰`, euro(r.imuPiena))}
+              {riga('Riduzione canone concordato (−25%)', `− ${euro(r.riduzione)}`)}
+              {riga('IMU dovuta', euro(r.imu), true)}
+            </> : riga(`Aliquota ${String(s.aliquota).replace('.', ',')}‰`, euro(r.imu), true)}
           </section>
           <section className="card calc-box">
             <h3 className="calc-h">Dettaglio locazione</h3>

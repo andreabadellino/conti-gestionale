@@ -61,7 +61,7 @@ export function cercaTutto(d: AppData, q: string, perGruppo = 5): Risultato[] {
   };
   const L = d.loc;
   for (const p of rubrica(d))
-    prova('persona', p.chiave, p.nome, [ruoliPersona(p).join(', '), p.tel].filter(Boolean).join(' · '), p.doc, p.email, p.residenza);
+    prova('persona', p.chiave, p.nome, [ruoliPersona(p).join(', '), p.tel].filter(Boolean).join(' · '), p.doc, ...p.telefoni, ...p.emails, p.residenza);
   for (const c of d.cv)
     prova('cv', c.id, `${c.rif} · ${etichettaCv(c)}`, c.parti.map(x => x.nome).filter(Boolean).join(', ') || 'Parti da indicare', c.agente, c.rogito.notaio, c.immobile.tipologia);
   for (const c of L.contratti) {

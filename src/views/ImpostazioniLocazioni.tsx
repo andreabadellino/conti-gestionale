@@ -20,7 +20,7 @@ function Switch({ on, onChange, label }: { on: boolean; onChange: (v: boolean) =
   );
 }
 
-const GRIGLIA_ALIQUOTE = 'minmax(0,1fr) 110px 130px 96px';
+const GRIGLIA_ALIQUOTE = 'minmax(0,1fr) 110px 130px 150px 96px';
 
 export function ImpostazioniLocazioni({ ctx }: { ctx: Ctx }) {
   const { data, today } = ctx;
@@ -201,13 +201,14 @@ export function ImpostazioniLocazioni({ ctx }: { ctx: Ctx }) {
       <section className="section">
         <div className="stack" style={{ gap: 4 }}>
           <h2 className="h2">{'Locazioni — Aliquote IMU'}</h2>
-          <span className="note">{"Aliquota «altri fabbricati» per comune e anno (‰). Usata per stimare l'IMU degli immobili; con più anni per lo stesso comune vale il più recente. Le aliquote 2026 proposte vengono dai prospetti ufficiali del Dipartimento delle Finanze; alcuni comuni hanno aliquote ridotte per gli alloggi a canone concordato (Bra 5,5‰, Alba 5,3‰)."}</span>
+          <span className="note">{"Aliquota «altri fabbricati» per comune e anno (‰). Usata per stimare l'IMU degli immobili; con più anni per lo stesso comune vale il più recente. Le aliquote 2026 proposte vengono dai prospetti ufficiali del Dipartimento delle Finanze; nella colonna «Concordato» l'eventuale aliquota agevolata per le abitazioni locate a canone concordato (Bra 5,5‰, Alba 5,3‰; vuota = la stessa). Per i contratti concordati la stima applica anche la riduzione di legge del 25%."}</span>
         </div>
         <div className="card">
           <div className="thead plain" style={{ gridTemplateColumns: GRIGLIA_ALIQUOTE, padding: '10px 20px' }}>
             <span>{'Comune'}</span>
             <span>{'Anno'}</span>
             <span>{'Aliquota ‰'}</span>
+            <span>{'Concordato ‰'}</span>
             <span />
           </div>
           {cfg.aliquoteImu.map((a, i) => (
@@ -215,6 +216,7 @@ export function ImpostazioniLocazioni({ ctx }: { ctx: Ctx }) {
               <input className="input h36" value={a.comune} onChange={(e) => aggiornaAliquota(i, { comune: e.target.value })} placeholder="Comune" />
               <Num value={a.anno} onChange={(n) => aggiornaAliquota(i, { anno: Math.round(n ?? 0) })} />
               <Num value={a.aliquota} onChange={(n) => aggiornaAliquota(i, { aliquota: n ?? 0 })} />
+              <Num value={a.concordato} onChange={(n) => aggiornaAliquota(i, { concordato: n })} opzionale placeholder="Come ordinaria" />
               <Sposta i={i} n={cfg.aliquoteImu.length} nome={a.comune} onSposta={delta => salva({ aliquoteImu: sposta(cfg.aliquoteImu, i, delta) }, false)}>
                 <button className="icon-btn" aria-label="Rimuovi aliquota" onClick={() => salva({ aliquoteImu: cfg.aliquoteImu.filter((_, j) => j !== i) }, false)}>
                   <Trash size={15} strokeWidth={1.5} />
@@ -223,7 +225,7 @@ export function ImpostazioniLocazioni({ ctx }: { ctx: Ctx }) {
             </div>
           ))}
           <div className="set-foot">
-            <button className="btn btn-secondary md" onClick={() => salva({ aliquoteImu: [...cfg.aliquoteImu, { comune: '', anno: +today.slice(0, 4), aliquota: 10.6 }] }, false)}>
+            <button className="btn btn-secondary md" onClick={() => salva({ aliquoteImu: [...cfg.aliquoteImu, { comune: '', anno: +today.slice(0, 4), aliquota: 10.6, concordato: null }] }, false)}>
               <Plus size={16} strokeWidth={1.5} />
               {'Aggiungi aliquota'}
             </button>

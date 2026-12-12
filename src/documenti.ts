@@ -119,18 +119,24 @@ export interface DatiCalcolo {
   cedolareAliq: number;
   copie: number;
   pagine: number;
+  /** Abitazione locata a canone concordato: IMU ridotta del 25%. */
+  concordato?: boolean;
 }
+/** Riduzione di legge dell'IMU per le abitazioni locate a canone concordato (art. 1, c. 760, L. 160/2019). */
+export const RIDUZIONE_IMU_CONCORDATO = 0.25;
 /** IMU (rendita × 1,05 × moltiplicatore × aliquota ‰) e imposte sulla locazione. */
 export function calcolaImposte(d: DatiCalcolo, P: ParametriFiscali = PARAMETRI_DEFAULT) {
   const molt = moltiplicatore(d.categoria) ?? 160;
   const base = d.rc * 1.05 * molt;
-  const imu = (base * d.aliquota) / 1000;
+  const imuPiena = (base * d.aliquota) / 1000;
+  const riduzione = d.concordato ? imuPiena * RIDUZIONE_IMU_CONCORDATO : 0;
+  const imu = imuPiena - riduzione;
   const cedolare = (d.canoneAnnuo * d.cedolareAliq) / 100;
   // prima annualità: arrotondata all'euro, con il minimo
   const registro = d.canoneAnnuo > 0 ? Math.max(arrotondaEuro((d.canoneAnnuo * P.registro.abitativo) / 100), P.registro.minimo) : 0;
   const bollo = P.registro.bolloFoglio * Math.max(0, Math.round(d.copie)) * Math.max(1, Math.ceil(Math.max(0, d.pagine) / P.registro.facciateFoglio));
   const locazione = d.regime === 'cedolare' ? cedolare : registro + bollo;
-  return { molt, base, imu, cedolare, registro, bollo, locazione, totale: imu + locazione };
+  return { molt, base, imuPiena, riduzione, imu, cedolare, registro, bollo, locazione, totale: imu + locazione };
 }
 /** Ripartizione per comproprietario: IMU, canone imputato e cedolare in proporzione alla quota. */
 export function ripartisciImposte(quote: { nome: string; quota: number }[], d: DatiCalcolo) {

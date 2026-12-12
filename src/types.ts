@@ -215,7 +215,17 @@ export interface ProgettiCfg {
 // ---------- Locazioni ----------
 
 export type TipoSoggetto = 'Persona fisica' | 'Società';
-export interface Soggetto {
+/**
+ * Dati anagrafici aggiuntivi gestiti dalla rubrica: cognome e nome separati (persone fisiche) e
+ * recapiti oltre al primo (`tel`/`email` restano il recapito principale).
+ */
+export interface ContattiExtra {
+  cognome?: string;
+  nomeProprio?: string;
+  altriTel?: string[];
+  altreEmail?: string[];
+}
+export interface Soggetto extends ContattiExtra {
   id: string;
   nome: string;
   tipo: TipoSoggetto;
@@ -376,7 +386,8 @@ export interface LocazioniCfg {
   tipiContratto: string[];
   adempimenti: { key: string; label: string }[];
   classiEnergetiche: string[];
-  aliquoteImu: { comune: string; anno: number; aliquota: number }[];
+  /** Aliquote IMU (‰) per comune e anno; `concordato` = aliquota per le abitazioni locate a canone concordato (null = la stessa). */
+  aliquoteImu: { comune: string; anno: number; aliquota: number; concordato: number | null }[];
   /** Giorni entro cui registrare un nuovo contratto. */
   giorniRegistrazione: number;
   /** Alla chiusura di un'annualità (imposta di registro, ISTAT) crea quella dell'anno successivo. */
@@ -400,7 +411,7 @@ export interface LocazioniCfg {
 
 export type StatoCv = 'attiva' | 'conclusa' | 'persa' | 'ritirata';
 export type StatoDoc = 'mancante' | 'richiesto' | 'ricevuto' | 'non_necessario';
-export interface ParteCv {
+export interface ParteCv extends ContattiExtra {
   id: string;
   ruolo: 'venditore' | 'acquirente';
   nome: string;

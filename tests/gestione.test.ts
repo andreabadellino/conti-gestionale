@@ -217,14 +217,35 @@ describe('deposito cauzionale', () => {
 describe('aliquote IMU', () => {
   it('aggiorna per comune e anno senza toccare le altre righe', async () => {
     const { aggiornaAliquote, ALIQUOTE_IMU_ZONA, aliquotaComune, locCfgDefault } = await import('../src/locazioni');
-    const attuali = [{ comune: 'bra', anno: 2026, aliquota: 10.6 }, { comune: 'Bra', anno: 2025, aliquota: 9.4 }, { comune: 'Pollenzo', anno: 2026, aliquota: 7 }];
+    const attuali = [{ comune: 'bra', anno: 2026, aliquota: 10.6, concordato: null }, { comune: 'Bra', anno: 2025, aliquota: 9.4, concordato: null }, { comune: 'Pollenzo', anno: 2026, aliquota: 7, concordato: null }];
     const r = aggiornaAliquote(attuali, ALIQUOTE_IMU_ZONA);
     expect(r.cambiate).toBe(1);
     expect(r.aggiunte).toBe(ALIQUOTE_IMU_ZONA.length - 1);
-    expect(r.aliquote.slice(0, 3)).toEqual([{ comune: 'bra', anno: 2026, aliquota: 10 }, attuali[1], attuali[2]]);
+    expect(r.aliquote.slice(0, 3)).toEqual([{ comune: 'bra', anno: 2026, aliquota: 10, concordato: 5.5 }, attuali[1], attuali[2]]);
     expect(aggiornaAliquote(r.aliquote, ALIQUOTE_IMU_ZONA)).toMatchObject({ cambiate: 0, aggiunte: 0 });
     const cfg = { ...locCfgDefault(), aliquoteImu: r.aliquote };
     expect(aliquotaComune(cfg, 'Bra')).toBe(10);
     expect(aliquotaComune(cfg, 'Alba')).toBe(9.4);
+    expect(aliquotaComune(cfg, 'Alba', true)).toBe(5.3);
+    expect(aliquotaComune(cfg, 'Cherasco', true)).toBe(9.5);
+  });
+  it('canone concordato: aliquota agevolata e riduzione del 25%', async () => {
+    const { imuImmobile, locCfgDefault } = await import('../src/locazioni');
+    const { calcolaImposte } = await import('../src/documenti');
+    const cfg = locCfgDefault();
+    const imm = { id: 'i1', comune: 'Bra', categoria: 'A/2', tipologia: 'Appartamento', rc: 500 } as never;
+    const contratto = (concordato: boolean, stato = 'attivo') => ({ id: 'c1', immobileId: 'i1', stato, tipo: '4+4', registro: { tipo: 'abitativo', concordato, unica: false } }) as never;
+    const base = 500 * 1.05 * 160;
+    expect(imuImmobile(imm, cfg)!.imu).toBeCloseTo(base * 10 / 1000, 2);
+    expect(imuImmobile(imm, cfg, contratto(false))!.concordato).toBe(false);
+    const c = imuImmobile(imm, cfg, contratto(true))!;
+    expect(c).toMatchObject({ aliquota: 5.5, concordato: true });
+    expect(c.imu).toBeCloseTo(base * 5.5 / 1000 * 0.75, 2);
+    expect(imuImmobile(imm, cfg, contratto(true, 'cessato'))!.aliquota).toBe(10);
+    const d = { rc: 500, categoria: 'A/2', aliquota: 5.5, canoneAnnuo: 0, regime: 'cedolare' as const, cedolareAliq: 10, copie: 2, pagine: 4 };
+    const r = calcolaImposte({ ...d, concordato: true });
+    expect(r.imuPiena).toBeCloseTo(base * 5.5 / 1000, 2);
+    expect(r.imu).toBeCloseTo(r.imuPiena * 0.75, 2);
+    expect(calcolaImposte(d).riduzione).toBe(0);
   });
 });
