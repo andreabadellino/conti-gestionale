@@ -1,4 +1,6 @@
 // Compravendite: vista Trattative (colonne per gruppo di fasi o elenco) e scheda della trattativa.
+import { mancanzeCv } from '../completezza';
+import { FiltroDaCompletare, RigaMancanze } from './LocElenchi';
 import { useState, type DragEvent, type ReactNode } from 'react';
 import { ArrowLeft, Calculator, Check, ChevronRight, FilePenLine, FilePlusCorner, FileText, LayoutGrid, List, Paperclip, Pencil, Plus, Trash, Undo2, X } from 'lucide-react';
 import type { Ctx } from '../App';
@@ -20,7 +22,7 @@ import { AttivitaCollegate } from './AttivitaPratica';
 type Fiscale = NonNullable<Compravendita['fiscale']>;
 type EsitoVisita = VisitaCv['esito'];
 type EsitoProposta = PropostaCv['esito'];
-interface FiltriCv { vista: 'colonne' | 'elenco'; agente: string; chiuse: boolean }
+interface FiltriCv { vista: 'colonne' | 'elenco'; agente: string; chiuse: boolean; incompleti: boolean }
 interface ScadenzaCv { c: Compravendita; data: string; titolo: string; tipo: string }
 interface GruppoFasi { nome: string; fasi: { key: string; label: string; gruppo: string }[] }
 
@@ -56,7 +58,7 @@ const coloreGiorni = (n: number): string => {
 export function CvTrattative({ ctx }: { ctx: Ctx }) {
   const { data, today } = ctx;
   const cfg = data.cvCfg;
-  const [filtri, setFiltri] = usePersistente<FiltriCv>('filtri-cv', { vista: 'colonne', agente: '', chiuse: false });
+  const [filtri, setFiltri] = usePersistente<FiltriCv>('filtri-cv', { vista: 'colonne', agente: '', chiuse: false, incompleti: false });
   const [cerca, setCerca] = useState('');
   const [trascinata, setTrascinata] = useState<string | null>(null);
   const [sopra, setSopra] = useState<string | null>(null);
@@ -64,6 +66,7 @@ export function CvTrattative({ ctx }: { ctx: Ctx }) {
   const visibili = data.cv.filter(c =>
     (filtri.chiuse || c.stato === 'attiva' || (c.stato === 'conclusa' && days(c.date[c.fase] || today, today) <= 30))
     && (!filtri.agente || c.agente === filtri.agente)
+    && (!filtri.incompleti || mancanzeCv(c).length > 0)
     && (!q || [etichettaCv(c), c.rif, nomiParti(c, 'venditore', ''), nomiParti(c, 'acquirente', ''), c.immobile.tipologia].join(' ').toLowerCase().includes(q)));
   const attive = data.cv.filter(c => c.stato === 'attiva');
   const scadenze: ScadenzaCv[] = scadenzeCv(data.cv, cfg, today);
@@ -114,6 +117,7 @@ export function CvTrattative({ ctx }: { ctx: Ctx }) {
             ? <span className="cv-chip rosso" title={mancanti.map((d: DocumentoCv) => d.nome).join('\n')}>{mancanti.length}{' doc. mancanti'}</span>
             : <span className="cv-chip verde"><Check size={11} strokeWidth={2.5} />{'Documenti ok'}</span>)}
         </div>
+        {filtri.incompleti && <div className="rb-ruoli">{mancanzeCv(c).map(x => <span key={x} className="rb-ruolo rb-manca">{x}</span>)}</div>}
         {(scad || daSollecitare > 0) && c.stato === 'attiva' && (
           <div className="cv-card-foot">
             {scad && <span style={{ color: coloreGiorni(gg) }}>{TIPO_SCADENZA[scad.tipo]}{' '}{fmtD(scad.data).slice(0, 5)}{' · '}{traGiorni(gg)}</span>}
@@ -154,6 +158,7 @@ export function CvTrattative({ ctx }: { ctx: Ctx }) {
           </select>
         )}
         <label className="check"><input type="checkbox" checked={filtri.chiuse} onChange={e => setFiltri({ ...filtri, chiuse: e.target.checked })} />{'Mostra anche concluse, perse e ritirate'}</label>
+        <FiltroDaCompletare attivo={filtri.incompleti} n={attive.filter(c => mancanzeCv(c).length).length} onClick={() => setFiltri({ ...filtri, incompleti: !filtri.incompleti })} />
         <div className="seg-soft" style={{ marginLeft: 'auto' }}>
           <button className={filtri.vista === 'colonne' ? 'on' : ''} onClick={() => setFiltri({ ...filtri, vista: 'colonne' })}><LayoutGrid size={14} strokeWidth={1.5} />{'Colonne'}</button>
           <button className={filtri.vista === 'elenco' ? 'on' : ''} onClick={() => setFiltri({ ...filtri, vista: 'elenco' })}><List size={14} strokeWidth={1.5} />{'Elenco'}</button>
@@ -222,6 +227,7 @@ export function CvTrattative({ ctx }: { ctx: Ctx }) {
                   <span className="r">{prezzoCv(c) ? fmtE(prezzoCv(c)!) : '—'}</span>
                   <span>{c.stato === 'attiva' ? (mancanti.length ? <span className="cv-chip rosso">{mancanti.length}{' mancanti'}</span> : <span className="cv-chip verde">{'ok'}</span>) : '—'}</span>
                   <span className="small" style={{ color: scad ? coloreGiorni(days(today, scad.data)) : undefined }}>{scad ? `${fmtD(scad.data)} · ${scad.titolo.split(' — ')[0]}` : '—'}</span>
+                  {filtri.incompleti && <RigaMancanze xs={mancanzeCv(c)} />}
                 </div>
               );
             })}
