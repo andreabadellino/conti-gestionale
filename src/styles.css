@@ -4693,3 +4693,128 @@ button {
 .cg-tot { display: grid; grid-template-columns: minmax(0, 1fr) 130px; gap: 10px 8px; align-items: center; padding: 12px 0 4px; border-top: var(--border-hairline); }
 .cg-tot b { text-align: right; font-weight: 500; padding-right: 12px; }
 .ad-oltre { display: flex; gap: 10px; align-items: center; justify-content: center; padding: 14px 20px; border-top: var(--border-hairline); }
+
+/* ---------- Ricerca globale (Ctrl+K) ---------- */
+.nav-cerca {
+  width: 100%;
+  height: 36px;
+  margin: -8px 0 14px;
+  padding: 0 10px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: var(--paper-0);
+  border: 1px solid #1a17141f;
+  border-radius: 4px;
+  color: var(--ink-500);
+  font-size: 14px;
+  cursor: pointer;
+  flex: none;
+}
+.nav-cerca span { flex: 1; text-align: left; }
+.nav-cerca:hover { border-color: #1a171440; color: var(--ink-700); }
+.nav-cerca kbd, .cg-q kbd {
+  font: 500 11px/1 var(--font-mono, monospace);
+  color: var(--ink-500);
+  border: 1px solid #1a17141f;
+  border-radius: 3px;
+  padding: 3px 5px;
+  background: var(--paper-50);
+}
+.cg-overlay { align-items: flex-start; padding-top: 12vh; z-index: 40; }
+.cg {
+  width: 100%;
+  max-width: 640px;
+  background: var(--paper-0);
+  border-radius: 8px;
+  box-shadow: var(--shadow-3);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  max-height: 70vh;
+}
+.cg-q {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 16px;
+  height: 56px;
+  border-bottom: 1px solid #1a171414;
+  color: var(--ink-500);
+}
+.cg-q input {
+  flex: 1;
+  border: 0;
+  outline: 0;
+  background: none;
+  font-size: 16px;
+  color: var(--ink-900);
+}
+.cg-lista { overflow: auto; padding: 6px 0 8px; }
+.cg-gruppo {
+  font-size: 11px;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  color: var(--ink-500);
+  padding: 10px 16px 4px;
+}
+.cg-voce {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 16px;
+  cursor: pointer;
+}
+.cg-voce.hi { background: var(--paper-100, #f1ece3); }
+.cg-ic { color: var(--ink-500); display: flex; flex: none; }
+.cg-testo { display: flex; flex-direction: column; min-width: 0; font-size: 14px; color: var(--ink-900); }
+.cg-testo small { font-size: 12px; color: var(--ink-500); }
+.cg-vuoto { padding: 18px 16px; font-size: 14px; color: var(--ink-500); }
+
+/* ---------- Rubrica ---------- */
+.rb-ruoli { display: flex; flex-wrap: wrap; gap: 4px; }
+.rb-ruolo {
+  font-size: 11.5px;
+  padding: 2px 7px;
+  border-radius: 10px;
+  background: var(--paper-100, #f1ece3);
+  color: var(--ink-700);
+}
+.nome-sugg {
+  position: fixed;
+  z-index: 70;
+  background: var(--paper-0);
+  border: 1px solid #1a17141f;
+  border-radius: 6px;
+  box-shadow: var(--shadow-3);
+  padding: 4px 0;
+  max-height: 280px;
+  overflow: auto;
+}
+.nome-sugg-h { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-500); padding: 6px 12px 4px; }
+.nome-sugg button {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  width: 100%;
+  border: 0;
+  background: none;
+  padding: 7px 12px;
+  cursor: pointer;
+  text-align: left;
+  font-size: 14px;
+  color: var(--ink-900);
+}
+.nome-sugg button small { font-size: 12px; color: var(--ink-500); }
+.nome-sugg button.hi { background: var(--paper-100, #f1ece3); }
+
+/* ---------- Aggiornamenti ---------- */
+.modal.agg { max-width: 560px; }
+.agg-note { max-height: 300px; overflow: auto; font-size: 14px; color: var(--ink-800); line-height: 1.5; }
+.agg-note h4 { font-size: 14px; font-weight: 600; margin: 10px 0 4px; }
+.agg-note p { margin: 0 0 6px; }
+.agg-note ul { margin: 0 0 8px; padding-left: 20px; }
+.agg-note li { margin: 2px 0; }
+.agg-barra { position: relative; height: 26px; border-radius: 4px; background: var(--paper-100); overflow: hidden; }
+.agg-barra i { position: absolute; inset: 0 auto 0 0; background: var(--bosco-600); opacity: .25; transition: width .2s; }
+.agg-barra span { position: relative; font-size: 13px; line-height: 26px; padding-left: 10px; color: var(--ink-800); }

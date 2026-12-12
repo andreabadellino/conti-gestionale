@@ -1,5 +1,6 @@
 // Locazioni · schede di dettaglio: contratto, immobile, proprietario/inquilino.
 import { useState } from 'react';
+import { rubrica, ruoliPersona } from '../rubrica';
 import type { ReactNode } from 'react';
 import { ArrowLeft, Calculator, CalendarPlus, FilePenLine, FilePlusCorner, FileText, Paperclip, Pencil, Plus, Printer, Receipt, Trash } from 'lucide-react';
 import type { Ctx, View } from '../App';
@@ -396,6 +397,7 @@ export function SchedaSoggetto({ ctx, kind, s }: { ctx: Ctx; kind: 'proprietario
     : loc.contratti.filter(c => haInquilino(c, s.id));
   contratti.sort(perStatoEInizio);
   const attivi = contratti.filter(c => c.stato === 'attivo').length;
+  const persona = rubrica(data).find(p => p.fonti.some(f => f.k === kind && f.id === s.id));
   const adempimentiAperti: AdRef[] = contratti.filter(c => c.stato === 'attivo').flatMap(c => {
     const cx = contesto(loc, c);
     return c.adempimenti.filter(a => a.stato !== 'completato').map(a => ({ a, c, ...cx }));
@@ -423,6 +425,12 @@ export function SchedaSoggetto({ ctx, kind, s }: { ctx: Ctx; kind: 'proprietario
             ? `${immobili.length === 1 ? '1 immobile' : `${immobili.length} immobili`} · ${attivi} contratti attivi`
             : `${attivi} contratti attivi · ${contratti.length} in totale`}
         </span>
+        {persona && persona.fonti.length > 1 && (
+          <span className="small muted" style={{ marginTop: 6 }}>
+            {'Compare anche come '}{ruoliPersona(persona).filter(r => r !== (proprietario ? 'Proprietario' : 'Inquilino')).join(', ').toLowerCase() || (proprietario ? 'proprietario' : 'inquilino') + ' in un\'altra scheda'}{' · '}
+            <button className="link" onClick={() => ctx.apriPersona(persona.chiave)}>Apri nella rubrica</button>
+          </span>
+        )}
       </div>
 
       <section className="card" style={{ padding: '20px 24px' }}>

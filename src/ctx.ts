@@ -12,7 +12,7 @@ export type View =
   | 'att-oggi' | 'att-prossimi' | 'att-riepilogo' | 'att-lista' | 'att-kanban' | 'prog-portafoglio' | 'prog-scheda'
   | 'calendario' | 'loc-adempimenti' | 'loc-contratti' | 'loc-immobili' | 'loc-anagrafiche' | 'loc-scheda'
   | 'calcolatrice' | 'loc-documento' | 'loc-importa' | 'loc-istat' | 'loc-incassi' | 'loc-report' | 'assistente'
-  | 'cv-trattative' | 'cv-scheda' | 'cv-documento';
+  | 'cv-trattative' | 'cv-scheda' | 'cv-documento' | 'rubrica';
 
 export interface MutateOpts {
   /** Messaggio mostrato dopo il salvataggio. */
@@ -39,6 +39,12 @@ export interface Ctx {
   aggiuntaRapida: (base?: Partial<Attivita>) => void;
   /** Attività aperta nel pannello laterale. */
   attSel: string | null;
+  /** Apre la scheda di una persona della rubrica (chiave dell'indice). */
+  apriPersona: (chiave: string) => void;
+  /** Mostra l'avviso di una nuova versione del programma. */
+  mostraAggiornamento: (a: import('./api').Aggiornamento) => void;
+  /** Apre la ricerca globale (Ctrl+K). */
+  cerca: () => void;
   vaiA: (v: View) => void;
   /** Stampa un elenco o un prospetto già preparato. */
   stampaElenco: (e: ElencoStampa) => void;

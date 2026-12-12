@@ -30,17 +30,43 @@ VIAddVersionKey /LANG=1040 "LegalCopyright" "© 2026 Conti Immobiliare"
 VIAddVersionKey /LANG=1040 "FileVersion" "${VERSIONE}"
 VIAddVersionKey /LANG=1040 "ProductVersion" "${VERSIONE}"
 
+; Con /AGGIORNA (avvio dal programma stesso) salta la scelta della cartella, installa e riapre il programma.
+Var Aggiorna
+
 !define MUI_ICON "build/icon.ico"
 !define MUI_UNICON "build/icon.ico"
 !define MUI_ABORTWARNING
 !define MUI_FINISHPAGE_RUN "$INSTDIR\${EXE}"
 !define MUI_FINISHPAGE_RUN_TEXT "Avvia ${NOME}"
+!define MUI_PAGE_CUSTOMFUNCTION_PRE SaltaSeAggiorna
 !insertmacro MUI_PAGE_DIRECTORY
 !insertmacro MUI_PAGE_INSTFILES
+!define MUI_PAGE_CUSTOMFUNCTION_PRE RiapriSeAggiorna
 !insertmacro MUI_PAGE_FINISH
 !insertmacro MUI_UNPAGE_CONFIRM
 !insertmacro MUI_UNPAGE_INSTFILES
 !insertmacro MUI_LANGUAGE "Italian"
+
+Function .onInit
+  StrCpy $Aggiorna 0
+  ${GetParameters} $0
+  ClearErrors
+  ${GetOptions} $0 "/AGGIORNA" $1
+  IfErrors +2
+  StrCpy $Aggiorna 1
+FunctionEnd
+
+Function SaltaSeAggiorna
+  StrCmp $Aggiorna 1 0 +2
+  Abort
+FunctionEnd
+
+; aggiornamento: al posto della pagina finale riapre subito il programma
+Function RiapriSeAggiorna
+  StrCmp $Aggiorna 1 0 +3
+  Exec '"$INSTDIR\${EXE}"'
+  Abort
+FunctionEnd
 
 ; Chiude il programma se è aperto (anche quello nascosto nell'area di notifica)
 !macro ChiudiProgramma

@@ -1,0 +1,129 @@
+import { describe, expect, it } from 'vitest';
+import { normalizzaDati } from '../src/api';
+import { normalizza, normalizzaLoc } from '../src/locazioni';
+import { normalizzaCv } from '../src/compravendite';
+import { aggiornaPersona, chiaveDoc, chiaveNome, chiavePersona, rubrica, suggerisci } from '../src/rubrica';
+import { cercaTutto, punteggio } from '../src/ricerca';
+import type { AppData, Pratica } from '../src/types';
+
+// dati sintetici
+const CF_ROSSI = 'RSSMRA70A01B111X';
+const pratica = (id: string, nomi: string[]): Pratica => ({
+  id, rif: `P ${id}`, tipo: 'Compravendita', immobile: 'Via Garibaldi 3, Bra', agente: '', aperta: '2026-01-10',
+  parti: nomi.map((nome, i) => ({ ruolo: i ? 'Acquirente' : 'Venditore', nome, prov: 1000, perc: null, rate: [] })),
+});
+const archivio = (): AppData => normalizzaDati({
+  loc: {
+    ...normalizzaLoc({}),
+    proprietari: [normalizza.soggetto({ id: 'p1', nome: 'Rossi Mario', doc: CF_ROSSI, tel: '333 1111111' })],
+    inquilini: [normalizza.soggetto({ id: 'i1', nome: 'Verdi Laura', email: 'laura@example.com' })],
+    immobili: [normalizza.immobile({ id: 'm1', indirizzo: 'Via Vittorio Emanuele', civico: '12', comune: 'Bra', proprietari: [{ id: 'p1', quota: 100 }] })],
+    contratti: [normalizza.contratto({ id: 'c1', rif: 'Rif. 7', immobileId: 'm1', inquilini: ['i1'], stato: 'attivo', inizio: '2026-01-01', scadenza: '2029-12-31' })],
+  },
+  cv: [normalizzaCv({
+    id: 'v1', rif: 'CV 003', immobile: { indirizzo: 'Via Garibaldi', civico: '3', comune: 'Bra' },
+    parti: [
+      { id: 'x1', ruolo: 'venditore', nome: 'Mario Rossi', tipo: 'Persona fisica', doc: '', tel: '', email: 'mario@example.com', residenza: '', quota: 100 },
+      { id: 'x2', ruolo: 'acquirente', nome: 'Neri Paolo', tipo: 'Persona fisica', doc: 'NRIPLA80B02B111Y', tel: '', email: '', residenza: 'Alba', quota: null },
+    ],
+  })],
+  pratiche: [pratica('1', ['Rossi Mario', 'Neri Paolo'])],
+});
+
+describe('rubrica', () => {
+  it('chiavi normalizzate', () => {
+    expect(chiaveNome('Rossi  Mario')).toBe(chiaveNome('mario rossi'));
+    expect(chiaveNome('Nicolò D\'Amico')).toBe('amico d nicolo');
+    expect(chiaveDoc(' rssmra70a01b111x ')).toBe(CF_ROSSI);
+    expect(chiaveDoc('IT01234567890')).toBe('01234567890');
+    expect(chiaveDoc('123')).toBe('');
+    expect(chiaveDoc('C.F. ' + CF_ROSSI)).toBe(CF_ROSSI);
+    expect(chiaveDoc('P. IVA 01234567890')).toBe('01234567890');
+    expect(chiaveDoc('Codice fiscale: ' + CF_ROSSI)).toBe(CF_ROSSI);
+  });
+
+  it('unisce la stessa persona dalle varie sezioni', () => {
+    const r = rubrica(archivio());
+    const rossi = r.find(p => p.nome === 'Rossi Mario');
+    expect(rossi?.chiave).toBe('d:' + CF_ROSSI);
+    // anagrafica (con CF) + parte della compravendita (solo nome) + parte della pratica
+    expect(rossi?.fonti.map(f => f.k).sort()).toEqual(['cv', 'pratica', 'proprietario']);
+    // i dati mancanti nell'anagrafica vengono dalle altre schede
+    expect(rossi?.tel).toBe('333 1111111');
+    expect(rossi?.email).toBe('mario@example.com');
+    const neri = r.find(p => p.nome === 'Neri Paolo');
+    expect(neri?.fonti.length).toBe(2);
+    expect(r.length).toBe(3);
+  });
+
+  it('non unisce omonimi con codici fiscali diversi', () => {
+    const d = archivio();
+    d.loc.inquilini.push(normalizza.soggetto({ id: 'i2', nome: 'Mario Rossi', doc: 'RSSMRA90C03B111Z' }));
+    const r = rubrica(d).filter(p => chiaveNome(p.nome) === chiaveNome('Mario Rossi'));
+    // due persone con CF diversi; le occorrenze senza CF restano a parte (nome ambiguo)
+    expect(r.map(p => p.chiave).sort()).toEqual(['d:' + CF_ROSSI, 'd:RSSMRA90C03B111Z', 'n:mario rossi']);
+  });
+
+  it('propaga le modifiche in tutte le schede', () => {
+    const d = archivio();
+    const rossi = rubrica(d).find(p => p.chiave === 'd:' + CF_ROSSI)!;
+    const nuovo = { nome: 'Rossi Mario', tipo: rossi.tipo, doc: CF_ROSSI, tel: '340 2222222', email: 'm.rossi@example.com', residenza: 'Bra, via Roma 1', note: 'cliente storico' };
+    const x = aggiornaPersona(d, rossi.fonti, nuovo);
+    expect(x.loc.proprietari[0]).toMatchObject({ tel: '340 2222222', email: 'm.rossi@example.com', note: 'cliente storico' });
+    expect(x.cv[0].parti[0]).toMatchObject({ nome: 'Rossi Mario', doc: CF_ROSSI, tel: '340 2222222', residenza: 'Bra, via Roma 1' });
+    expect(x.cv[0].parti[1].nome).toBe('Neri Paolo');
+    expect(x.pratiche[0].parti.map(p => p.nome)).toEqual(['Rossi Mario', 'Neri Paolo']);
+    expect(x.loc.inquilini).toEqual(d.loc.inquilini);
+    // dopo la modifica resta una sola persona
+    expect(rubrica(x).filter(p => p.nome === 'Rossi Mario').length).toBe(1);
+    expect(chiavePersona(nuovo)).toBe('d:' + CF_ROSSI);
+  });
+
+  it('rinomina anche nelle pratiche', () => {
+    const d = archivio();
+    const neri = rubrica(d).find(p => p.nome === 'Neri Paolo')!;
+    const x = aggiornaPersona(d, neri.fonti, { ...neri, nome: 'Neri Paolo Giovanni' });
+    expect(x.pratiche[0].parti[1].nome).toBe('Neri Paolo Giovanni');
+    expect(x.cv[0].parti[1].nome).toBe('Neri Paolo Giovanni');
+  });
+
+  it('suggerimenti per nome o codice fiscale', () => {
+    const r = rubrica(archivio());
+    expect(suggerisci(r, 'ro').map(p => p.nome)).toEqual(['Rossi Mario']);
+    expect(suggerisci(r, 'paolo ner').map(p => p.nome)).toEqual(['Neri Paolo']);
+    expect(suggerisci(r, 'NRIPLA').length).toBe(1);
+    expect(suggerisci(r, 'r')).toEqual([]);
+  });
+});
+
+describe('ricerca globale', () => {
+  it('punteggio: tutte le parole devono comparire', () => {
+    expect(punteggio(['via', 'roma'], 'Via Roma 1', '')).toBe(6);
+    expect(punteggio(['roma'], 'Piazza', 'via roma')).toBe(1);
+    expect(punteggio(['roma', 'milano'], 'Via Roma', '')).toBe(0);
+  });
+
+  it('trova in tutte le sezioni', () => {
+    const d = archivio();
+    d.attivita.push({ ...d.attivita[0], ...normalizzaDati({ attivita: [{ id: 'a1', title: 'Chiamare Rossi per il rogito', date: '2026-12-20' } as never] }).attivita[0] });
+    const tipi = cercaTutto(d, 'rossi').map(r => r.tipo);
+    expect(tipi).toEqual(expect.arrayContaining(['persona', 'cv', 'contratto', 'immobile', 'pratica', 'attivita']));
+    // per riferimento
+    expect(cercaTutto(d, 'cv 003')[0]).toMatchObject({ tipo: 'cv', id: 'v1' });
+    expect(cercaTutto(d, 'rif. 7')[0]).toMatchObject({ tipo: 'contratto', id: 'c1' });
+    // per codice fiscale
+    expect(cercaTutto(d, CF_ROSSI.toLowerCase())[0]).toMatchObject({ tipo: 'persona' });
+    // senza accenti e per via
+    expect(cercaTutto(d, 'vittorio').some(r => r.tipo === 'immobile')).toBe(true);
+    expect(cercaTutto(d, '   ')).toEqual([]);
+    expect(cercaTutto(d, 'inesistente')).toEqual([]);
+  });
+
+  it('limita i risultati per gruppo', () => {
+    const d = archivio();
+    for (let i = 0; i < 9; i++)
+      d.pratiche.push(pratica('x' + i, ['Bianchi Carla']));
+    expect(cercaTutto(d, 'bianchi').filter(r => r.tipo === 'pratica').length).toBe(5);
+    expect(cercaTutto(d, 'bianchi', 20).filter(r => r.tipo === 'pratica').length).toBe(9);
+  });
+});

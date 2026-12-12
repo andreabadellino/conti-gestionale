@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Briefcase, Calculator, CalendarDays, Handshake, Sparkles, ChevronDown, ChevronRight, FileText, FileUp, KeyRound, LayoutGrid, Folder, Plus, Settings, SquareCheckBig, Zap } from 'lucide-react';
+import { BookUser, Briefcase, Calculator, Search, CalendarDays, Handshake, Sparkles, ChevronDown, ChevronRight, FileText, FileUp, KeyRound, LayoutGrid, Folder, Plus, Settings, SquareCheckBig, Zap } from 'lucide-react';
 import { api, isDesktop } from './api';
 import { days, fmtD, fmtE, praticheAnno, statoVoce, todayISO } from './logic';
 import { addDays, dd, nuovaAttivita as creaAttivitaScad } from './scad';
@@ -43,6 +43,9 @@ import { usePersistente } from './ordinamento';
 import { Calendario } from './views/Calendario';
 import { LocAdempimenti } from './views/LocAdempimenti';
 import { LocAnagrafiche, LocContratti, LocImmobili } from './views/LocElenchi';
+import { Rubrica } from './views/Rubrica';
+import { CercaGlobale } from './views/CercaGlobale';
+import { AvvisoAggiornamento, useAggiornamenti } from './views/Aggiornamento';
 import { SchedaContratto, SchedaImmobile, SchedaSoggetto } from './views/LocScheda';
 import { apriForm, LocForms, type FormLoc, type KindLoc } from './views/LocForm';
 
@@ -98,6 +101,9 @@ export default function App() {
   const [importaN, setImportaN] = useState(0);
   const [locSel, setLocSel] = useState<{ kind: KindLoc; id: string } | null>(null);
   const [cvSel, setCvSel] = useState<string | null>(null);
+  const [personaSel, setPersonaSel] = useState<string | null>(null);
+  const [cercaAperta, setCercaAperta] = useState(false);
+  const [aggiornamento, setAggiornamento] = useAggiornamenti(today);
   const [cvDoc, setCvDoc] = useState<string | undefined>(undefined);
   const [cvEdit, setCvEdit] = useState<{ c: Compravendita; nuovo: boolean } | null>(null);
   const [formLoc, setFormLoc] = useState<FormLoc[]>([]);
@@ -249,6 +255,10 @@ export default function App() {
         e.preventDefault();
         setRapida({});
       }
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setCercaAperta(true);
+      }
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'n' && !document.querySelector('.overlay')) {
         e.preventDefault();
         creaAttivita();
@@ -297,7 +307,16 @@ export default function App() {
     nuovaAttivita: creaAttivita,
     aggiuntaRapida: base => setRapida(base || {}),
     attSel,
-    vaiA: v => go(v),
+    apriPersona: chiave => {
+      setPersonaSel(chiave);
+      go('rubrica');
+    },
+    cerca: () => setCercaAperta(true),
+    mostraAggiornamento: setAggiornamento,
+    vaiA: v => {
+      if (v === 'rubrica') setPersonaSel(null);
+      go(v);
+    },
     stampaElenco: elenco => setStampa({ tipo: 'elenco', elenco }),
     progetti: {
       apri: id => go('prog-scheda', undefined, id),
@@ -547,9 +566,13 @@ export default function App() {
           { icon: <Folder size={16} strokeWidth={1.5} />, label: 'Nuova pratica', azione: nuovaPratica },
           { icon: <Briefcase size={16} strokeWidth={1.5} />, label: 'Nuovo progetto', azione: () => ctx.progetti.nuovo() },
         ]} />
+        <button className="nav-cerca" onClick={() => setCercaAperta(true)} title="Cerca in tutto l'archivio">
+          <Search size={15} strokeWidth={1.5} /><span>Cerca…</span><kbd>Ctrl K</kbd>
+        </button>
         <div className="nav">
           {navBtn('home', <LayoutGrid {...ic} />, 'Dashboard', effView === 'home')}
           {navBtn('calendario', <CalendarDays {...ic} />, 'Calendario', effView === 'calendario')}
+          {navBtn('rubrica', <BookUser {...ic} />, 'Rubrica', effView === 'rubrica')}
           {navBtn('calcolatrice', <Calculator {...ic} />, 'Calcolatrice', effView === 'calcolatrice')}
           {isDesktop && navBtn('assistente', <Sparkles {...ic} />, 'Assistente AI', effView === 'assistente', chat.inCorso && effView !== 'assistente' ? <span className="nav-count">…</span> : null)}
         </div>
@@ -617,6 +640,7 @@ export default function App() {
           {effView === 'loc-contratti' && <LocContratti ctx={ctx} />}
           {effView === 'loc-immobili' && <LocImmobili ctx={ctx} />}
           {effView === 'loc-anagrafiche' && <LocAnagrafiche ctx={ctx} />}
+          {effView === 'rubrica' && <Rubrica ctx={ctx} sel={personaSel} setSel={setPersonaSel} />}
           {effView === 'loc-importa' && <LocImporta key={importaN} ctx={ctx} />}
           {effView === 'loc-istat' && <LocIstat ctx={ctx} />}
           {effView === 'loc-incassi' && <LocIncassi ctx={ctx} />}
@@ -638,6 +662,8 @@ export default function App() {
       {rapida && <AggiuntaRapida ctx={ctx} base={rapida} chiudi={() => setRapida(null)} />}
       {stampa && <AreaStampa tipo={stampa.tipo} progetti={data.progetti} p={data.progetti.find(x => x.id === stampa.id)} today={today} data={data} id={stampa.id} modo={stampa.modo} calcolo={stampa.calcolo} doc={stampa.doc} elenco={stampa.elenco} />}
       {formLoc.length > 0 && <LocForms ctx={ctx} pila={formLoc} setPila={setFormLoc} />}
+      {aggiornamento && <AvvisoAggiornamento a={aggiornamento} data={data} chiudi={() => setAggiornamento(null)} />}
+      {cercaAperta && <CercaGlobale ctx={ctx} chiudi={() => setCercaAperta(false)} />}
       {modal && <ModalHost ctx={ctx} modal={modal} setModal={setModal} />}
       {toastMsg && <div className="toast" role="status">{toastMsg}</div>}
     </div>

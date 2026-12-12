@@ -40,6 +40,17 @@ contextBridge.exposeInMainWorld('api', {
       return () => ipcRenderer.removeListener('ai:evento', h);
     },
   },
+  aggiornamenti: {
+    controlla: () => ipcRenderer.invoke('agg:controlla'),
+    scarica: () => ipcRenderer.invoke('agg:scarica'),
+    installa: () => ipcRenderer.invoke('agg:installa'),
+    pagina: () => ipcRenderer.invoke('agg:pagina'),
+    onProgresso: (cb: (pct: number) => void) => {
+      const h = (_e: IpcRendererEvent, pct: number) => cb(pct);
+      ipcRenderer.on('agg:progresso', h);
+      return () => ipcRenderer.removeListener('agg:progresso', h);
+    },
+  },
   backupAuto: {
     get: () => ipcRenderer.invoke('backupAuto:get'),
     set: (patch: Partial<BackupAuto>) => ipcRenderer.invoke('backupAuto:set', patch),

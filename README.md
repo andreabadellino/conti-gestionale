@@ -4,6 +4,8 @@ Programma interno di Conti Immobiliare (Bra, CN): pratiche e pagamenti, scadenzi
 
 ## Sezioni
 - **Dashboard e Calendario**: scadenze di tutte le sezioni, filtri per sezione.
+- **Ricerca (Ctrl+K)**: una casella che trova persone, compravendite, contratti, immobili, pratiche, progetti e attività e apre la scheda con Invio.
+- **Rubrica**: tutte le persone e società dell'archivio (proprietari, inquilini, parti di compravendite e pratiche) riunite per codice fiscale o nome, con la scheda di ciascuna e tutto ciò che la riguarda; i contatti modificati qui si aggiornano in tutte le schede.
 - **Attività** (prima Scadenziario, unita alla To-do Conti): Oggi, Prossimi giorni, Riepilogo, Liste e Board; liste con sezioni, data facoltativa con ora, ripetizioni, etichette, commenti, sotto-attività, promemoria e notifiche di Windows. Inserimento rapido con il tasto Q («Chiamare Rossi domani alle 9 p1 @telefonate»), modelli di pratica e regole automatiche. In Oggi e Prossimi giorni compaiono anche le scadenze di pagamenti, locazioni e compravendite (in sola lettura).
 - **Compravendite**: trattative per fase (vista a colonne ed elenco), documenti presenti e mancanti con solleciti, visite, proposte d'acquisto, compromesso (registrazione e imposte), provvigioni proposte in Pagamenti, costi per l'acquirente, documenti da stampare.
 - **Locazioni**: contratti, immobili, proprietari (con quote) e inquilini; adempimenti con scadenze fiscali, imposta di registro, ravvedimento, adeguamento ISTAT, stampa unione dei contratti, importazione dei contratti da PDF (anche scansioni, con OCR), allegati.
@@ -11,7 +13,7 @@ Programma interno di Conti Immobiliare (Bra, CN): pratiche e pagamenti, scadenzi
 - **Progetti**: operazioni di acquisto, ristrutturazione e vendita con costi, cantiere, cash flow, scenari e fiscalità della plusvalenza.
 - **Calcolatrice**: imposte annue, registro delle locazioni, ravvedimento, compromesso, imposte d'acquisto, mutuo, interessi legali. I valori normativi si modificano in *Impostazioni › Parametri fiscali*.
 - **Assistente AI** (facoltativo, richiede una chiave API): risponde sui dati, propone inserimenti da confermare, scrive lettere, fa i calcoli.
-- **Automazioni**: backup giornaliero e backup automatico in una cartella, notifiche, adeguamento ISTAT.
+- **Automazioni**: backup giornaliero e backup automatico in una cartella, notifiche, adeguamento ISTAT, avviso e installazione degli aggiornamenti.
 
 ## Dati
 - Archivio: `%APPDATA%\ContiPagamenti\conti-pagamenti.db` (con backup giornaliero nella stessa cartella).
@@ -31,6 +33,12 @@ npm run dist:win   # installer Windows in release/
 Il sorgente originale della versione 2.11.0 è andato perso ed è stato ricostruito a dicembre 2026 dall'installer:
 la logica è stata ricompilata in modo identico all'originale e le schermate sono state confrontate pixel per pixel con quelle della 2.11.0 (37 su 38 identiche, l'ultima differiva solo per il percorso della cartella di prova).
 I file recuperati e il bundle decompilato restano in `recuperato/` come riferimento; la procedura è descritta in `tools/RICOSTRUZIONE.md`.
+
+### 2.14.0
+- Ricerca globale con **Ctrl+K** (o la casella «Cerca…» sotto «Nuovo»): persone, compravendite, contratti, immobili, pratiche, progetti, attività e sezioni del programma; frecce e Invio per aprire.
+- Nuova sezione **Rubrica**: le persone che compaiono in più sezioni sono riunite per codice fiscale/P. IVA o, se manca, per nome (gli omonimi con codici diversi restano separati). La scheda mostra immobili, contratti, compravendite, pratiche e attività aperte collegate; modificando telefono, email, residenza, codice fiscale o nome la modifica viene scritta in tutte le schede (nelle pratiche solo il nome).
+- Scrivendo un nominativo in compravendite, proprietari, inquilini e pratiche compaiono le persone già in archivio: scegliendone una si riportano codice fiscale e contatti.
+- Aggiornamenti: all'avvio e più volte al giorno il programma controlla se è uscita una nuova versione e la propone con le novità; «Scarica e installa» scarica l'installer (verificato), salva una copia dell'archivio, chiude il programma, aggiorna e lo riapre. In Impostazioni › Dati e backup: versione in uso e «Controlla ora».
 
 ### 2.13.0
 - Scadenziario e To-do Conti diventano una sola sezione **Attività**: viste Oggi e Prossimi giorni (7/14/30) con anche le scadenze di pagamenti, locazioni e compravendite in sola lettura (raccolte per sezione quando sono molte), Riepilogo, Liste e Board.

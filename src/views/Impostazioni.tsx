@@ -4,7 +4,7 @@ import type { KeyboardEvent } from 'react';
 import { Plus, UserRound, Wallet } from 'lucide-react';
 import type { Ctx } from '../App';
 import { api, isDesktop } from '../api';
-import type { Api } from '../api';
+import type { Api, EsitoControllo } from '../api';
 import { seedCompravendite } from '../compravendite';
 import { seedLocazioni } from '../locazioni';
 import { TIPI, defConfig, rinominaAgente, rinominaModalita, rinominaVoce, usoAgente, usoModalita } from '../logic';
@@ -345,6 +345,7 @@ export function Impostazioni({ ctx, dbPath, replaceData }: { ctx: Ctx; dbPath: s
           </div>
         </section>
       )}
+      {tab === 'dati' && isDesktop && api.aggiornamenti && <Aggiornamenti ctx={ctx} />}
       {tab === 'dati' && isDesktop && api.backupAuto && <BackupAutomatico ctx={ctx} />}
     </div>
   );
@@ -354,6 +355,47 @@ type ApiBackupAuto = NonNullable<Api['backupAuto']>;
 type StatoBackup = Awaited<ReturnType<ApiBackupAuto['get']>>;
 
 /** Backup automatico in una cartella scelta (OneDrive, Dropbox, disco esterno…). */
+/** Versione in uso e controllo manuale degli aggiornamenti. */
+function Aggiornamenti({ ctx }: { ctx: Ctx }) {
+  const [esito, setEsito] = useState<EsitoControllo | null>(null);
+  const [inCorso, setInCorso] = useState(false);
+  const controlla = async () => {
+    if (!api.aggiornamenti)
+      return;
+    setInCorso(true);
+    const r = await api.aggiornamenti.controlla();
+    setEsito(r);
+    setInCorso(false);
+    if (r.nuovo)
+      ctx.mostraAggiornamento(r.nuovo);
+  };
+  useEffect(() => {
+    void controlla();
+  }, []);
+  return (
+    <section className="section">
+      <div className="stack" style={{ gap: 4 }}>
+        <h2 className="h2">Aggiornamenti</h2>
+        <span className="note">All'avvio e più volte al giorno il programma controlla se è uscita una nuova versione e la propone; l'installazione salva prima una copia dell'archivio.</span>
+      </div>
+      <div className="card">
+        <div className="pref-row">
+          <div className="stack">
+            <span style={{ fontSize: 15 }}>Versione in uso{esito ? ` · ${esito.versione}` : ''}</span>
+            <span className="small muted">
+              {inCorso ? 'Controllo in corso…' : esito?.errore ? esito.errore : esito?.nuovo ? `Disponibile la versione ${esito.nuovo.versione}.` : esito ? 'È installata l\'ultima versione.' : ''}
+            </span>
+          </div>
+          <div style={{ display: 'flex', gap: 8 }}>
+            {esito?.nuovo && <button className="btn btn-primary sm" onClick={() => esito.nuovo && ctx.mostraAggiornamento(esito.nuovo)}>Installa la {esito.nuovo.versione}</button>}
+            <button className="btn btn-secondary sm" disabled={inCorso} onClick={controlla}>Controlla ora</button>
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}
+
 export function BackupAutomatico({ ctx }: { ctx: Ctx }) {
   const [stato, setStato] = useState<StatoBackup | null>(null);
   const [inCorso, setInCorso] = useState(false);

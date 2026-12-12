@@ -1,6 +1,8 @@
 import path from 'node:path';
 import fs from 'node:fs';
-import { BrowserWindow, Menu, Notification, Tray, app, dialog, ipcMain, nativeImage, shell } from 'electron';
+import crypto from 'node:crypto';
+import { spawn } from 'node:child_process';
+import { BrowserWindow, Menu, Notification, Tray, app, dialog, ipcMain, nativeImage, net, shell } from 'electron';
 import { Store } from './store';
 import { agenteVoce, fmtD, pill, rimborsoVoce, statoVoce, todayISO, utileVoce } from '../src/logic';
 import { daNotificare } from '../src/scad';
@@ -11,6 +13,8 @@ import { daNotificareCv } from '../src/compravendite';
 import { backupDovuto, eseguiBackup, normalizzaBackupAuto } from './backupAuto';
 import type { ConfigBackupAuto } from './backupAuto';
 import { Assistente } from './assistente';
+import { URL_ULTIMA, leggiRelease } from './aggiornamenti';
+import type { Aggiornamento } from './aggiornamenti';
 import type { AppData, BackupAuto } from '../src/types';
 const TITLE = 'CONTI Gestionale';
 const NOME = 'CONTI Gestionale';
@@ -233,6 +237,69 @@ function backupAutomatico(forza = false): ConfigBackupAuto {
     n.show();
   }
   return r;
+}
+// ---- Aggiornamenti del programma (release pubblicate su GitHub)
+let aggiornamento: Aggiornamento | null = null;
+let installer: string | null = null;
+async function controllaAggiornamento() {
+  const versione = app.getVersion();
+  try {
+    const r = await net.fetch(URL_ULTIMA, { headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'CONTI-Gestionale' }, cache: 'no-store' });
+    if (r.status === 404)
+      return { versione, nuovo: null };
+    if (!r.ok)
+      return { versione, nuovo: null, errore: `Il server degli aggiornamenti ha risposto con un errore (${r.status}).` };
+    aggiornamento = leggiRelease(await r.json(), versione);
+    return { versione, nuovo: aggiornamento };
+  }
+  catch {
+    return { versione, nuovo: null, errore: 'Impossibile verificare: controllare la connessione a internet.' };
+  }
+}
+/** Scarica l'installer nella cartella temporanea, verificandone l'impronta SHA-256 se pubblicata. */
+async function scaricaAggiornamento(invia: (pct: number) => void): Promise<{ ok: true } | { errore: string }> {
+  const a = aggiornamento;
+  if (!a)
+    return { errore: 'Nessun aggiornamento da scaricare.' };
+  const dest = path.join(app.getPath('temp'), a.file.nome);
+  try {
+    const r = await net.fetch(a.file.url, { headers: { 'User-Agent': 'CONTI-Gestionale' } });
+    if (!r.ok || !r.body)
+      return { errore: `Download non riuscito (${r.status}).` };
+    const totale = Number(r.headers.get('content-length')) || a.file.dimensione;
+    const hash = crypto.createHash('sha256');
+    const out = fs.createWriteStream(dest);
+    const reader = r.body.getReader();
+    let letti = 0;
+    let ultimo = -1;
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done)
+        break;
+      hash.update(value);
+      if (!out.write(value))
+        await new Promise(res => out.once('drain', res));
+      letti += value.length;
+      const pct = totale ? Math.floor(letti / totale * 100) : 0;
+      if (pct !== ultimo) {
+        ultimo = pct;
+        invia(pct);
+      }
+    }
+    await new Promise<void>((res, rej) => out.end((e?: Error | null) => (e ? rej(e) : res())));
+    if ((a.file.dimensione && letti !== a.file.dimensione) || (a.file.sha256 && hash.digest('hex') !== a.file.sha256)) {
+      fs.rmSync(dest, { force: true });
+      return { errore: 'Il file scaricato non è integro: riprovare più tardi.' };
+    }
+    installer = dest;
+    // copia di sicurezza dell'archivio prima di installare
+    store.backupGiornaliero(true);
+    return { ok: true };
+  }
+  catch (e) {
+    fs.rmSync(dest, { force: true });
+    return { errore: `Download non riuscito: ${e instanceof Error ? e.message : e}` };
+  }
 }
 function csv(data: AppData) {
   const today = todayISO();
@@ -457,6 +524,21 @@ function registerIpc() {
   });
   ipcMain.handle('backupAuto:esegui', () => { const r = backupAutomatico(true); return { ...r, esiste: !!r.cartella && fs.existsSync(r.cartella) }; });
   ipcMain.handle('backupAuto:apri', () => shell.openPath(leggiBackupAuto().cartella));
+  ipcMain.handle('agg:controlla', () => controllaAggiornamento());
+  ipcMain.handle('agg:scarica', e => scaricaAggiornamento(pct => {
+    if (!e.sender.isDestroyed())
+      e.sender.send('agg:progresso', pct);
+  }));
+  ipcMain.handle('agg:installa', () => {
+    if (!installer || !fs.existsSync(installer))
+      return false;
+    // l'installer chiude il programma, aggiorna e lo riapre (/AGGIORNA salta le domande)
+    spawn(installer, ['/AGGIORNA'], { detached: true, stdio: 'ignore' }).unref();
+    uscita = true;
+    setTimeout(() => app.quit(), 300);
+    return true;
+  });
+  ipcMain.handle('agg:pagina', () => (aggiornamento ? shell.openExternal(aggiornamento.pagina) : false));
   ipcMain.handle('ai:stato', () => assistente.stato());
   ipcMain.handle('ai:chiave', async (_e, k: string | null) => {
     try {

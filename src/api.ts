@@ -11,6 +11,16 @@ import type { AppData, BackupAuto, LoadResult } from './types';
 /** Chiave dell'archivio nell'anteprima del browser. */
 const STORAGE_KEY = 'conti-pagamenti-dev';
 
+/** Nuova versione pubblicata. */
+export interface Aggiornamento {
+  versione: string;
+  note: string;
+  data: string;
+  pagina: string;
+  file: { nome: string; url: string; dimensione: number; sha256: string };
+}
+export interface EsitoControllo { versione: string; nuovo: Aggiornamento | null; errore?: string }
+
 /** Esito di una scelta di file JSON: annullata (null), file non valido o contenuto letto. */
 export type EsitoJson = null | { error: string } | { json: unknown };
 /** PDF scelto dall'utente. */
@@ -85,6 +95,14 @@ export interface Api {
     onEvento: (cb: (ev: EventoAi) => void) => () => void;
   };
   /** Backup automatico in una cartella (solo desktop). */
+  /** Aggiornamenti del programma (solo nel programma installato). */
+  aggiornamenti?: {
+    controlla: () => Promise<EsitoControllo>;
+    scarica: () => Promise<{ ok: true } | { errore: string }>;
+    installa: () => Promise<boolean>;
+    pagina: () => Promise<unknown>;
+    onProgresso: (cb: (pct: number) => void) => () => void;
+  };
   backupAuto?: {
     get: () => Promise<StatoBackupAuto>;
     set: (patch: Partial<BackupAuto>) => Promise<StatoBackupAuto>;

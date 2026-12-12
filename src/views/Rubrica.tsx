@@ -1,0 +1,204 @@
+// Rubrica: tutte le persone dell'archivio (anagrafiche, compravendite, pratiche) in un unico elenco,
+// con la scheda di ciascuna e la modifica dei contatti propagata a tutte le schede collegate.
+import { useMemo, useState } from 'react';
+import { ArrowLeft, Printer, Search } from 'lucide-react';
+import type { Ctx } from '../App';
+import type { TipoSoggetto } from '../types';
+import { fmtD } from '../logic';
+import { etichettaImmobile, haInquilino, haProprietario } from '../locazioni';
+import { aggiornaPersona, chiavePersona, rubrica, ruoliPersona } from '../rubrica';
+import type { DatiPersona, Persona } from '../rubrica';
+import { usePersistente } from '../ordinamento';
+
+const semplifica = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+const corrisponde = (q: string, ...campi: string[]) => {
+  const parole = semplifica(q).split(/\s+/).filter(Boolean);
+  const t = semplifica(campi.join(' '));
+  return parole.every(p => t.includes(p));
+};
+
+type Filtro = 'tutti' | 'loc' | 'cv' | 'pratiche';
+const FILTRI: [Filtro, string][] = [['tutti', 'Tutti'], ['loc', 'Locazioni'], ['cv', 'Compravendite'], ['pratiche', 'Pratiche']];
+
+export function Rubrica({ ctx, sel, setSel }: { ctx: Ctx; sel: string | null; setSel: (k: string | null) => void }) {
+  const persone = useMemo(() => rubrica(ctx.data), [ctx.data]);
+  const [q, setQ] = useState('');
+  const [filtro, setFiltro] = usePersistente<Filtro>('filtro-rubrica', 'tutti');
+  const persona = sel ? persone.find(p => p.chiave === sel) : undefined;
+  if (persona)
+    return <SchedaPersona key={persona.chiave} ctx={ctx} p={persona} indietro={() => setSel(null)} setSel={setSel} />;
+
+  const righe = persone.filter(p => {
+    if (filtro === 'loc' && !p.fonti.some(f => f.k === 'proprietario' || f.k === 'inquilino'))
+      return false;
+    if (filtro === 'cv' && !p.fonti.some(f => f.k === 'cv'))
+      return false;
+    if (filtro === 'pratiche' && !p.fonti.some(f => f.k === 'pratica'))
+      return false;
+    return !q || corrisponde(q, p.nome, p.doc, p.tel, p.email, p.residenza);
+  });
+  const griglia = { gridTemplateColumns: 'minmax(0,1.3fr) minmax(0,1fr) minmax(0,1.2fr) minmax(0,1.3fr)' };
+  return (
+    <div className="view g24">
+      <header className="page-head">
+        <div className="page-title">
+          <span className="eyebrow">Rubrica</span>
+          <h1 className="h1">Persone</h1>
+          <span style={{ fontSize: 15, color: 'var(--ink-500)' }}>{persone.length} persone e società da locazioni, compravendite e pratiche</span>
+        </div>
+        <button className="btn btn-secondary pg-btn" onClick={() => ctx.stampaElenco({
+          titolo: 'Rubrica', intestazione: [`${righe.length} nominativi${q ? ` · ricerca "${q}"` : ''}`],
+          cols: ['Nominativo', 'C.F. / P. IVA', 'Compare come', 'Telefono', 'Email', 'Residenza / sede'],
+          righe: righe.map(p => [p.nome, p.doc, ruoliPersona(p).join(', '), p.tel, p.email, p.residenza]),
+        })}><Printer size={16} strokeWidth={1.5} />Stampa</button>
+      </header>
+      <div className="pg-tabs" style={{ marginTop: -8 }}>
+        {FILTRI.map(([k, l]) => <button key={k} className={filtro === k ? 'on' : ''} onClick={() => setFiltro(k)}>{l}</button>)}
+      </div>
+      <div className="search">
+        <Search size={16} strokeWidth={1.5} />
+        <input className="input" value={q} onChange={e => setQ(e.target.value)} placeholder="Cerca nome, codice fiscale, telefono, email…" aria-label="Cerca nella rubrica" />
+      </div>
+      <div className="card scroll-x">
+        <div style={{ minWidth: 820 }}>
+          <div className="thead" style={griglia}>
+            <span>Nominativo</span><span>Compare come</span><span>Contatti</span><span>Residenza / sede</span>
+          </div>
+          {righe.map(p => (
+            <div key={p.chiave} className="trow click" style={griglia} onClick={() => setSel(p.chiave)}>
+              <div className="stack">
+                <span className="ellipsis" style={{ fontWeight: 500 }}>{p.nome || 'Senza nome'}</span>
+                <span className="mono ellipsis" style={{ fontSize: 11 }}>{p.doc || '—'}</span>
+              </div>
+              <div className="rb-ruoli">{ruoliPersona(p).map(r => <span key={r} className="rb-ruolo">{r}</span>)}</div>
+              <div className="stack">
+                <span className="small ellipsis">{p.tel || '—'}</span>
+                <span className="small muted ellipsis">{p.email}</span>
+              </div>
+              <span className="small ellipsis">{p.residenza || '—'}</span>
+            </div>
+          ))}
+          {!righe.length && <div className="empty">{persone.length ? 'Nessun risultato.' : 'Nessuna persona in archivio: compariranno qui proprietari, inquilini e parti di compravendite e pratiche.'}</div>}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+interface Collegamento { id: string; gruppo: string; titolo: string; sotto: string; apri: () => void }
+
+/** Schede collegate alla persona, raggruppate per sezione. */
+function collegamenti(ctx: Ctx, p: Persona) {
+  const { data } = ctx;
+  const L = data.loc;
+  const out: Collegamento[] = [];
+  const contratti = new Set<string>();
+  const cvIds = new Set<string>();
+  const pratiche = new Set<string>();
+  for (const f of p.fonti) {
+    if (f.k === 'proprietario') {
+      for (const m of L.immobili.filter(m => haProprietario(m, f.id))) {
+        out.push({ id: 'm' + m.id, gruppo: 'Immobili di proprietà', titolo: etichettaImmobile(m), sotto: [m.tipologia, m.categoria].filter(Boolean).join(' · '), apri: () => ctx.loc.apri('immobile', m.id) });
+        for (const c of L.contratti.filter(c => c.immobileId === m.id))
+          contratti.add(c.id);
+      }
+    }
+    else if (f.k === 'inquilino') {
+      for (const c of L.contratti.filter(c => haInquilino(c, f.id)))
+        contratti.add(c.id);
+    }
+    else if (f.k === 'cv')
+      cvIds.add(f.cvId);
+    else
+      pratiche.add(f.praticaId);
+  }
+  for (const c of L.contratti.filter(c => contratti.has(c.id))) {
+    const m = L.immobili.find(x => x.id === c.immobileId);
+    const ruolo = p.fonti.some(f => f.k === 'inquilino' && haInquilino(c, f.id)) ? 'Inquilino' : 'Locatore';
+    out.push({ id: 'c' + c.id, gruppo: 'Contratti di locazione', titolo: `${c.rif} · ${etichettaImmobile(m)}`, sotto: `${ruolo} · ${c.stato === 'attivo' ? `in corso fino al ${fmtD(c.scadenza)}` : 'cessato'}`, apri: () => ctx.loc.apri('contratto', c.id) });
+  }
+  for (const c of data.cv.filter(c => cvIds.has(c.id))) {
+    const ruoli = [...new Set(c.parti.filter(x => p.fonti.some(f => f.k === 'cv' && f.parteId === x.id)).map(x => x.ruolo === 'venditore' ? 'Venditore' : 'Acquirente'))];
+    out.push({ id: 'v' + c.id, gruppo: 'Compravendite', titolo: `${c.rif} · ${[c.immobile.indirizzo, c.immobile.civico].filter(Boolean).join(' ') || 'Immobile da indicare'}`, sotto: `${ruoli.join(', ')} · ${c.stato === 'attiva' ? 'in corso' : c.stato}`, apri: () => ctx.cv.apri(c.id) });
+  }
+  for (const pr of data.pratiche.filter(x => pratiche.has(x.id))) {
+    const ruoli = [...new Set(p.fonti.filter(f => f.k === 'pratica' && f.praticaId === pr.id).map(f => (f as { ruolo: string }).ruolo))];
+    out.push({ id: 'p' + pr.id, gruppo: 'Pratiche (pagamenti)', titolo: `${pr.rif} · ${pr.immobile}`, sotto: `${ruoli.join(', ')} · ${pr.tipo}`, apri: () => ctx.openPratica(pr.id) });
+  }
+  const att = data.attivita.filter(a => a.status !== 'done' && (
+    (a.praticaId && pratiche.has(a.praticaId)) || (a.contrattoId && contratti.has(a.contrattoId)) || (a.compravenditaId && cvIds.has(a.compravenditaId))));
+  for (const a of att.sort((x, y) => (x.date || '9999').localeCompare(y.date || '9999')))
+    out.push({ id: 'a' + a.id, gruppo: 'Attività aperte', titolo: a.title, sotto: a.date ? fmtD(a.date) : 'Senza data', apri: () => ctx.apriAttivita(a.id) });
+  return out;
+}
+
+function SchedaPersona({ ctx, p, indietro, setSel }: { ctx: Ctx; p: Persona; indietro: () => void; setSel: (k: string | null) => void }) {
+  const iniziale: DatiPersona = { nome: p.nome, tipo: p.tipo, doc: p.doc, tel: p.tel, email: p.email, residenza: p.residenza, note: p.note };
+  const [f, setF] = useState<DatiPersona>(iniziale);
+  const modificato = (Object.keys(f) as (keyof DatiPersona)[]).some(k => f[k] !== iniziale[k]);
+  const link = collegamenti(ctx, p);
+  const gruppi = [...new Set(link.map(l => l.gruppo))];
+  const societa = f.tipo === 'Società';
+  const schede = p.fonti.length;
+  const conNote = p.fonti.some(x => x.k === 'proprietario' || x.k === 'inquilino');
+  const salva = () => {
+    if (!f.nome.trim())
+      return ctx.toast('Indicare il nominativo.');
+    ctx.mutate(d => aggiornaPersona(d, p.fonti, { ...f, nome: f.nome.trim() }), { toast: schede > 1 ? `Dati aggiornati in ${schede} schede` : 'Dati aggiornati' });
+    setSel(chiavePersona(f));
+  };
+  const campo = (k: Exclude<keyof DatiPersona, 'tipo'>, label: string, ph = '') => (
+    <label className="field">{label}<input className="input" value={f[k]} placeholder={ph} onChange={e => setF({ ...f, [k]: e.target.value })} /></label>
+  );
+  return (
+    <div className="view g24">
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+        <button className="link" onClick={indietro} style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}><ArrowLeft size={15} strokeWidth={1.5} />Rubrica</button>
+      </div>
+      <div className="stack" style={{ gap: 0 }}>
+        <span className="eyebrow">{ruoliPersona(p).join(' · ')}</span>
+        <h1 className="h1" style={{ margin: '8px 0 2px' }}>{p.nome || 'Senza nome'}</h1>
+        <span style={{ fontSize: 15, color: 'var(--ink-500)' }}>{schede === 1 ? 'Compare in 1 scheda' : `Compare in ${schede} schede`}</span>
+      </div>
+
+      <section className="card" style={{ padding: '20px 24px', display: 'grid', gap: 14 }}>
+        <div className="grid2">
+          {campo('nome', 'Nominativo', 'Cognome e nome o ragione sociale')}
+          <label className="field">Tipo
+            <select className="select" value={f.tipo} onChange={e => setF({ ...f, tipo: e.target.value as TipoSoggetto })}>
+              <option>Persona fisica</option><option>Società</option>
+            </select>
+          </label>
+          {campo('doc', societa ? 'P. IVA' : 'Codice fiscale')}
+          {campo('tel', 'Telefono')}
+          {campo('email', 'Email')}
+          {campo('residenza', societa ? 'Sede' : 'Residenza', 'Via, civico, comune')}
+        </div>
+        {conNote && campo('note', 'Note')}
+        <div style={{ display: 'flex', gap: 12, alignItems: 'center', justifyContent: 'flex-end' }}>
+          <span className="small muted" style={{ marginRight: 'auto' }}>
+            {schede > 1 ? `Le modifiche vengono scritte in tutte le ${schede} schede in cui compare${p.fonti.some(x => x.k === 'pratica') ? ' (nelle pratiche solo il nome)' : ''}.` : 'Le modifiche vengono scritte nella scheda di origine.'}
+          </span>
+          {modificato && <button className="btn btn-secondary" onClick={() => setF(iniziale)}>Annulla</button>}
+          <button className="btn btn-primary" disabled={!modificato} onClick={salva}>Salva</button>
+        </div>
+      </section>
+
+      {gruppi.map(g => (
+        <section key={g} className="section">
+          <div className="section-head"><h2 className="h2">{g}</h2></div>
+          <div className="card">
+            {link.filter(l => l.gruppo === g).map(l => (
+              <div key={l.id} className="trow click" style={{ gridTemplateColumns: 'minmax(0,1fr)' }} onClick={l.apri}>
+                <div className="stack">
+                  <span className="ellipsis" style={{ fontWeight: 500 }}>{l.titolo}</span>
+                  <span className="small muted ellipsis">{l.sotto}</span>
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+      ))}
+    </div>
+  );
+}

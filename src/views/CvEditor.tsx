@@ -7,6 +7,7 @@ import { CATEGORIE_CATASTALI } from '../locazioni';
 import { nuovaParte, provvigioneProposta } from '../compravendite';
 import { Num } from './ProgettoEditor';
 import { Cerca } from './Cerca';
+import { NomeSuggerito } from './NomeSuggerito';
 
 type Ruolo = ParteCv['ruolo'];
 
@@ -83,7 +84,11 @@ export function CvEditor({ ctx, iniziale, nuovo, chiudi }: { ctx: Ctx; iniziale:
         {parti.map(p => (
           <div key={p.id} className="pe-sal">
             <div className="pe-g4">
-              <Campo label="Nominativo" span={2}>{testo(p.nome, nome => setParte(p.id, { nome }), 'Cognome e nome o ragione sociale')}</Campo>
+              <Campo label="Nominativo" span={2}>
+                <NomeSuggerito data={data} className="input h36" value={p.nome} onChange={nome => setParte(p.id, { nome })} placeholder="Cognome e nome o ragione sociale"
+                  escludi={x => x.fonti.some(f => f.k === 'cv' && f.parteId === p.id)}
+                  onScegli={x => setParte(p.id, { nome: x.nome, tipo: x.tipo, doc: x.doc || p.doc, tel: x.tel || p.tel, email: x.email || p.email, residenza: x.residenza || p.residenza })} />
+              </Campo>
               <Campo label="Tipo">
                 <select className="select h36" value={p.tipo} onChange={e => setParte(p.id, { tipo: e.target.value as TipoSoggetto })}>
                   <option>{'Persona fisica'}</option>

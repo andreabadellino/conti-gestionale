@@ -5,6 +5,7 @@ import type { Ctx } from '../App';
 import { ROLES, TIPI, agenteVoce, fmtE, isProv, nextFattura, nextRif, numInput, parseImporto, registraPagamento, rimborsoProposto, uid, updParte, updVoce } from '../logic';
 import type { Parte, Pratica, TipoPratica, Voce } from '../types';
 import { Cerca } from './Cerca';
+import { NomeSuggerito } from './NomeSuggerito';
 import type { KindLoc } from './LocForm';
 import type { TipoStampa } from './Stampa';
 
@@ -422,7 +423,7 @@ export function ModalHost({ ctx, modal, setModal }: { ctx: Ctx; modal: ModalStat
           )}
           {modal.kind === 'modificaParte' && parte && (
             <>
-              <label className="field">{parte.ruolo}<input className="input" autoFocus value={f.nome} onChange={campo('nome')} placeholder="Nome e cognome" /></label>
+              <label className="field">{parte.ruolo}<NomeSuggerito data={data} autoFocus value={f.nome ?? ''} onChange={v => setModal({ ...modal, f: { ...f, nome: v }, err: '' })} onScegli={p => setModal({ ...modal, f: { ...f, nome: p.nome }, err: '' })} placeholder="Nome e cognome" /></label>
               <div className="grid-np">
                 <label className="field">Provvigione concordata (€)<input className="input" inputMode="decimal" value={f.prov} onChange={campo('prov')} /></label>
                 <label className="field">% (facoltativa)<input className="input" inputMode="decimal" value={f.perc} onChange={campo('perc')} placeholder="es. 3" /></label>
@@ -433,7 +434,7 @@ export function ModalHost({ ctx, modal, setModal }: { ctx: Ctx; modal: ModalStat
           {modal.kind === 'aggiungiParte' && pratica && (
             <>
               <div className="grid-np">
-                <label className="field">{f.ruolo}<input className="input" autoFocus value={f.nome} onChange={campo('nome')} placeholder="Nome e cognome" /></label>
+                <label className="field">{f.ruolo}<NomeSuggerito data={data} autoFocus value={f.nome ?? ''} onChange={v => setModal({ ...modal, f: { ...f, nome: v }, err: '' })} onScegli={p => setModal({ ...modal, f: { ...f, nome: p.nome }, err: '' })} placeholder="Nome e cognome" /></label>
                 <label className="field">Provvigione (€)<input className="input" inputMode="decimal" value={f.prov} onChange={campo('prov')} placeholder="0 se non paga" /></label>
               </div>
               <label className="field">Scadenza della rata<input className="input" type="date" value={f.scadenza} onChange={campo('scadenza')} /></label>
@@ -456,12 +457,12 @@ export function ModalHost({ ctx, modal, setModal }: { ctx: Ctx; modal: ModalStat
               </div>
               <label className="field">Immobile / oggetto<input className="input" autoFocus value={f.immobile} onChange={campo('immobile')} placeholder="es. Trilocale, Via Cavour — Bra" /></label>
               <div className="grid-np">
-                <label className="field">{ruoliNuova[0]}<input className="input" value={f.nomeA} onChange={campo('nomeA')} placeholder="Nome e cognome" /></label>
+                <label className="field">{ruoliNuova[0]}<NomeSuggerito data={data} value={f.nomeA ?? ''} onChange={v => setModal({ ...modal, f: { ...f, nomeA: v }, err: '' })} onScegli={p => setModal({ ...modal, f: { ...f, nomeA: p.nome }, err: '' })} placeholder="Nome e cognome" /></label>
                 <label className="field">Provvigione (€)<input className="input" inputMode="decimal" value={f.provA} onChange={campo('provA')} /></label>
               </div>
               {ruoliNuova[1] && (
                 <div className="grid-np">
-                  <label className="field">{ruoliNuova[1]}<input className="input" value={f.nomeB} onChange={campo('nomeB')} placeholder="Nome e cognome (facoltativo)" /></label>
+                  <label className="field">{ruoliNuova[1]}<NomeSuggerito data={data} value={f.nomeB ?? ''} onChange={v => setModal({ ...modal, f: { ...f, nomeB: v }, err: '' })} onScegli={p => setModal({ ...modal, f: { ...f, nomeB: p.nome }, err: '' })} placeholder="Nome e cognome (facoltativo)" /></label>
                   <label className="field">Provvigione (€)<input className="input" inputMode="decimal" value={f.provB} onChange={campo('provB')} placeholder="0 se non paga" /></label>
                 </div>
               )}

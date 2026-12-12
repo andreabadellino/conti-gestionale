@@ -16,6 +16,7 @@ import {
   proprietariDi, quoteUguali, registroContratto, sommaQuote,
 } from '../locazioni';
 import { Cerca } from './Cerca';
+import { NomeSuggerito } from './NomeSuggerito';
 import { nuovaGestione } from '../incassi';
 import { Num } from './ProgettoEditor';
 
@@ -329,7 +330,11 @@ export function LocForms({ ctx, pila, setPila }: { ctx: Ctx; pila: FormLoc[]; se
   if (s.kind === 'proprietario' || s.kind === 'inquilino') {
     const societa = s.bozza.tipo === 'Società';
     corpo = <>
-      <label className="field">Nominativo *{campo('nome', 'Cognome e nome o ragione sociale', { autoFocus: true })}</label>
+      <label className="field">Nominativo *
+        <NomeSuggerito data={data} autoFocus value={val('nome')} onChange={nome => aggiorna({ nome })} placeholder="Cognome e nome o ragione sociale"
+          escludi={x => x.fonti.some(f => (f.k === 'proprietario' || f.k === 'inquilino') && f.id === val('id'))}
+          onScegli={x => aggiorna({ nome: x.nome, tipo: x.tipo, doc: x.doc || val('doc'), tel: x.tel || val('tel'), email: x.email || val('email'), residenza: x.residenza || val('residenza'), note: val('note') || x.note })} />
+      </label>
       <div className="field">Tipo{scelta('tipo', [['Persona fisica', 'Persona fisica'], ['Società', 'Società']])}</div>
       <div className="grid2">
         <label className="field">{societa ? 'P. IVA' : 'Codice fiscale'}{campo('doc')}</label>
