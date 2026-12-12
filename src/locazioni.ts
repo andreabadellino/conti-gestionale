@@ -61,16 +61,44 @@ export const REGOLE_DEFAULT: RegolaContratto[] = [
   },
 ];
 
+/**
+ * Aliquote IMU 2026 "altri fabbricati" (‰) di Bra, Alba e dintorni, dai prospetti ufficiali pubblicati
+ * sul sito del Dipartimento delle Finanze (verificati a dicembre 2026). Alba, Barbaresco e Verduno non
+ * hanno pubblicato il prospetto 2026: valgono quelle del 2025. Abitazioni locate a canone concordato:
+ * Bra 5,5‰ (anche transitori e studenti), Alba 5,3‰.
+ */
+export const ALIQUOTE_IMU_ZONA: { comune: string; anno: number; aliquota: number }[] = [
+  ['Bra', 10], ['Alba', 9.4], ['Cherasco', 9.5], ['Barbaresco', 9.9], ['Canale', 9.4], ['Cervere', 10.6],
+  ["Corneliano d'Alba", 9], ["Diano d'Alba", 9.1], ['Grinzane Cavour', 10], ['Guarene', 9.5], ['La Morra', 8.1],
+  ['Montelupo Albese', 9.5], ["Monticello d'Alba", 9.5], ['Narzole', 9.5], ['Neive', 9.5], ["Piobesi d'Alba", 10.1],
+  ['Pocapaglia', 9.2], ['Roddi', 9], ['Sanfrè', 9], ["Santa Vittoria d'Alba", 8.6], ['Sommariva del Bosco', 9.4],
+  ['Sommariva Perno', 8.6], ['Treiso', 9.6], ['Verduno', 10], ["Vezza d'Alba", 10.6],
+].map(([comune, aliquota]) => ({ comune: comune as string, anno: 2026, aliquota: aliquota as number }));
+
+/** Inserisce o sostituisce (stesso comune e anno) le aliquote indicate; le altre righe restano. */
+export function aggiornaAliquote<T extends { comune: string; anno: number; aliquota: number }>(attuali: T[], nuove: { comune: string; anno: number; aliquota: number }[]) {
+  const k = (a: { comune: string; anno: number }) => `${a.comune.trim().toLowerCase()}|${a.anno}`;
+  const mappa = new Map(nuove.map(a => [k(a), a]));
+  let cambiate = 0;
+  const out = attuali.map(a => {
+    const n = mappa.get(k(a));
+    if (!n)
+      return a;
+    mappa.delete(k(a));
+    if (n.aliquota !== a.aliquota)
+      cambiate++;
+    return { ...a, aliquota: n.aliquota };
+  });
+  const aggiunte = [...mappa.values()].map(a => ({ ...a }) as T);
+  return { aliquote: [...out, ...aggiunte], cambiate, aggiunte: aggiunte.length };
+}
+
 export const locCfgDefault = (): LocazioniCfg => ({
   tipologieImmobile: ['Appartamento', 'Villetta', 'Negozio', 'Ufficio', 'Magazzino', 'Box auto'],
   tipiContratto: ['Residenziale 4+4', 'Residenziale 3+2', 'Transitorio 18 mesi', 'Commerciale 6+6', 'Uso foresteria', 'Locazione box'],
   adempimenti: TIPI_ADEMPIMENTO_DEFAULT.map(x => ({ ...x })),
   classiEnergetiche: ['A4', 'A3', 'A2', 'A1', 'B', 'C', 'D', 'E', 'F', 'G'],
-  aliquoteImu: [
-    { comune: 'Bra', anno: 2026, aliquota: 10.6 },
-    { comune: 'Alba', anno: 2026, aliquota: 10.6 },
-    { comune: 'Cherasco', anno: 2026, aliquota: 9.6 },
-  ],
+  aliquoteImu: ALIQUOTE_IMU_ZONA.map(a => ({ ...a })),
   giorniRegistrazione: 30,
   ricorrenti: true,
   notifiche: true,

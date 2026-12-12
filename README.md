@@ -34,6 +34,10 @@ Il sorgente originale della versione 2.11.0 è andato perso ed è stato ricostru
 la logica è stata ricompilata in modo identico all'originale e le schermate sono state confrontate pixel per pixel con quelle della 2.11.0 (37 su 38 identiche, l'ultima differiva solo per il percorso della cartella di prova).
 I file recuperati e il bundle decompilato restano in `recuperato/` come riferimento; la procedura è descritta in `tools/RICOSTRUZIONE.md`.
 
+### 2.14.1
+- Tutti gli elenchi delle impostazioni si riordinano con le frecce su/giù (agenti, modalità e voci di pagamento, documenti e tipologie delle compravendite, adempimenti, regole di disdetta, elenchi e aliquote delle locazioni, voci e categorie dei progetti, liste e sezioni delle attività, etichette, modelli di pratica e i loro passi, regole automatiche, modelli di contratto).
+- Aliquote IMU 2026 «altri fabbricati» di Bra (10‰), Alba (9,4‰) e di 23 comuni vicini, dai prospetti ufficiali del Dipartimento delle Finanze: pulsante «Aggiorna con le aliquote 2026…» in Impostazioni › Locazioni › Aliquote IMU (aggiorna le righe dello stesso comune e anno, aggiunge le mancanti).
+
 ### 2.14.0
 - Ricerca globale con **Ctrl+K** (o la casella «Cerca…» sotto «Nuovo»): persone, compravendite, contratti, immobili, pratiche, progetti, attività e sezioni del programma; frecce e Invio per aprire.
 - Nuova sezione **Rubrica**: le persone che compaiono in più sezioni sono riunite per codice fiscale/P. IVA o, se manca, per nome (gli omonimi con codici diversi restano separati). La scheda mostra immobili, contratti, compravendite, pratiche e attività aperte collegate; modificando telefono, email, residenza, codice fiscale o nome la modifica viene scritta in tutte le schede (nelle pratiche solo il nome).

@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { Plus, Trash } from 'lucide-react';
 import type { Ctx } from '../App';
 import { uid } from '../logic';
-import { locCfgDefault, locVuote } from '../locazioni';
+import { ALIQUOTE_IMU_ZONA, aggiornaAliquote, locCfgDefault, locVuote } from '../locazioni';
 import type { LocazioniCfg } from '../types';
 import { Num } from './ProgettoEditor';
 import { Sposta, sposta } from './Sposta';
@@ -201,7 +201,7 @@ export function ImpostazioniLocazioni({ ctx }: { ctx: Ctx }) {
       <section className="section">
         <div className="stack" style={{ gap: 4 }}>
           <h2 className="h2">{'Locazioni — Aliquote IMU'}</h2>
-          <span className="note">{"Aliquota per comune e anno (‰). Usata per stimare l'IMU degli immobili; con più anni per lo stesso comune vale il più recente."}</span>
+          <span className="note">{"Aliquota «altri fabbricati» per comune e anno (‰). Usata per stimare l'IMU degli immobili; con più anni per lo stesso comune vale il più recente. Le aliquote 2026 proposte vengono dai prospetti ufficiali del Dipartimento delle Finanze; alcuni comuni hanno aliquote ridotte per gli alloggi a canone concordato (Bra 5,5‰, Alba 5,3‰)."}</span>
         </div>
         <div className="card">
           <div className="thead plain" style={{ gridTemplateColumns: GRIGLIA_ALIQUOTE, padding: '10px 20px' }}>
@@ -227,6 +227,10 @@ export function ImpostazioniLocazioni({ ctx }: { ctx: Ctx }) {
               <Plus size={16} strokeWidth={1.5} />
               {'Aggiungi aliquota'}
             </button>
+            <button className="link" onClick={() => {
+              const r = aggiornaAliquote(cfg.aliquoteImu, ALIQUOTE_IMU_ZONA);
+              salva({ aliquoteImu: r.aliquote }, false, r.cambiate || r.aggiunte ? `Aliquote 2026: ${r.cambiate} aggiornate, ${r.aggiunte} aggiunte` : 'Aliquote già aggiornate');
+            }}>Aggiorna con le aliquote 2026 di Bra, Alba e dintorni</button>
           </div>
         </div>
       </section>

@@ -213,3 +213,18 @@ describe('deposito cauzionale', () => {
     expect(c3.depositoInfo?.restituzione?.importo).toBe(r.importo);
   });
 });
+
+describe('aliquote IMU', () => {
+  it('aggiorna per comune e anno senza toccare le altre righe', async () => {
+    const { aggiornaAliquote, ALIQUOTE_IMU_ZONA, aliquotaComune, locCfgDefault } = await import('../src/locazioni');
+    const attuali = [{ comune: 'bra', anno: 2026, aliquota: 10.6 }, { comune: 'Bra', anno: 2025, aliquota: 9.4 }, { comune: 'Pollenzo', anno: 2026, aliquota: 7 }];
+    const r = aggiornaAliquote(attuali, ALIQUOTE_IMU_ZONA);
+    expect(r.cambiate).toBe(1);
+    expect(r.aggiunte).toBe(ALIQUOTE_IMU_ZONA.length - 1);
+    expect(r.aliquote.slice(0, 3)).toEqual([{ comune: 'bra', anno: 2026, aliquota: 10 }, attuali[1], attuali[2]]);
+    expect(aggiornaAliquote(r.aliquote, ALIQUOTE_IMU_ZONA)).toMatchObject({ cambiate: 0, aggiunte: 0 });
+    const cfg = { ...locCfgDefault(), aliquoteImu: r.aliquote };
+    expect(aliquotaComune(cfg, 'Bra')).toBe(10);
+    expect(aliquotaComune(cfg, 'Alba')).toBe(9.4);
+  });
+});
