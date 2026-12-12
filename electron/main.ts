@@ -13,6 +13,7 @@ import { daNotificareCv } from '../src/compravendite';
 import { backupDovuto, eseguiBackup, normalizzaBackupAuto } from './backupAuto';
 import type { ConfigBackupAuto } from './backupAuto';
 import { Assistente } from './assistente';
+import { Posta, urlGmail } from './posta';
 import { URL_ULTIMA, leggiRelease } from './aggiornamenti';
 import type { Aggiornamento } from './aggiornamenti';
 import type { AppData, BackupAuto } from '../src/types';
@@ -208,6 +209,8 @@ function controllaNotifiche() {
 const BACKUP_AUTO_FILE = path.join(DATA_DIR, 'backup-automatico.json');
 // impostazioni dell'assistente AI (chiave cifrata): del computer, non incluse nei backup
 const assistente = new Assistente(path.join(DATA_DIR, 'assistente-ai.json'));
+// caselle di posta (password cifrate): del computer, non incluse nei backup
+const posta = new Posta(path.join(DATA_DIR, 'posta.json'));
 function leggiBackupAuto() {
   try {
     return normalizzaBackupAuto(JSON.parse(fs.readFileSync(BACKUP_AUTO_FILE, 'utf8')));
@@ -543,6 +546,46 @@ function registerIpc() {
     });
   }));
   ipcMain.handle('agg:pagina', () => (aggiornamento ? shell.openExternal(aggiornamento.pagina) : false));
+  // ---- Posta (sola lettura)
+  const errorePosta = (e: unknown) => ({ errore: e instanceof Error ? e.message : String(e) });
+  ipcMain.handle('posta:stato', () => posta.stato());
+  ipcMain.handle('posta:salva', async (_e, id: string, patch: Record<string, unknown>, password?: string | null) => {
+    try {
+      return await posta.salva(id, patch, password);
+    }
+    catch (e) {
+      return errorePosta(e);
+    }
+  });
+  ipcMain.handle('posta:prova', (_e, id: string) => posta.prova(id));
+  ipcMain.handle('posta:cerca', (_e, indirizzi: string[]) => posta.cerca(Array.isArray(indirizzi) ? indirizzi.map(String) : []));
+  ipcMain.handle('posta:apri', async (_e, id: string, cartella: string, uid: number) => {
+    try {
+      return await posta.apri(id, cartella, uid);
+    }
+    catch (e) {
+      return errorePosta(e);
+    }
+  });
+  ipcMain.handle('posta:allegato', async (_e, id: string, cartella: string, uid: number, idx: number, azione: 'apri' | 'salva') => {
+    try {
+      if (azione === 'apri')
+        return { errore: await shell.openPath(await posta.allegatoTemporaneo(id, cartella, uid, idx)) };
+      const { nome, dati } = await posta.allegato(id, cartella, uid, idx);
+      const r = await dialog.showSaveDialog(win!, { title: 'Salva allegato', defaultPath: path.join(app.getPath('downloads'), nome) });
+      if (r.canceled || !r.filePath)
+        return { errore: '', percorso: null };
+      fs.writeFileSync(r.filePath, dati);
+      return { errore: '', percorso: r.filePath };
+    }
+    catch (e) {
+      return errorePosta(e);
+    }
+  });
+  ipcMain.handle('posta:gmail', (_e, messageId: string) => {
+    const g = posta.stato().caselle.find(c => c.tipo === 'gmail');
+    return typeof messageId === 'string' && messageId ? shell.openExternal(urlGmail(g?.indirizzo || '', messageId)) : false;
+  });
   ipcMain.handle('ai:stato', () => assistente.stato());
   ipcMain.handle('ai:chiave', async (_e, k: string | null) => {
     try {
