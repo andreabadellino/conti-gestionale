@@ -4812,7 +4812,8 @@ button {
 .modal.agg { max-width: 560px; }
 .agg-note { max-height: 300px; overflow: auto; font-size: 14px; color: var(--ink-800); line-height: 1.5; }
 .agg-note h4 { font-size: 14px; font-weight: 600; margin: 10px 0 4px; }
-.agg-note p { margin: 0 0 6px; }
+.agg-note p { margin: 0 0 6px; font-size: 14px; }
+.agg-note li { font-size: 14px; }
 .agg-note ul { margin: 0 0 8px; padding-left: 20px; }
 .agg-note li { margin: 2px 0; }
 .agg-barra { position: relative; height: 26px; border-radius: 4px; background: var(--paper-100); overflow: hidden; }

@@ -529,15 +529,19 @@ function registerIpc() {
     if (!e.sender.isDestroyed())
       e.sender.send('agg:progresso', pct);
   }));
-  ipcMain.handle('agg:installa', () => {
+  ipcMain.handle('agg:installa', () => new Promise<boolean>(res => {
     if (!installer || !fs.existsSync(installer))
-      return false;
+      return res(false);
     // l'installer chiude il programma, aggiorna e lo riapre (/AGGIORNA salta le domande)
-    spawn(installer, ['/AGGIORNA'], { detached: true, stdio: 'ignore' }).unref();
-    uscita = true;
-    setTimeout(() => app.quit(), 300);
-    return true;
-  });
+    const p = spawn(installer, ['/AGGIORNA'], { detached: true, stdio: 'ignore' });
+    p.on('error', () => res(false));
+    p.on('spawn', () => {
+      p.unref();
+      res(true);
+      uscita = true;
+      setTimeout(() => app.quit(), 300);
+    });
+  }));
   ipcMain.handle('agg:pagina', () => (aggiornamento ? shell.openExternal(aggiornamento.pagina) : false));
   ipcMain.handle('ai:stato', () => assistente.stato());
   ipcMain.handle('ai:chiave', async (_e, k: string | null) => {
