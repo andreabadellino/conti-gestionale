@@ -115,3 +115,14 @@ describe('tipi di adempimento', () => {
     expect(normalizza.contratto({ adempimenti: [{ ...nuovoAdempimento({ tipo: 'cessione' }), importo: 120 }] }).adempimenti[0].importo).toBe(120);
   });
 });
+
+describe('data di fine dei contratti cessati', () => {
+  it('etichetta con la data scelta, la data in cui è stato segnato o la scadenza', async () => {
+    const { etichettaCessato, statoContratto } = await import('../src/locazioni');
+    const c = contratto();
+    expect(statoContratto(cessaContratto(c, cfg, '2026-12-14', { data: '2026-12-10', anticipata: true }), '2026-12-14').label).toBe('Risolto il 10/12/2026');
+    expect(etichettaCessato(cessaContratto(c, cfg, '2030-01-05', { data: '2029-12-31', anticipata: false }))).toBe('Cessato il 31/12/2029');
+    expect(etichettaCessato({ ...c, stato: 'cessato', storico: [{ data: '2027-03-01', testo: 'Contratto segnato come cessato' }] })).toBe('Cessato il 01/03/2027');
+    expect(etichettaCessato({ ...c, stato: 'cessato' })).toBe('Cessato il 31/12/2029');
+  });
+});

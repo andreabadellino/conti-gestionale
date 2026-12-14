@@ -9,7 +9,7 @@ import { days, fmtD, fmtE, fmtE2, numInput } from '../logic';
 import type { AdRef } from '../locazioni';
 import {
   TIPI_CON_IMPOSTA, contesto, elencoNomi, etichettaImmobile, etichettaPertinenza, fmtQuota, haInquilino, haProprietario, imuImmobile, impostaAdempimento, indirizzoImmobile,
-  inquiliniDi, istatPct, labelAdempimento, proprietariDi, statoContratto, urgenza,
+  etichettaCessato, fineContratto, inquiliniDi, istatPct, labelAdempimento, proprietariDi, statoContratto, urgenza,
 } from '../locazioni';
 import { api } from '../api';
 import { AttivitaCollegate } from './AttivitaPratica';
@@ -212,6 +212,7 @@ export function SchedaContratto({ ctx, c }: { ctx: Ctx; c: Contratto }) {
         </span>
       )}
     </>],
+    ...(c.stato === 'cessato' ? [['Fine del contratto', <>{fmtD(fineContratto(c))}<span className="small" style={{ color: 'var(--ink-500)' }}>{c.risolto ? ' · risoluzione anticipata' : ' · cessato'}</span></>] as [string, ReactNode]] : []),
     ['Disdetta', <TestoDisdetta ctx={ctx} c={c} />],
     ['Cod. registrazione', <span className="mono" style={{ fontSize: 13 }}>{c.codiceReg || '—'}</span>],
     ...(c.identificativo ? [['Codice identificativo', <span className="mono" style={{ fontSize: 13 }}>{c.identificativo}</span>] as [string, ReactNode]] : []),
@@ -400,12 +401,12 @@ export function SchedaImmobile({ ctx, id }: { ctx: Ctx; id: string }) {
         <div className="section-head"><h2 className="h2">Storico contratti</h2></div>
         <div className="card">
           {contratti.map(c => (
-            <div key={c.id} className="trow click" style={{ gridTemplateColumns: '200px minmax(0,1fr) minmax(0,1fr) 110px 100px' }} onClick={() => ctx.loc.apri('contratto', c.id)}>
-              <span className="mono" style={{ fontSize: 12 }}>{fmtD(c.inizio)} – {fmtD(c.scadenza)}</span>
+            <div key={c.id} className="trow click" style={{ gridTemplateColumns: '200px minmax(0,1fr) minmax(0,1fr) 110px 160px' }} onClick={() => ctx.loc.apri('contratto', c.id)}>
+              <span className="mono" style={{ fontSize: 12 }}>{fmtD(c.inizio)} – {fmtD(fineContratto(c))}</span>
               <span style={{ fontWeight: 500 }}>{elencoNomi(inquiliniDi(loc, c))}</span>
               <span className="small">{c.tipo}</span>
               <span className="r">{fmtE(c.canone)}</span>
-              <span className="small" style={{ color: c.stato === 'attivo' ? 'var(--success)' : 'var(--ink-500)', fontWeight: 500 }}>{c.stato === 'attivo' ? 'Attivo' : 'Cessato'}</span>
+              <span className="small" style={{ color: c.stato === 'attivo' ? 'var(--success)' : 'var(--ink-500)', fontWeight: 500 }}>{c.stato === 'attivo' ? 'Attivo' : etichettaCessato(c)}</span>
             </div>
           ))}
           {!contratti.length && <div className="empty">Nessun contratto per questo immobile.</div>}
@@ -516,7 +517,7 @@ export function SchedaSoggetto({ ctx, kind, s }: { ctx: Ctx; kind: 'proprietario
                     : `${cx.props.length > 1 ? 'Proprietari' : 'Proprietario'} ${cx.propNomi}`}
                 </span>
                 <span className="small">{c.tipo}</span>
-                <span className="mono" style={{ fontSize: 12 }}>{fmtD(c.inizio)} – {fmtD(c.scadenza)}</span>
+                <span className="mono" style={{ fontSize: 12 }}>{fmtD(c.inizio)} – {fmtD(fineContratto(c))}</span>
                 <span><span className="pill" style={{ color: st.color, background: st.bg }}>{st.label}</span></span>
               </div>
             );

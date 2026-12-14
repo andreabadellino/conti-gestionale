@@ -450,10 +450,15 @@ export function urgenza(a: Adempimento, today: string): { key: ChiaveUrgenza; la
     return { key: 'mese', label: `Tra ${d} gg`, color: 'var(--info)', giorni: d };
   return { key: 'prossime', label: `Tra ${d} gg`, color: 'var(--ink-500)', giorni: d };
 }
+/** «Cessato il …» (o «Risolto il …» per la risoluzione anticipata) con la data di fine effettiva. */
+export function etichettaCessato(c: Contratto) {
+  const fine = fineContratto(c);
+  return `${c.risolto ? 'Risolto' : 'Cessato'}${fine ? ` il ${fmtD(fine)}` : ''}`;
+}
 /** Stato sintetico del contratto (badge nel dettaglio e negli elenchi). */
 export function statoContratto(c: Contratto, today: string) {
   if (c.stato === 'cessato')
-    return { label: 'Cessato', color: 'var(--ink-500)', bg: 'var(--paper-100)' };
+    return { label: etichettaCessato(c), color: 'var(--ink-500)', bg: 'var(--paper-100)' };
   const aperti = c.adempimenti.filter(a => a.stato !== 'completato');
   if (aperti.some(a => a.scadenza < today))
     return { label: 'Scadenze in ritardo', color: 'var(--danger)', bg: 'var(--danger-bg)' };
