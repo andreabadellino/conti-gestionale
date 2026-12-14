@@ -2,7 +2,7 @@
 import { PARAMETRI_DEFAULT, euro as arrotondaEuro } from './calcoli';
 import type { ParametriFiscali } from './calcoli/parametri';
 import { fmtD, numIt, uid } from './logic';
-import { contesto, fmtQuota, moltiplicatore, proprietariDi, testoPertinenze } from './locazioni';
+import { contesto, fmtIban, fmtQuota, intestatarioIban, moltiplicatore, proprietariDi, testoPagamento, testoPertinenze, testoUtenze } from './locazioni';
 import type { Contratto, Locazioni, ModelloContratto, Soggetto } from './types';
 // ---------- Modelli di contratto ----------
 // id fissi per i modelli predefiniti (confrontabili tra un avvio e l'altro)
@@ -17,8 +17,14 @@ const SENZA_PERTINENZE: [string, string][] = [
   ['superficie {{immobile.mq}} m².', 'superficie {{immobile.mq}} m²{{immobile.pertinenze}}.'],
 ];
 export const conPertinenze = (t: string) => (t.includes('{{immobile.pertinenze}}') ? t : SENZA_PERTINENZE.reduce((x, [da, a]) => x.replace(da, a), t));
+// fino alla 2.20 i modelli predefiniti non indicavano il conto per il canone: nei testi salvati e non modificati si aggiunge
+const SENZA_PAGAMENTO: [string, string][] = [
+  ['rate mensili anticipate di € {{contratto.canoneMensile}} ciascuna.', 'rate mensili anticipate di € {{contratto.canoneMensile}} ciascuna{{contratto.pagamento}}.'],
+  ['rate mensili di € {{contratto.canoneMensile}}, aggiornato annualmente', 'rate mensili di € {{contratto.canoneMensile}}{{contratto.pagamento}}, aggiornato annualmente'],
+];
+export const conPagamento = (t: string) => (t.includes('{{contratto.pagamento}}') ? t : SENZA_PAGAMENTO.reduce((x, [da, a]) => x.replace(da, a), t));
 /** Campi che, se vuoti, scompaiono dal testo invece di restare da completare. */
-const FACOLTATIVI = new Set(['immobile.pertinenze']);
+const FACOLTATIVI = new Set(['immobile.pertinenze', 'contratto.pagamento']);
 export const modelliDefault = (): ModelloContratto[] => {
   nSez = 0;
   return [
@@ -29,7 +35,7 @@ export const modelliDefault = (): ModelloContratto[] => {
         s('Parti contraenti', PARTI),
         s('Oggetto della locazione', 'Il Locatore concede in locazione al Conduttore l\'immobile sito in {{immobile.indirizzo}} {{immobile.civico}} — {{immobile.comune}}, {{immobile.piano}}, subalterno {{immobile.sub}}, censito al catasto al foglio {{immobile.foglio}} particella {{immobile.particella}}, categoria {{immobile.categoria}}, di superficie pari a {{immobile.mq}} m², classe energetica {{immobile.classe}}{{immobile.pertinenze}}.'),
         s('Durata', 'La locazione, di tipologia {{contratto.tipo}}, ha decorrenza dal {{contratto.dataInizio}} e scadenza il {{contratto.dataScadenza}}, rinnovabile nei termini di legge.'),
-        s('Canone', 'Il canone annuo è stabilito in € {{contratto.canoneAnnuo}}, corrisposto in dodici rate mensili anticipate di € {{contratto.canoneMensile}} ciascuna.'),
+        s('Canone', 'Il canone annuo è stabilito in € {{contratto.canoneAnnuo}}, corrisposto in dodici rate mensili anticipate di € {{contratto.canoneMensile}} ciascuna{{contratto.pagamento}}.'),
         s('Regime fiscale', 'Opzione per la cedolare secca: {{contratto.cedolare}}. Il contratto è registrato con codice {{contratto.codiceReg}}.'),
         s('Deposito cauzionale', 'A garanzia delle obbligazioni assunte, il Conduttore versa un deposito cauzionale di € {{contratto.deposito}}, non imputabile in conto pigioni.'),
         s('Spese accessorie e condominiali', 'Le spese condominiali ordinarie e per i servizi comuni sono a carico del Conduttore secondo le tabelle millesimali vigenti.', false),
@@ -44,7 +50,7 @@ export const modelliDefault = (): ModelloContratto[] => {
         s('Oggetto della locazione', 'Il Locatore concede in locazione ad uso diverso dall\'abitativo l\'immobile sito in {{immobile.indirizzo}} {{immobile.civico}} — {{immobile.comune}}, {{immobile.piano}}, subalterno {{immobile.sub}}, foglio {{immobile.foglio}} particella {{immobile.particella}}, categoria {{immobile.categoria}}, superficie {{immobile.mq}} m²{{immobile.pertinenze}}.'),
         s('Destinazione d\'uso', 'L\'immobile è destinato esclusivamente all\'attività del Conduttore; è vietato mutarne la destinazione senza il consenso scritto del Locatore.'),
         s('Durata', 'La locazione ha decorrenza dal {{contratto.dataInizio}} e scadenza il {{contratto.dataScadenza}}, ai sensi della L. 392/1978.'),
-        s('Canone', 'Il canone annuo è di € {{contratto.canoneAnnuo}}, in dodici rate mensili di € {{contratto.canoneMensile}}, aggiornato annualmente secondo l\'indice ISTAT.'),
+        s('Canone', 'Il canone annuo è di € {{contratto.canoneAnnuo}}, in dodici rate mensili di € {{contratto.canoneMensile}}{{contratto.pagamento}}, aggiornato annualmente secondo l\'indice ISTAT.'),
         s('Deposito cauzionale', 'Il Conduttore versa un deposito cauzionale di € {{contratto.deposito}}.'),
       ],
     },
@@ -52,7 +58,7 @@ export const modelliDefault = (): ModelloContratto[] => {
 };
 /** Modelli dei contratti di locazione: come normalizzaModelli, con il campo delle pertinenze nei testi predefiniti. */
 export const normalizzaModelliLoc = (x: unknown): ModelloContratto[] =>
-  normalizzaModelli(x).map(m => ({ ...m, sezioni: m.sezioni.map(z => ({ ...z, testo: conPertinenze(z.testo) })) }));
+  normalizzaModelli(x).map(m => ({ ...m, sezioni: m.sezioni.map(z => ({ ...z, testo: conPagamento(conPertinenze(z.testo)) })) }));
 export function normalizzaModelli(x: unknown): ModelloContratto[] {
   if (!Array.isArray(x))
     return modelliDefault();
@@ -72,9 +78,10 @@ export const CAMPI: { k: string; d: string }[] = [
   { k: 'inquilino.nome', d: 'Nome del (primo) conduttore' }, { k: 'inquilino.cf', d: 'C.F. / P. IVA del (primo) conduttore' }, { k: 'inquilino.residenza', d: 'Residenza / sede del (primo) conduttore' },
   { k: 'immobile.indirizzo', d: 'Via' }, { k: 'immobile.civico', d: 'Civico' }, { k: 'immobile.comune', d: 'Comune' }, { k: 'immobile.piano', d: 'Piano' },
   { k: 'immobile.sub', d: 'Subalterno' }, { k: 'immobile.foglio', d: 'Foglio' }, { k: 'immobile.particella', d: 'Particella' }, { k: 'immobile.categoria', d: 'Categoria catastale' },
-  { k: 'immobile.rendita', d: 'Rendita catastale' }, { k: 'immobile.pertinenze', d: 'Pertinenze (box, cantine…), vuoto se non ce ne sono' }, { k: 'immobile.mq', d: 'Superficie (mq)' }, { k: 'immobile.vani', d: 'Vani' }, { k: 'immobile.classe', d: 'Classe energetica' },
+  { k: 'immobile.rendita', d: 'Rendita catastale' }, { k: 'immobile.pertinenze', d: 'Pertinenze (box, cantine…), vuoto se non ce ne sono' }, { k: 'immobile.mq', d: 'Superficie (mq)' }, { k: 'immobile.vani', d: 'Vani' }, { k: 'immobile.classe', d: 'Classe energetica' }, { k: 'immobile.utenze', d: 'Utenze con POD, PDR e matricole (luce, gas, acqua…)' },
   { k: 'contratto.tipo', d: 'Tipologia di contratto' }, { k: 'contratto.dataInizio', d: 'Data di inizio' }, { k: 'contratto.dataScadenza', d: 'Data di scadenza' },
   { k: 'contratto.canoneMensile', d: 'Canone mensile' }, { k: 'contratto.canoneAnnuo', d: 'Canone annuo' }, { k: 'contratto.deposito', d: 'Deposito cauzionale' },
+  { k: 'contratto.pagamento', d: '«mediante bonifico sul conto IBAN … intestato a …», vuoto senza IBAN' }, { k: 'contratto.iban', d: 'IBAN per il canone' }, { k: 'contratto.ibanIntestatario', d: 'Intestatario del conto (altrimenti i locatori)' },
   { k: 'contratto.cedolare', d: 'Cedolare secca (Sì/No)' }, { k: 'contratto.codiceReg', d: 'Codice di registrazione' }, { k: 'contratto.rif', d: 'Riferimento interno' },
   { k: 'oggi', d: 'Data odierna' },
 ];
@@ -103,9 +110,10 @@ export function valoriUnione(loc: Locazioni, c: Contratto, today: string): Recor
     'inquilino.nome': inq?.nome || '', 'inquilino.cf': cf(inq?.doc || ''), 'inquilino.residenza': inq?.residenza || '',
     'immobile.indirizzo': imm?.indirizzo || '', 'immobile.civico': imm?.civico || '', 'immobile.comune': imm?.comune || '', 'immobile.piano': (imm?.piano || '').toLowerCase(),
     'immobile.sub': imm?.sub || '', 'immobile.foglio': imm?.foglio || '', 'immobile.particella': imm?.particella || '', 'immobile.categoria': imm?.categoria || '',
-    'immobile.rendita': imm?.rc != null ? euro(imm.rc) : '', 'immobile.pertinenze': testoPertinenze(imm), 'immobile.mq': imm?.mq != null ? String(imm.mq) : '', 'immobile.vani': imm?.vani || '', 'immobile.classe': imm?.classe || '',
+    'immobile.rendita': imm?.rc != null ? euro(imm.rc) : '', 'immobile.pertinenze': testoPertinenze(imm), 'immobile.mq': imm?.mq != null ? String(imm.mq) : '', 'immobile.vani': imm?.vani || '', 'immobile.classe': imm?.classe || '', 'immobile.utenze': testoUtenze(imm),
     'contratto.tipo': c.tipo, 'contratto.dataInizio': c.inizio ? fmtD(c.inizio) : '', 'contratto.dataScadenza': c.scadenza ? fmtD(c.scadenza) : '',
     'contratto.canoneMensile': euro(c.canone), 'contratto.canoneAnnuo': euro(c.canone * 12), 'contratto.deposito': c.deposito != null ? euro(c.deposito) : '',
+    'contratto.pagamento': testoPagamento(loc, c), 'contratto.iban': c.iban ? fmtIban(c.iban) : '', 'contratto.ibanIntestatario': c.iban ? intestatarioIban(loc, c) : '',
     'contratto.cedolare': c.cedolare ? 'Sì' : 'No', 'contratto.codiceReg': c.codiceReg, 'contratto.rif': c.rif, oggi: fmtD(today),
   };
 }

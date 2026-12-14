@@ -5,7 +5,7 @@ import { useEffect, useState } from 'react';
 import type { InputHTMLAttributes, ReactNode } from 'react';
 import { Plus, Trash, X } from 'lucide-react';
 import type { Ctx } from '../App';
-import type { Adempimento, AppData, Contratto, Immobile, Pertinenza, QuotaProprieta, Soggetto } from '../types';
+import type { Adempimento, AppData, Contratto, Immobile, Pertinenza, QuotaProprieta, Soggetto, TipoUtenza, Utenza } from '../types';
 import { TIPI_LOCAZIONE, aggiungiMesi as aggiungiMesiIso } from '../calcoli';
 import type { TipoLocazione } from '../calcoli';
 import { fmtD, fmtE2, todayISO, uid } from '../logic';
@@ -13,7 +13,7 @@ import { addDays } from '../scad';
 import {
   CATEGORIE_CATASTALI, STATO_AD, adempimentiIniziali, categoriaPerTipologia, contesto, descrizionePerCategoria, elencoNomi, etichettaImmobile, fmtQuota,
   impostaAdempimento, indirizzoImmobile, labelAdempimento, nextRifContratto, normalizza, nuovaPertinenza, nuovoAdempimento, nuovoImmobile, nuovoSoggetto,
-  proprietariDi, quoteUguali, registroContratto, sommaQuote,
+  proprietariDi, quoteUguali, registroContratto, sommaQuote, TIPI_UTENZA, fmtIban, ibanValido, normalizzaIban, nuovaUtenza, tipoUtenza,
 } from '../locazioni';
 import { Cerca } from './Cerca';
 import { CampiAnagrafica } from './Anagrafica';
@@ -186,6 +186,7 @@ export function LocForms({ ctx, pila, setPila }: { ctx: Ctx; pila: FormLoc[]; se
       if (!c.immobileId || !c.inquilini.length) return errore('Selezionare immobile e inquilino.');
       if (!c.inizio || !c.scadenza) return errore('Indicare data di inizio e di scadenza.');
       if (c.scadenza <= c.inizio) return errore("La scadenza deve essere successiva all'inizio.");
+      if (c.iban && !ibanValido(c.iban)) return errore("L'IBAN non è valido: controllare le cifre o lasciarlo vuoto.");
       if (!c.rif.trim()) c.rif = nextRifContratto(loc.contratti);
       if (s.nuovo) {
         c.adempimenti = adempimentiIniziali(c, locCfg, today);
@@ -376,6 +377,8 @@ export function LocForms({ ctx, pila, setPila }: { ctx: Ctx; pila: FormLoc[]; se
     const tipologie = conAttuale(locCfg.tipologieImmobile, val('tipologia'));
     const pertinenze: Pertinenza[] = b.pertinenze || [];
     const cambiaPert = (i: number, patch: Partial<Pertinenza>) => aggiorna({ pertinenze: pertinenze.map((p, j) => (j === i ? { ...p, ...patch } : p)) });
+    const utenze: Utenza[] = b.utenze || [];
+    const cambiaUt = (i: number, patch: Partial<Utenza>) => aggiorna({ utenze: utenze.map((u, j) => (j === i ? { ...u, ...patch } : u)) });
     corpo = <>
       {intestatari('proprietari')}
       <label className="field">
@@ -464,6 +467,31 @@ export function LocForms({ ctx, pila, setPila }: { ctx: Ctx; pila: FormLoc[]; se
         <button className="link" onClick={() => aggiorna({ pertinenze: [...pertinenze, nuovaPertinenza('')] })}>{'+ altro subalterno'}</button>
       </div>
       <span className="note">{'Box, cantine e altri subalterni locati insieme all\'immobile: compaiono nei contratti e nel calcolo dell\'IMU. Foglio e particella vuoti = gli stessi dell\'immobile.'}</span>
+      <div className="lf-sez">Utenze</div>
+      {utenze.length > 0 && (
+        <div className="lf-ut">
+          <span className="lf-pert-h">Utenza</span><span className="lf-pert-h">POD · PDR · matricola</span><span className="lf-pert-h">Fornitore</span><span className="lf-pert-h">Note</span><span />
+          {utenze.map((u, i) => (
+            <div key={u.id} style={{ display: 'contents' }}>
+              <select className="select" aria-label={`Tipo utenza ${i + 1}`} value={u.tipo} onChange={e => cambiaUt(i, { tipo: e.target.value as TipoUtenza })}>
+                {TIPI_UTENZA.map(t => <option key={t.key} value={t.key}>{t.label}</option>)}
+              </select>
+              <input className="input mono" aria-label={`Codice utenza ${i + 1}`} value={u.codice} placeholder={`${tipoUtenza(u.tipo).codice}, ${tipoUtenza(u.tipo).esempio}`} onChange={e => cambiaUt(i, { codice: e.target.value })} />
+              <input className="input" aria-label={`Fornitore utenza ${i + 1}`} value={u.fornitore} placeholder="es. Enel, Italgas…" onChange={e => cambiaUt(i, { fornitore: e.target.value })} />
+              <input className="input" aria-label={`Note utenza ${i + 1}`} value={u.note} placeholder="intestatario, ultima lettura…" onChange={e => cambiaUt(i, { note: e.target.value })} />
+              <button className="icon-btn" aria-label={`Togli utenza ${i + 1}`} title="Togli" onClick={() => aggiorna({ utenze: utenze.filter((_, j) => j !== i) })}><Trash size={15} strokeWidth={1.5} /></button>
+              {u.tipo === 'altro' && (
+                <input className="input" style={{ gridColumn: '2 / -2' }} aria-label={`Descrizione utenza ${i + 1}`} value={u.descrizione} placeholder="Quale utenza? es. Teleriscaldamento, Internet" onChange={e => cambiaUt(i, { descrizione: e.target.value })} />
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+      <div style={{ display: 'flex', gap: 14, alignItems: 'center', flexWrap: 'wrap' }}>
+        {TIPI_UTENZA.map(t => (
+          <button key={t.key} className="link" onClick={() => aggiorna({ utenze: [...utenze, nuovaUtenza(t.key)] })}>{`+ ${t.key === 'altro' ? 'altra utenza' : `${t.label.toLowerCase()} (${t.codice === 'Matricola contatore' ? 'contatore' : t.codice})`}`}</button>
+        ))}
+      </div>
       <div className="lf-sez">Condominio</div>
       <div className="field">
         Amministratore di condominio
@@ -536,6 +564,16 @@ export function LocForms({ ctx, pila, setPila }: { ctx: Ctx; pila: FormLoc[]; se
           <span className="note" style={{ fontSize: 11.5 }}>{b.conguaglioDal ? 'poi ogni 12 mesi' : `vuoto = 12 mesi dall'inizio${/^\d{4}-\d{2}-\d{2}$/.test(val('inizio')) ? ` (${fmtD(aggiungiMesiIso(val('inizio'), 12))})` : ''}`}</span>
         </label>
         <div className="field">Cedolare secca{scelta('cedolare', [['true', 'Sì'], ['false', 'No']])}</div>
+        <label className="field" style={{ gridColumn: 'span 2' }}>
+          IBAN per il pagamento del canone
+          <input className="input mono" value={/\s/.test(val('iban')) ? val('iban') : fmtIban(val('iban'))} placeholder="IT00 X000 0000 0000 0000 0000 000" onChange={e => aggiorna({ iban: e.target.value })}
+            onBlur={e => { const v = normalizzaIban(e.target.value); if (v) aggiorna({ iban: fmtIban(v) }); }} />
+          {val('iban').trim() && !ibanValido(val('iban')) && <span className="note" style={{ color: 'var(--danger)', fontSize: 11.5 }}>IBAN non valido: controllare le cifre</span>}
+        </label>
+        <label className="field">
+          Intestatario del conto
+          <input className="input" value={val('ibanIntestatario')} placeholder={elencoNomi(proprietari.map(p => p.s), 'i locatori')} onChange={e => aggiorna({ ibanIntestatario: e.target.value })} />
+        </label>
         <label className="field">
           Adeguamento ISTAT
           <select className="select" disabled={!!b.cedolare} value={b.cedolare ? 0 : String(b.istatPct ?? 75)} onChange={e => aggiorna({ istatPct: +e.target.value })}

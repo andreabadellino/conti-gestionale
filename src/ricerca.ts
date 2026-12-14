@@ -71,7 +71,7 @@ export function cercaTutto(d: AppData, q: string, perGruppo = 5): Risultato[] {
       proprietariDi(L, m).map(x => x.s.nome).join(' '), m?.nome, c.codiceReg, c.identificativo, c.tipo);
   }
   for (const m of L.immobili)
-    prova('immobile', m.id, [etichettaImmobile(m), m.nome].filter(Boolean).join(' · '), [proprietariDi(L, m).map(x => x.s.nome).join(', '), m.tipologia].filter(Boolean).join(' · '), m.categoria, m.foglio && `foglio ${m.foglio}`, m.particella, ...m.pertinenze.map(p => `${p.descrizione} sub ${p.sub}`), d.contatti.find(c => c.id === m.amministratoreId)?.nome);
+    prova('immobile', m.id, [etichettaImmobile(m), m.nome].filter(Boolean).join(' · '), [proprietariDi(L, m).map(x => x.s.nome).join(', '), m.tipologia].filter(Boolean).join(' · '), m.categoria, m.foglio && `foglio ${m.foglio}`, m.particella, ...m.pertinenze.map(p => `${p.descrizione} sub ${p.sub}`), d.contatti.find(c => c.id === m.amministratoreId)?.nome, ...m.utenze.map(u => `${u.codice} ${u.fornitore}`));
   for (const p of d.pratiche)
     prova('pratica', p.id, `${p.rif} · ${p.immobile}`, `${p.tipo} · ${p.parti.map(x => x.nome).filter(Boolean).join(', ')}`, p.agente);
   for (const p of d.progetti)
