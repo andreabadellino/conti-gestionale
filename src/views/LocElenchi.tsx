@@ -1,7 +1,7 @@
 // Locazioni · archivio: elenchi di contratti, immobili e anagrafiche (proprietari e inquilini).
 import { useState } from 'react';
 import type { ReactNode } from 'react';
-import { FileUp, Plus, Printer, Search } from 'lucide-react';
+import { FileUp, FolderOpen, Plus, Printer, Search } from 'lucide-react';
 import type { Ctx } from '../App';
 import type { Soggetto } from '../types';
 import { fmtD, fmtE } from '../logic';
@@ -99,6 +99,7 @@ export function LocContratti({ ctx }: { ctx: Ctx }) {
         <div style={{ display: 'flex', gap: 8 }}>
 <button className="btn btn-secondary pg-btn" onClick={stampa}><Printer size={16} strokeWidth={1.5} />Stampa</button>
           <button className="btn btn-secondary pg-btn" onClick={() => ctx.loc.importa()}><FileUp size={16} strokeWidth={1.5} />Importa da PDF</button>
+          <button className="btn btn-secondary pg-btn" onClick={() => ctx.loc.importaCartella()}><FolderOpen size={16} strokeWidth={1.5} />Importa cartella</button>
           <button className="btn btn-primary" onClick={() => ctx.loc.nuovo('contratto')}><Plus size={16} strokeWidth={1.5} />Nuovo contratto</button>
         </div>
       } />

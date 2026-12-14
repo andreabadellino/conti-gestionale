@@ -1,13 +1,14 @@
 // Importazione dei contratti di locazione dai PDF: riconoscimento del tipo di documento
 // (contratto, ricevuta di registrazione, ricevuta di proroga dell'Agenzia delle Entrate)
 // ed estrazione dei dati con espressioni regolari.
-import type { TipoSoggetto } from './types';
+import type { Pertinenza, TipoSoggetto } from './types';
+import { uid } from './logic';
 import type { DocumentoLetto } from './pdftesto';
 
 /** Affidabilità di un dato estratto. */
 export type Affid = 'alta' | 'media' | 'bassa';
 /** Documento da cui proviene il dato. */
-export type Fonte = 'ricevuta' | 'proroga' | 'contratto';
+export type Fonte = 'ricevuta' | 'proroga' | 'risoluzione' | 'contratto';
 export type TipoDocumento = Fonte | 'altro';
 export type Ruolo = 'loc' | 'inq';
 
@@ -41,11 +42,28 @@ export interface DocumentoRiconosciuto {
   pagine: number;
 }
 
+/** Pertinenza (box, posto auto, cantina…) elencata nel contratto con i suoi dati catastali. */
+export interface PertinenzaLetta {
+  descrizione: string;
+  categoria: string;
+  rc: number | null;
+  foglio: string;
+  particella: string;
+  sub: string;
+}
+
 export interface Estrazione {
   campi: Campi;
   altri: AltraParte[];
+  /** Subalterni elencati dopo l'immobile principale. */
+  pertinenze: PertinenzaLetta[];
   documenti: DocumentoRiconosciuto[];
   avvisi: string[];
+  /**
+   * Il contratto letto non riguarda le parti della ricevuta di registrazione (es. un file Word di un
+   * altro contratto usato come modello): i dati del contratto sono stati scartati.
+   */
+  contrattoDiverso?: boolean;
 }
 
 /** Persona o società riconosciuta nel testo del contratto. */
@@ -64,13 +82,13 @@ interface Persona {
 /** Soggetti della ricevuta di registrazione: A = locatori (danti causa), B = conduttori (aventi causa). */
 interface SoggettiRicevuta { A: string[]; B: string[] }
 interface Ricevuta { campi: Campi; soggetti: SoggettiRicevuta; tipologia: string }
-interface DatiContratto { campi: Campi; persone: Persona[]; altri: Persona[] }
+interface DatiContratto { campi: Campi; persone: Persona[]; altri: Persona[]; pertinenze: PertinenzaLetta[] }
 
 // ---------- Normalizzazione ----------
 
 /** Uniforma apostrofi, virgolette, trattini e spazi (anche gli errori tipici dell'OCR). */
 function pulisci(testo: string): string {
-  return testo.replace(/[’‘`´]/g, `'`).replace(/[“”«»]/g, '"').replace(/[–—]/g, '-').replace(/\bF\s?uro\b/g, 'Euro').replace(/\bEur0\b/g, 'Euro').replace(/[ \t ]+/g, ' ').replace(/ *\n */g, '\n').replace(/\n{2,}/g, '\n');
+  return testo.replace(/[’‘`´]/g, `'`).replace(/[“”«»]/g, '"').replace(/[–—]/g, '-').replace(/([\d/.-])[@©®]+(?=\d)/g, '$1').replace(/\bF\s?uro\b/g, 'Euro').replace(/\bEur0\b/g, 'Euro').replace(/[ \t ]+/g, ' ').replace(/ *\n */g, '\n').replace(/\n{2,}/g, '\n');
 }
 
 /** Data gg/mm/aaaa (anche con punti o trattini). */
@@ -206,6 +224,7 @@ const differenze = (a: string, b: string): number => {
 function tipoPagina(testo: string): TipoDocumento {
   const t = pulisci(testo);
   if (/RICEVUTA DI AVVENUTA REGISTRAZIONE|avvenuta registrazione contratti di locazione/i.test(t)) return 'ricevuta';
+  if (/comunicazione di\s+risoluzione|risoluzione\s*\(codice/i.test(t)) return 'risoluzione';
   if (/ADEMPIMENTI SUCCESSIVI|comunicazione di\s+proroga/i.test(t)) return 'proroga';
   if (/locazione|locatore|conduttore/i.test(t)) return 'contratto';
   return 'altro';
@@ -270,10 +289,26 @@ function leggiProroga(testo: string, ocr: boolean): Campi {
   return campi;
 }
 
+/** Dati della ricevuta di comunicazione di risoluzione (adempimenti successivi, codice 4). */
+function leggiRisoluzione(testo: string, ocr: boolean): Campi {
+  const n = pulisci(testo);
+  const campi: Campi = {};
+  const affid: Affid = ocr ? 'media' : 'alta';
+  const id = n.match(/Codice identificativo del contratto(?: registrato)?\s*:?\s*([A-Z0-9]{15,19})/i);
+  if (id) campi['con.identificativo'] = { v: id[1].toUpperCase(), fonte: 'risoluzione', affid };
+  const il = n.match(new RegExp(String.raw`risoluzione[^\n]*?(?:\n[^\n]*?)?in data\s+${RE_DATA}`, 'i'));
+  const data = il ? isoDa(il[1], il[2], il[3]) : null;
+  if (data) campi['con.risoluzioneIl'] = { v: data, fonte: 'risoluzione', affid };
+  const com = n.match(new RegExp(String.raw`In data\s+${RE_DATA}\s+il sistema`, 'i'));
+  const comIl = com ? isoDa(com[1], com[2], com[3]) : null;
+  if (comIl) campi['con.risoluzioneComunicataIl'] = { v: comIl, fonte: 'risoluzione', affid };
+  return campi;
+}
+
 // ---------- Contratto ----------
 
 /** Parole che precedono il nome (articoli, titoli, ruoli). */
-const RE_TITOLI = /^(il|la|lo|i|le|gli|al|alla|sig|sigg|sig\.ra|sig\.a|signor|signora|sottoscritto|sottoscritta|locatore|conduttore|locatrice|conduttrice|dott|dott\.ssa|geom|rag|avv|ing|tra|e|ed|da|una|parte|sig\.)$/i;
+const RE_TITOLI = /^(il|la|lo|i|le|gli|al|alla|sig|sigg|sig\.ra|sig\.a|sig\.?r[ie]|sigg\.?r[ie]|sig\.?ti|sigg\.?ti|signor|signora|sottoscritto|sottoscritta|locatore|conduttore|locatrice|conduttrice|dott|dott\.ssa|geom|rag|avv|ing|tra|e|ed|da|una|parte|sig\.)$/i;
 /** Parola con l'iniziale maiuscola (parte di un nome). */
 const RE_PAROLA = String.raw`[A-ZÀ-Ý][A-Za-zÀ-ÿ'.]+`;
 
@@ -333,9 +368,20 @@ function trovaPersone(testo: string): Persona[] {
     const prima = testo.slice(Math.max(0, p.pos - 60), p.pos + 40);
     const den = dopo.match(/denominat[oaie]\s+(?:"|parte\s+)?(locat|condutt)/i) || dopo.match(/^[^.]{0,200}?\b(?:di seguito|in seguito)[^.]{0,30}?(locat|condutt)/i);
     if (den) p.ruolo = /locat/i.test(den[1]) ? 'loc' : 'inq';
-    else if (/(?:il|la)\s+locat/i.test(prima)) p.ruolo = 'loc';
-    else if (/(?:il|la)\s+condutt|concede in locazione\s+(?:al|alla)/i.test(prima)) p.ruolo = 'inq';
+    else if (/\b(?:il|la|i|le)\s+locat/i.test(prima)) p.ruolo = 'loc';
+    else if (/\b(?:il|la|i|le)\s+condutt|conced\w*\s+in\s+locazione\s+(?:al|alla|ai|alle)/i.test(prima)) p.ruolo = 'inq';
   });
+  // "I locatori Tizio e Caio ... concedono in locazione a Sempronio": chi è nominato prima della
+  // concessione è locatore, chi dopo è conduttore
+  const concede = testo.search(/conced\w*\s+in\s+locazione|\bconcedono\b|\bconcede\b|d[àa]nno\s+in\s+locazione|\bd[àa]\s+in\s+locazione|\blocano\b|\bloca\s+a[li]?\b/i);
+  if (concede > 0 && out.some((p) => p.pos < concede) && out.some((p) => p.pos > concede && p.pos - concede < 1500)) {
+    out.forEach((p) => {
+      if (!p.ruolo) {
+        if (p.pos < concede) p.ruolo = 'loc';
+        else if (p.pos - concede < 1500) p.ruolo = 'inq';
+      }
+    });
+  }
   // "Tizio e Caio, di seguito locatori": il ruolo vale anche per chi è elencato prima
   for (let i = out.length - 2; i >= 0; i--) {
     const p = out[i];
@@ -344,6 +390,14 @@ function trovaPersone(testo: string): Persona[] {
     if (!p.ruolo && succ.ruolo && tra.length < 260 && !/denominat|di seguito|in seguito|concede|locazione/i.test(tra) && /(?:^|[\s,;])e\s|,\s*$|;\s*$/i.test(tra.slice(-40))) p.ruolo = succ.ruolo;
   }
   return out;
+}
+
+/** Descrizione di una pertinenza dalla categoria catastale. */
+export function descrizioneCategoria(cat: string): string {
+  if (cat === 'C/6') return 'Autorimessa';
+  if (cat === 'C/7') return 'Posto auto';
+  if (cat === 'C/2') return 'Cantina';
+  return 'Pertinenza';
 }
 
 /** Dati del contratto (testo digitale o letto con OCR, con la confidenza media). */
@@ -382,7 +436,7 @@ function leggiContratto(testo: string, ocr: boolean, confidenza?: number | null)
     if (![...principali, ...altri].some((q) => stessa(p, q))) altri.push(p);
   });
   // immobile
-  const ubic = r.replace(/\n/g, ' ').match(/(?:sit[ao]|post[ao]|ubicat[ao]|ubicazione)\s+(?:nel comune di|in comune di|a|in)\s+([A-ZÀ-Ý][\wÀ-ÿ' ]{1,30}?)\s*(?:\(\s*[A-Z]{2}\s*\))?\s*,?\s*((?:via|viale|corso|c\.so|piazza|p\.zza|strada|str\.|frazione|fraz\.|località|loc\.|vicolo|largo|borgo|regione|reg\.)\s+[^,\n(]{2,60}?)\s*,?\s*(?:n\.?|n°|civico)?\s*(\d{1,4}\s?[A-Z]?(?:\/\s?\w+)?)\b/i);
+  const ubic = r.replace(/\n/g, ' ').match(/(?:sit[ao]|post[ao]|ubicat[ao]|ubicazione)\s+(?:nel comune di|in comune di|a|in)\s+([A-ZÀ-Ý][\wÀ-ÿ' ]{1,30}?)\s*(?:\(\s*[A-Z]{2}\s*\))?\s*,?\s*(?:(?:fr\.|fraz\.|frazione|loc\.|località)\s+[A-ZÀ-Ý][\wÀ-ÿ']+\s*,?\s*)?((?:via|viale|corso|c\.so|piazza|p\.zza|strada|str\.|frazione|fraz\.|località|loc\.|vicolo|largo|borgo|regione|reg\.)\s+[^,\n(]{2,60}?)\s*,?\s*(?:n\.?|n°|civico)?\s*(\d{1,4}\s?[A-Z]?(?:\/\s?\w+)?)\b/i);
   if (ubic) {
     metti('imm.comune', capitalizza(ubic[1].trim()));
     metti('imm.indirizzo', capitalizzaVia(ubic[2]));
@@ -396,6 +450,28 @@ function leggiContratto(testo: string, ocr: boolean, confidenza?: number | null)
   if (cat) metti('imm.categoria', `${cat[1].toUpperCase()}/${+cat[2]}`);
   const rendita = (catasto || r).match(/(?:R\.?\s*C\.?|rendita(?: catastale)?)\s*(?:di\s*)?(?:€|euro|E)?\s*([\d.]+,\d{2})/i);
   if (rendita) metti('imm.rc', String(importoDa(rendita[1])));
+  // subalterni elencati riga per riga: il primo abitativo è l'immobile, gli altri le pertinenze
+  const pertinenze: PertinenzaLetta[] = [];
+  const subalterni: (PertinenzaLetta & { riga: string })[] = [];
+  for (const riga of r.split('\n')) {
+    const m = riga.match(/^(.*?)F(?:g|oglio)\.?\s*(?:n\.?\s*)?(\d+)\s*[,;]?\s*(?:part(?:icella)?|mapp(?:ale)?|map)\.?\s*(?:n\.?\s*)?(\d+)\s*[,;]?\s*sub(?:alterno)?\.?\s*(?:n\.?\s*)?(\d+)(.*)$/i);
+    if (!m) continue;
+    const resto = m[5];
+    const c = resto.match(/cat(?:egoria)?\.?\s*([A-F])\s*\/\s*(\d{1,2})/i);
+    const rc = resto.match(/(?:R\.?\s*C\.?|rendita(?: catastale)?)\s*(?:di\s*)?(?:€|euro|E)?\s*([\d.]+,\d{2})/i);
+    const desc = m[1].replace(/[^A-Za-zÀ-ÿ ]/g, ' ').replace(/\b(dati catastali|censit[oa]|al|nel|catasto|fabbricati|identificat[oa])\b/gi, ' ').replace(/\s+/g, ' ').trim();
+    if (subalterni.some((x) => x.sub === m[4] && x.particella === m[3])) continue;
+    subalterni.push({ riga, descrizione: desc.length > 2 && desc.length < 40 ? desc.charAt(0).toUpperCase() + desc.slice(1).toLowerCase() : '', categoria: c ? `${c[1].toUpperCase()}/${+c[2]}` : '', rc: rc ? importoDa(rc[1]) : null, foglio: m[2], particella: m[3], sub: m[4] });
+  }
+  if (subalterni.length > 1) {
+    const princ = subalterni.find((x) => /^A\//.test(x.categoria)) || subalterni[0];
+    subalterni.filter((x) => x !== princ).forEach(({ riga: _r, ...x }) => pertinenze.push({ ...x, descrizione: x.descrizione || descrizioneCategoria(x.categoria) }));
+    if (princ !== subalterni[0]) {
+      campi['imm.foglio'] = { v: princ.foglio, fonte: 'contratto', affid: affidBase };
+      campi['imm.particella'] = { v: princ.particella, fonte: 'contratto', affid: affidBase };
+      campi['imm.sub'] = { v: princ.sub, fonte: 'contratto', affid: affidBase };
+    }
+  }
   const piano = r.match(/(?<!(?:cantina|box|autorimessa|garage|soffitta|ripostiglio|posto auto)[^.,\n]{0,12})\bal piano\s+(terra|rialzato|seminterrato|interrato|ammezzato|primo|secondo|terzo|quarto|quinto|sesto|settimo|ottavo|nono|decimo|ultimo|\d{1,2}°?)/i);
   if (piano) metti('imm.piano', `Piano ${piano[1].toLowerCase()}`);
   const vani = r.match(/\bvani\s+(?:n\.?\s*)?(\d+(?:[.,]5)?)\b/i) || r.match(/\b(\d+(?:[.,]5)?)\s+vani\b/i);
@@ -406,6 +482,8 @@ function leggiContratto(testo: string, ocr: boolean, confidenza?: number | null)
     metti('con.inizio', isoDa(periodo[1], periodo[2], periodo[3]));
     metti('con.scadenza', isoDa(periodo[4], periodo[5], periodo[6]));
   }
+  const decorrenza = r.match(new RegExp(String.raw`(?:inizio|decorrenza|decorrere)\s+(?:dal|il|da)\s+${RE_DATA}`, 'i'));
+  if (decorrenza) metti('con.inizio', isoDa(decorrenza[1], decorrenza[2], decorrenza[3]));
   const mAnni = r.match(/durata di\s+(?:anni\s+(\w+)|(\w+)\s+anni)/i);
   const anni = mAnni ? numeroDa(mAnni[1] || mAnni[2]) : null;
   const mRinnovo = r.match(/prorogat[oa]\s+di diritto\s+(?:per\s+)?(?:di\s+)?(?:anni\s+(\w+)|(\w+)\s+anni)/i);
@@ -430,7 +508,7 @@ function leggiContratto(testo: string, ocr: boolean, confidenza?: number | null)
   if (/cedolare secca/i.test(r) && /(opzione|opta|optare|esercitare|regime)[\s\S]{0,200}cedolare secca|cedolare secca[\s\S]{0,120}(opzione|opta)/i.test(r)) metti('con.cedolare', 'Sì');
   const firma = r.match(new RegExp(String.raw`(?:sottoscritto|letto[^\n]{0,40}?)[^\n]{0,30}?\b(?:in\s+)?([A-ZÀ-Ý][a-zà-ÿ]+)?\s*,?\s*l[iìí]\s*'?,?\s*${RE_DATA}`, 'i'));
   if (firma) metti('con.stipula', isoDa(firma[2], firma[3], firma[4]));
-  return { campi, persone, altri };
+  return { campi, persone, altri, pertinenze };
 }
 
 const PESO: Record<Affid, number> = { alta: 3, media: 2, bassa: 1 };
@@ -444,6 +522,7 @@ export function estrai(docs: DocumentoLetto[]): Estrazione {
   const avvisi: string[] = [];
   const ricevute: Ricevuta[] = [];
   const proroghe: Campi[] = [];
+  const risoluzioni: Campi[] = [];
   let testoContratto = '';
   let contrattoOcr = false;
   const confidenze: number[] = [];
@@ -463,6 +542,10 @@ export function estrai(docs: DocumentoLetto[]): Estrazione {
         chiudiContratto();
         ricevute.push(leggiRicevuta(pg.testo, pg.ocr));
         tipi.add('ricevuta');
+      } else if (tipo === 'risoluzione') {
+        chiudiContratto();
+        risoluzioni.push(leggiRisoluzione(pg.testo, pg.ocr));
+        tipi.add('risoluzione');
       } else if (tipo === 'proroga') {
         chiudiContratto();
         proroghe.push(leggiProroga(pg.testo, pg.ocr));
@@ -479,7 +562,19 @@ export function estrai(docs: DocumentoLetto[]): Estrazione {
     return { nome: doc.nome, tipi: tipi.size ? [...tipi] : ['altro'], ocr: doc.ocr, confidenza: doc.confidenza, pagine: doc.pagine.length };
   });
   const confidenza = confidenze.length ? confidenze.reduce((acc, item) => acc + item, 0) / confidenze.length : null;
-  const contratto = testoContratto.trim() ? leggiContratto(testoContratto, contrattoOcr, confidenza) : null;
+  let contratto = testoContratto.trim() ? leggiContratto(testoContratto, contrattoOcr, confidenza) : null;
+  let contrattoDiverso = false;
+  const ric0 = ricevute[0];
+  // il contratto non nomina nessuna delle parti della ricevuta: è un altro contratto (es. modello non aggiornato)
+  if (contratto && ric0 && ric0.soggetti.B.length) {
+    const cfTesto = contratto.persone.map((p) => p.cf).filter((cf): cf is string => !!cf);
+    const conduttoriRic = ric0.soggetti.B.filter((cf) => cf.length === 16);
+    if (cfTesto.length && conduttoriRic.length && !conduttoriRic.some((cf) => cfTesto.some((x) => differenze(x, cf) <= 3))) {
+      contrattoDiverso = true;
+      avvisi.push(`Il contratto letto non nomina il conduttore della ricevuta di registrazione (C.F. ${conduttoriRic.join(', ')}): sembra il contratto di altre persone. Si usano solo i dati della ricevuta.`);
+      contratto = null;
+    }
+  }
   const campi: Campi = {};
   const altri: AltraParte[] = [];
   const unisci = (nuovi: Campi) => {
@@ -495,6 +590,7 @@ export function estrai(docs: DocumentoLetto[]): Estrazione {
   };
   ricevute.forEach((r) => unisci(r.campi));
   proroghe.forEach((p) => unisci(p));
+  risoluzioni.forEach((p) => unisci(p));
   const ric = ricevute[0];
   if (contratto) {
     // locatore e conduttore invertiti rispetto alla ricevuta: si scambiano
@@ -513,6 +609,34 @@ export function estrai(docs: DocumentoLetto[]): Estrazione {
           else delete contratto.campi[`inq.${k}`];
         });
       }
+    }
+    // il primo locatore e il primo conduttore sono quelli indicati per primi nella ricevuta
+    if (ric) {
+      (['loc', 'inq'] as const).forEach((k) => {
+        const primo = ric.soggetti[k === 'loc' ? 'A' : 'B'][0];
+        const cfPrinc = contratto?.campi[`${k}.cf`]?.v;
+        if (!contratto || !primo || (cfPrinc && differenze(cfPrinc, primo) <= 3)) return;
+        const i = contratto.altri.findIndex((p) => p.ruolo === k && p.cf && differenze(p.cf, primo) <= 3);
+        if (i < 0) return;
+        const nuovo = contratto.altri[i];
+        const vecchio: Persona = {
+          nome: contratto.campi[`${k}.nome`]?.v || '',
+          tipo: contratto.campi[`${k}.tipo`]?.v === 'Società' ? 'Società' : 'Persona fisica',
+          cf: cfPrinc,
+          nascita: contratto.campi[`${k}.nascita`]?.v,
+          residenza: contratto.campi[`${k}.residenza`]?.v,
+          pos: nuovo.pos,
+          fine: nuovo.fine,
+          ruolo: k,
+        };
+        const affid = contratto.campi[`${k}.nome`]?.affid ?? 'media';
+        ['nome', 'tipo', 'cf', 'nascita', 'residenza'].forEach((f) => {
+          const v = (nuovo as unknown as Record<string, string | undefined>)[f];
+          if (v) contratto!.campi[`${k}.${f}`] = { v, fonte: 'contratto', affid };
+          else delete contratto!.campi[`${k}.${f}`];
+        });
+        contratto.altri.splice(i, 1, ...(vecchio.nome ? [vecchio] : []));
+      });
     }
     // il codice fiscale della ricevuta prevale su quello (simile) letto nel contratto
     ['loc.cf', 'inq.cf'].forEach((k) => {
@@ -554,9 +678,9 @@ export function estrai(docs: DocumentoLetto[]): Estrazione {
   const mensile = campi['con.canoneMensile'] ? +campi['con.canoneMensile'].v : null;
   if (!mensile && annuo) campi['con.canoneMensile'] = { v: String(Math.round(annuo / 12 * 100) / 100), fonte: campi['con.canoneAnnuo'].fonte, affid: 'media' };
   if (mensile && annuo && Math.abs(mensile * 12 - annuo) > 1) avvisi.push(`Il canone mensile (${mensile}) per 12 non corrisponde al canone annuo (${annuo}): verificare.`);
-  if (!ricevute.length && !contratto) avvisi.push('Non è stato riconosciuto né un contratto né una ricevuta di registrazione.');
+  if (!ricevute.length && !contratto && !contrattoDiverso) avvisi.push('Non è stato riconosciuto né un contratto né una ricevuta di registrazione.');
   if (contrattoOcr && confidenza != null && confidenza < 80) avvisi.push('La scansione del contratto è poco leggibile: controllare con attenzione i dati proposti.');
-  return { campi, altri, documenti, avvisi };
+  return { campi, altri, pertinenze: contratto?.pertinenze ?? [], documenti, avvisi, contrattoDiverso: contrattoDiverso || undefined };
 }
 
 /** Numero e anno di registrazione dal codice identificativo (es. TSE26T002552000BB → 002552, 2026). */
@@ -564,4 +688,42 @@ export function datiIdentificativo(id: string): { numero: string; anno: string }
   const m = id.match(/^T[A-Z0-9]{2}(\d{2})T(\d{6})/);
   if (m) return { numero: m[2], anno: `20${m[1]}` };
   return null;
+}
+
+/** Pertinenze dell'immobile dai subalterni letti (foglio e particella vuoti se uguali a quelli dell'immobile). */
+export function pertinenzeDa(lette: PertinenzaLetta[], foglio: string, particella: string): Pertinenza[] {
+  return lette.map((p) => ({
+    id: uid(),
+    descrizione: p.descrizione,
+    categoria: p.categoria,
+    rc: p.rc,
+    foglio: p.foglio === foglio ? '' : p.foglio,
+    particella: p.particella === particella ? '' : p.particella,
+    sub: p.sub,
+  }));
+}
+
+/** Lettere del cognome o del nome per il codice fiscale (consonanti, poi vocali, poi X). */
+function codiceNome(parole: string[], nome: boolean): string {
+  const t = parole.join('').normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase().replace(/[^A-Z]/g, '');
+  const cons = t.replace(/[AEIOU]/g, '');
+  const voc = t.replace(/[^AEIOU]/g, '');
+  if (nome && cons.length >= 4) return cons[0] + cons[2] + cons[3];
+  return (cons + voc + 'XXX').slice(0, 3);
+}
+
+/**
+ * Il nome è compatibile con le prime sei lettere del codice fiscale (cognome e nome, in qualsiasi
+ * ordine e divisione). Vero se il codice non è di una persona fisica o il nome manca.
+ */
+export function cfCoerente(nome: string, cf: string): boolean {
+  const c = cf.toUpperCase().replace(/\s/g, '');
+  if (!/^[A-Z]{6}[0-9LMNPQRSTUV]{2}/.test(c) || !nome.trim()) return true;
+  const parole = nome.trim().split(/\s+/).filter((p) => !/^(sig\.?|sigg\.?|sig\.?r[ae]|dott\.?)$/i.test(p));
+  for (const ordine of [parole, [...parole].reverse()]) {
+    for (let i = 1; i < ordine.length; i++) {
+      if (codiceNome(ordine.slice(0, i), false) === c.slice(0, 3) && codiceNome(ordine.slice(i), true) === c.slice(3, 6)) return true;
+    }
+  }
+  return false;
 }

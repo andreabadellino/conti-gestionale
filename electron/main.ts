@@ -7,6 +7,8 @@ import { Store } from './store';
 import { agenteVoce, fmtD, pill, rimborsoVoce, statoVoce, todayISO, utileVoce } from '../src/logic';
 import { daNotificare } from '../src/scad';
 import { createWorker } from 'tesseract.js';
+import WordExtractor from 'word-extractor';
+import { dentroCartella, elencaCartella } from './cartelle';
 import type { Worker } from 'tesseract.js';
 import { daNotificareIstat, daNotificareLoc } from '../src/locazioni';
 import { daNotificareCv } from '../src/compravendite';
@@ -390,7 +392,7 @@ function registerIpc() {
   ipcMain.handle('pdf:scegli', async () => {
     const r = await dialog.showOpenDialog(win!, {
       title: 'Scegli contratto, ricevuta di registrazione o proroga', properties: ['openFile', 'multiSelections'],
-      filters: [{ name: 'PDF o immagini', extensions: ['pdf', 'png', 'jpg', 'jpeg', 'tif', 'tiff'] }],
+      filters: [{ name: 'PDF, Word o immagini', extensions: ['pdf', 'docx', 'doc', 'png', 'jpg', 'jpeg', 'tif', 'tiff'] }],
     });
     if (r.canceled)
       return [];
@@ -401,6 +403,25 @@ function registerIpc() {
     const { data } = await w.recognize(Buffer.from(img));
     rilasciaOcr();
     return { testo: data.text, confidenza: Math.round(data.confidence) };
+  });
+  // testo dei documenti Word (.docx e .doc)
+  ipcMain.handle('word:testo', async (_e, dati: Uint8Array) => {
+    const doc = await new WordExtractor().extract(Buffer.from(dati));
+    return doc.getBody();
+  });
+  // importazione in massa: cartella scelta (solo da lì si possono poi leggere i file)
+  let cartellaImport: string | null = null;
+  ipcMain.handle('cartella:scegli', async () => {
+    const r = await dialog.showOpenDialog(win!, { title: 'Scegli la cartella dei contratti', properties: ['openDirectory'] });
+    if (r.canceled || !r.filePaths[0])
+      return null;
+    cartellaImport = r.filePaths[0];
+    return { radice: cartellaImport, nome: path.basename(cartellaImport), files: elencaCartella(cartellaImport) };
+  });
+  ipcMain.handle('cartella:leggi', (_e, p: string) => {
+    if (!cartellaImport || !dentroCartella(cartellaImport, p))
+      throw new Error('File fuori dalla cartella scelta');
+    return new Uint8Array(fs.readFileSync(p));
   });
   const DOC_DIR = path.join(store.dir, 'documenti');
   ipcMain.handle('allegati:salva', (_e, contrattoId: string, files: { nome: string; percorso?: string; dati?: Uint8Array }[]) => {
