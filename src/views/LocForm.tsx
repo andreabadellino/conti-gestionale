@@ -8,7 +8,7 @@ import type { Ctx } from '../App';
 import type { Adempimento, AppData, Contratto, Immobile, Pertinenza, QuotaProprieta, Soggetto, TipoUtenza, Utenza } from '../types';
 import { TIPI_LOCAZIONE, aggiungiMesi as aggiungiMesiIso } from '../calcoli';
 import type { TipoLocazione } from '../calcoli';
-import { fmtD, fmtE2, todayISO, uid } from '../logic';
+import { dataPlausibile, fmtD, fmtE2, todayISO, uid } from '../logic';
 import { addDays } from '../scad';
 import {
   CATEGORIE_CATASTALI, STATO_AD, adempimentiIniziali, categoriaPerTipologia, contesto, descrizionePerCategoria, elencoNomi, etichettaImmobile, fmtQuota,
@@ -185,6 +185,7 @@ export function LocForms({ ctx, pila, setPila }: { ctx: Ctx; pila: FormLoc[]; se
       const c: Contratto = normalizza.contratto(s.bozza);
       if (!c.immobileId || !c.inquilini.length) return errore('Selezionare immobile e inquilino.');
       if (!c.inizio || !c.scadenza) return errore('Indicare data di inizio e di scadenza.');
+      if (!dataPlausibile(c.inizio) || !dataPlausibile(c.scadenza)) return errore('Controllare le date: anno non valido.');
       if (c.scadenza <= c.inizio) return errore("La scadenza deve essere successiva all'inizio.");
       if (c.iban && !ibanValido(c.iban)) return errore("L'IBAN non è valido: controllare le cifre o lasciarlo vuoto.");
       if (!c.rif.trim()) c.rif = nextRifContratto(loc.contratti);
@@ -517,14 +518,24 @@ export function LocForms({ ctx, pila, setPila }: { ctx: Ctx; pila: FormLoc[]; se
     const mesi = mesiDaTipo(val('tipo'));
     // pratiche di locazione prima, poi le più recenti
     const pratiche = [...data.pratiche].sort((x, y) => (x.tipo === 'Locazione' ? 0 : 1) - (y.tipo === 'Locazione' ? 0 : 1) || y.rif.localeCompare(x.rif));
-    const anteprima: Contratto = normalizza.contratto({ ...b, inizio: val('inizio') || today });
-    const proposti = s.nuovo ? adempimentiIniziali(anteprima, locCfg, today) : [];
+    // mentre si scrive una data il valore passa per anni come 0202 o 20291: l'anteprima usa solo date complete
+    const anteprima: Contratto = normalizza.contratto({
+      ...b,
+      inizio: dataPlausibile(val('inizio')) ? val('inizio') : today,
+      scadenza: dataPlausibile(val('scadenza')) ? val('scadenza') : '',
+    });
+    const dateIncomplete = (!!val('inizio') && !dataPlausibile(val('inizio'))) || (!!val('scadenza') && !dataPlausibile(val('scadenza')));
+    /** Calcolo dell'anteprima che non deve mai bloccare il modulo. */
+    const sicuro = <T,>(f: () => T, altrimenti: T): T => {
+      try { return f(); } catch (e) { console.error('Anteprima del contratto:', e); return altrimenti; }
+    };
+    const proposti = s.nuovo && !dateIncomplete ? sicuro(() => adempimentiIniziali(anteprima, locCfg, today), []) : [];
     // registro dedotto dalla sola tipologia del contratto (senza la scelta manuale)
     const registroAuto = registroContratto({ ...anteprima, tipo: val('tipo'), registro: undefined }, imm);
     const registro = anteprima.registro || registroAuto;
     const valoreRegistro = anteprima.registro ? `${anteprima.registro.tipo}${anteprima.registro.concordato ? '-conc' : ''}` : 'auto';
     const descrRegistro = (r: { tipo: TipoLocazione; concordato: boolean }) => `${TIPI_LOCAZIONE.find(t => t.key === r.tipo)?.label.toLowerCase()}${r.concordato ? ', concordato' : ''}`;
-    const impostaReg = impostaAdempimento(anteprima, nuovoAdempimento({ tipo: 'registrazione', scadenza: anteprima.inizio }), imm, data.fisco);
+    const impostaReg = dateIncomplete ? null : sicuro(() => impostaAdempimento(anteprima, nuovoAdempimento({ tipo: 'registrazione', scadenza: anteprima.inizio }), imm, data.fisco), null);
     corpo = <>
       <div className="field">
         Immobile *
@@ -543,7 +554,7 @@ export function LocForms({ ctx, pila, setPila }: { ctx: Ctx; pila: FormLoc[]; se
           Tipologia contratto
           <select className="select" value={val('tipo')} onChange={e => {
             const m = mesiDaTipo(e.target.value);
-            aggiorna({ tipo: e.target.value, ...(m && val('inizio') && s.nuovo ? { scadenza: scadenzaDopo(val('inizio'), m) } : {}) });
+            aggiorna({ tipo: e.target.value, ...(m && dataPlausibile(val('inizio')) && s.nuovo ? { scadenza: scadenzaDopo(val('inizio'), m) } : {}) });
           }}>
             {conAttuale(locCfg.tipiContratto, val('tipo')).map(t => <option key={t}>{t}</option>)}
           </select>
@@ -552,16 +563,16 @@ export function LocForms({ ctx, pila, setPila }: { ctx: Ctx; pila: FormLoc[]; se
         <label className="field">Deposito cauzionale (€)<Num value={b.deposito ?? null} opzionale onChange={deposito => aggiorna({ deposito })} /></label>
         <label className="field">
           Data inizio *
-          <input className="input" type="date" value={val('inizio')} onChange={e => aggiorna({
+          <input className="input" type="date" min="1900-01-01" max="2199-12-31" value={val('inizio')} onChange={e => aggiorna({
             inizio: e.target.value,
-            ...(mesi && e.target.value && (s.nuovo || !val('scadenza')) ? { scadenza: scadenzaDopo(e.target.value, mesi) } : {}),
+            ...(mesi && dataPlausibile(e.target.value) && (s.nuovo || !val('scadenza')) ? { scadenza: scadenzaDopo(e.target.value, mesi) } : {}),
           })} />
         </label>
-        <label className="field">Data scadenza *<input className="input" type="date" value={val('scadenza')} onChange={e => aggiorna({ scadenza: e.target.value })} /></label>
+        <label className="field">Data scadenza *<input className="input" type="date" min="1900-01-01" max="2199-12-31" value={val('scadenza')} onChange={e => aggiorna({ scadenza: e.target.value })} /></label>
         <label className="field">Acconto spese mensile (€)<Num value={b.accontoSpese ?? null} opzionale placeholder="nessuno" onChange={n => aggiorna({ accontoSpese: n == null ? undefined : Math.max(0, n) })} /></label>
         <label className="field">Primo conguaglio spese
           <input className="input" type="date" value={b.conguaglioDal || ''} onChange={e => aggiorna({ conguaglioDal: e.target.value || undefined })} />
-          <span className="note" style={{ fontSize: 11.5 }}>{b.conguaglioDal ? 'poi ogni 12 mesi' : `vuoto = 12 mesi dall'inizio${/^\d{4}-\d{2}-\d{2}$/.test(val('inizio')) ? ` (${fmtD(aggiungiMesiIso(val('inizio'), 12))})` : ''}`}</span>
+          <span className="note" style={{ fontSize: 11.5 }}>{b.conguaglioDal ? 'poi ogni 12 mesi' : `vuoto = 12 mesi dall'inizio${dataPlausibile(val('inizio')) ? ` (${fmtD(aggiungiMesiIso(val('inizio'), 12))})` : ''}`}</span>
         </label>
         <div className="field">Cedolare secca{scelta('cedolare', [['true', 'Sì'], ['false', 'No']])}</div>
         <label className="field" style={{ gridColumn: 'span 2' }}>
@@ -656,6 +667,7 @@ export function LocForms({ ctx, pila, setPila }: { ctx: Ctx; pila: FormLoc[]; se
       {s.nuovo && (
         <div className="lf-proposti">
           <span className="pg-label">Adempimenti che verranno creati</span>
+          {dateIncomplete && <span className="note">Completare le date per vedere gli adempimenti.</span>}
           {proposti.map((a: Adempimento) => (
             <span key={a.id}>
               {labelAdempimento(locCfg, a)} — {a.stato === 'completato' ? 'già completato (codice di registrazione presente)' : `scadenza ${a.scadenza.split('-').reverse().join('/')}`}

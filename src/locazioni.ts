@@ -587,7 +587,7 @@ export function prossimaAnnualita(c: Pick<Contratto, 'inizio' | 'scadenza'>, dop
   const [y, m, d] = c.inizio.split('-').map(Number);
   for (let k = 1; k < 100; k++) {
     const dt = new Date(y + k, m - 1, d);
-    const iso = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+    const iso = `${String(dt.getFullYear()).padStart(4, '0')}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
     if (c.scadenza && iso >= c.scadenza)
       return null;
     if (iso > dopo)
