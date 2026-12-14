@@ -7,6 +7,7 @@ import type { AppData, ContattiExtra, TipoSoggetto } from './types';
 export type Fonte =
   | { k: 'proprietario'; id: string }
   | { k: 'inquilino'; id: string }
+  | { k: 'contatto'; id: string }
   | { k: 'cv'; cvId: string; parteId: string; ruolo: string }
   | { k: 'pratica'; praticaId: string; idx: number; ruolo: string };
 
@@ -33,6 +34,8 @@ export interface Persona extends DatiPersona {
   tel: string;
   email: string;
   fonti: Fonte[];
+  /** Sottocategorie dei contatti «Altro» (tecnico, notaio…). */
+  categorie: string[];
 }
 
 const testo = (v: unknown) => (typeof v === 'string' ? v.trim() : '');
@@ -130,10 +133,10 @@ export function chiaveDoc(doc: string) {
   return d.length >= 11 ? d : '';
 }
 
-interface Grezza { nome: string; tipo: TipoSoggetto; cognome: string; nomeProprio: string; doc: string; telefoni: string[]; emails: string[]; residenza: string; note: string; fonte: Fonte; peso: number }
-const grezza = (s: Anagrafica, note: string, fonte: Fonte, peso: number): Grezza => ({
+interface Grezza { nome: string; tipo: TipoSoggetto; cognome: string; nomeProprio: string; doc: string; telefoni: string[]; emails: string[]; residenza: string; note: string; fonte: Fonte; peso: number; categorie: string[] }
+const grezza = (s: Anagrafica, note: string, fonte: Fonte, peso: number, categorie: string[] = []): Grezza => ({
   nome: s.nome, tipo: s.tipo, cognome: s.cognome || '', nomeProprio: s.nomeProprio || '', doc: s.doc,
-  telefoni: [s.tel, ...(s.altriTel || [])], emails: [s.email, ...(s.altreEmail || [])], residenza: s.residenza, note, fonte, peso,
+  telefoni: [s.tel, ...(s.altriTel || [])], emails: [s.email, ...(s.altreEmail || [])], residenza: s.residenza, note, fonte, peso, categorie,
 });
 
 /** Tutte le occorrenze di persone nell'archivio. */
@@ -143,6 +146,8 @@ function occorrenze(d: AppData): Grezza[] {
     out.push(grezza(s, s.note, { k: 'proprietario', id: s.id }, 3));
   for (const s of d.loc.inquilini)
     out.push(grezza(s, s.note, { k: 'inquilino', id: s.id }, 3));
+  for (const s of d.contatti || [])
+    out.push(grezza(s, s.note, { k: 'contatto', id: s.id }, 3, s.categorie));
   for (const c of d.cv) {
     for (const p of c.parti) {
       if (p.nome.trim())
@@ -218,6 +223,7 @@ export function rubrica(d: AppData): Persona[] {
       residenza: primo('residenza'),
       note: primo('note'),
       fonti: gs.map(g => g.fonte),
+      categorie: [...new Set(gs.flatMap(g => g.categorie))],
     });
   }
   return persone.sort((a, b) => a.nome.localeCompare(b.nome, 'it', { sensitivity: 'base' }));
@@ -318,7 +324,7 @@ const stessa = (a: Fonte, b: Fonte) => JSON.stringify(a) === JSON.stringify(b);
 export function aggiornaPersona(d: AppData, fonti: Fonte[], x: DatiPersona): AppData {
   const ha = (f: Fonte) => fonti.some(g => stessa(f, g));
   const campi = campiSoggetto(x);
-  const sogg = <T extends { id: string }>(s: T, k: 'proprietario' | 'inquilino'): T => ha({ k, id: s.id }) ? pulito({ ...s, ...campi, note: x.note }) : s;
+  const sogg = <T extends { id: string }>(s: T, k: 'proprietario' | 'inquilino' | 'contatto'): T => ha({ k, id: s.id }) ? pulito({ ...s, ...campi, note: x.note }) : s;
   return {
     ...d,
     loc: {
@@ -326,6 +332,7 @@ export function aggiornaPersona(d: AppData, fonti: Fonte[], x: DatiPersona): App
       proprietari: d.loc.proprietari.map(s => sogg(s, 'proprietario')),
       inquilini: d.loc.inquilini.map(s => sogg(s, 'inquilino')),
     },
+    contatti: (d.contatti || []).map(s => sogg(s, 'contatto')),
     cv: d.cv.map(c => c.parti.some(p => ha({ k: 'cv', cvId: c.id, parteId: p.id, ruolo: p.ruolo }))
       ? { ...c, parti: c.parti.map(p => ha({ k: 'cv', cvId: c.id, parteId: p.id, ruolo: p.ruolo }) ? pulito({ ...p, ...campi }) : p) }
       : c),
@@ -354,6 +361,8 @@ export function ruoliPersona(p: Persona): string[] {
       r.add('Proprietario');
     else if (f.k === 'inquilino')
       r.add('Inquilino');
+    else if (f.k === 'contatto')
+      (p.categorie.length ? p.categorie : ['Altro']).forEach(c => r.add(c));
     else if (f.k === 'cv')
       r.add(f.ruolo === 'venditore' ? 'Venditore' : 'Acquirente');
     else

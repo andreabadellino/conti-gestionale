@@ -2,6 +2,7 @@
 // nell'anteprima del browser usa localStorage e i download.
 import { normalizzaCompravendite, normalizzaCvCfg } from './compravendite';
 import { normalizzaLoc, normalizzaLocCfg } from './locazioni';
+import { normalizzaContattiRubrica, normalizzaRubricaCfg } from './contatti';
 import { PREF_DEFAULT, defConfig, normalizzaReport } from './logic';
 import { normalizzaProgCfg } from './progetti';
 import { normalizzaAttivita, normalizzaScad } from './scad';
@@ -146,6 +147,8 @@ export function normalizzaDati(d: Partial<AppData>): AppData {
     loc: normalizzaLoc(d.loc),
     locCfg: normalizzaLocCfg(d.locCfg),
     fisco: normalizzaParametri(d.fisco),
+    contatti: normalizzaContattiRubrica(d.contatti),
+    rubricaCfg: normalizzaRubricaCfg(d.rubricaCfg),
   };
 }
 

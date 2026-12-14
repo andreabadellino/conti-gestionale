@@ -235,6 +235,15 @@ export interface Soggetto extends ContattiExtra {
   residenza: string;
   note: string;
 }
+/** Persona della rubrica con ruolo «Altro» (tecnico, notaio, fornitore…): non è legata a immobili o contratti. */
+export interface Contatto extends Soggetto {
+  /** Sottocategorie scelte tra quelle delle impostazioni della rubrica. */
+  categorie: string[];
+}
+export interface RubricaCfg {
+  /** Sottocategorie dei contatti «Altro», usate nei filtri e nelle ricerche. */
+  categorie: string[];
+}
 /** Proprietario di un immobile con la sua quota di possesso (in %, la somma fa 100). */
 export interface QuotaProprieta { id: string; quota: number }
 export interface Immobile {
@@ -510,6 +519,9 @@ export interface AppData {
   locCfg: LocazioniCfg;
   /** Parametri fiscali dei calcoli (aliquote, sanzioni, tassi). */
   fisco: ParametriFiscali;
+  /** Contatti della rubrica con ruolo «Altro» (dalla 2.17). */
+  contatti: Contatto[];
+  rubricaCfg: RubricaCfg;
 }
 
 export interface LoadResult extends AppData {

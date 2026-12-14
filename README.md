@@ -38,6 +38,11 @@ I file recuperati e il bundle decompilato restano in `recuperato/` come riferime
 - Gli stessi campi (Tipo, Cognome/Nome/Codice fiscale oppure Nominativo/P. IVA, più telefoni e più email, residenza o sede) sono nei moduli di proprietari, inquilini e parti delle compravendite. I suggerimenti della rubrica compaiono scrivendo il cognome (o il nominativo della società) e scegliendo una persona si copiano cognome, nome, codice fiscale, tutti i telefoni e le email e la residenza.
 - Dati esistenti: i numeri o gli indirizzi scritti nella stessa casella («335 1111111 / 0172 412345», «a@x.it; b@y.it») diventano recapiti separati all'apertura dell'archivio; per i nominativi già in archivio cognome e nome vengono proposti dividendo il nominativo (l'ultima parola è il nome) e salvati alla prima modifica della scheda.
 
+### 2.17.0
+- **Ruoli nella scheda della Rubrica**: nella scheda di ogni persona ci sono le spunte **Proprietario**, **Inquilino** e **Altro**. Spuntare Proprietario o Inquilino crea la scheda nelle anagrafiche delle locazioni con gli stessi dati (così chi era stato inserito come inquilino diventa proprietario con un clic); togliere la spunta toglie la scheda, ma solo se non è usata in un immobile o in un contratto.
+- **Contatti «Altro» con sottocategorie**: tecnici, notai, fornitori, potenziali acquirenti e qualsiasi altro contatto si inseriscono dalla Rubrica con **Nuovo contatto**, scegliendo una o più sottocategorie. Le sottocategorie si modificano in **Impostazioni › Rubrica**.
+- Rubrica: filtri **Proprietari**, **Inquilini** e **Altro** (con i conteggi per sottocategoria); la ricerca della Rubrica e la ricerca globale (Ctrl+K) trovano anche per sottocategoria (es. «notaio»).
+
 ### 2.16.1
 - **Proprietari e inquilini dalla Rubrica**: nei campi Proprietario (immobile) e Inquilino (contratto), scrivendo un nome compaiono anche le persone già presenti in Rubrica con un altro ruolo, sotto «Dalla rubrica: crea la scheda» (per esempio chi era stato inserito come inquilino e invece è proprietario). Sceglierle apre la scheda del nuovo proprietario o inquilino già compilata con cognome, nome, codice fiscale, recapiti e residenza: basta «Crea e seleziona».
 

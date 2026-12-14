@@ -2,9 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { normalizzaDati } from '../src/api';
 import { normalizza, normalizzaLoc } from '../src/locazioni';
 import { normalizzaCv } from '../src/compravendite';
-import { aggiornaPersona, cambiaTipo, codiceFiscaleValido, mancanze, partitaIvaValida, chiaveDoc, chiaveNome, chiavePersona, cognomeNome, daRubrica, dividiNome, pulisciAnagrafica, rubrica, separaEmail, separaTelefoni, senzaScheda, suggerisci, unisciTelefoni } from '../src/rubrica';
+import { aggiornaPersona, cambiaTipo, codiceFiscaleValido, mancanze, partitaIvaValida, chiaveDoc, chiaveNome, chiavePersona, cognomeNome, daRubrica, dividiNome, pulisciAnagrafica, rubrica, ruoliPersona, separaEmail, separaTelefoni, senzaScheda, suggerisci, unisciTelefoni } from '../src/rubrica';
 import { cercaTutto, punteggio } from '../src/ricerca';
 import type { AppData, Pratica } from '../src/types';
+import { impostaRuolo, normalizzaRubricaCfg, nuovaPersona, ruoliDi } from '../src/contatti';
 
 // dati sintetici
 const CF_ROSSI = 'RSSMRA70A01B111X';
@@ -232,5 +233,44 @@ describe('scelta dalla rubrica nei moduli (2.16.1)', () => {
     const comeInquilini = senzaScheda(persone, 'inquilino').map(p => p.nome);
     expect(comeInquilini).not.toContain('Verdi Laura');
     expect(comeInquilini).toContain('Rossi Mario');
+  });
+});
+
+describe('ruoli nella scheda della rubrica (2.17)', () => {
+  it('Altro con sottocategorie: contatto in rubrica, filtrabile e nella ricerca globale', () => {
+    const d = archivio();
+    const dati = { tipo: 'Persona fisica' as const, nome: 'Gallo Piero', cognome: 'Gallo', nomeProprio: 'Piero', doc: '', telefoni: ['333 9999999'], emails: [''], residenza: '', note: '' };
+    const d2 = nuovaPersona(d, dati, new Set(['altro']), ['Notaio']);
+    expect(d2.contatti).toHaveLength(1);
+    const p = rubrica(d2).find(x => x.nome === 'Gallo Piero')!;
+    expect(p.categorie).toEqual(['Notaio']);
+    expect(ruoliPersona(p)).toEqual(['Notaio']);
+    expect(cercaTutto(d2, 'notaio').some(r => r.id === p.chiave)).toBe(true);
+    // le modifiche dalla rubrica arrivano anche al contatto
+    const d3 = aggiornaPersona(d2, p.fonti, { ...dati, residenza: 'Bra' });
+    expect(d3.contatti[0].residenza).toBe('Bra');
+  });
+  it('spuntare Proprietario a un inquilino crea la scheda proprietario con gli stessi dati', () => {
+    const d = archivio();
+    const p = rubrica(d).find(x => x.nome === 'Verdi Laura')!;
+    const dati = { tipo: p.tipo, nome: p.nome, cognome: p.cognome, nomeProprio: p.nomeProprio, doc: p.doc, telefoni: p.telefoni, emails: p.emails, residenza: p.residenza, note: p.note };
+    const d2 = impostaRuolo(d, p, dati, 'proprietario', true) as AppData;
+    const nuovo = d2.loc.proprietari.find(s => s.nome === 'Verdi Laura')!;
+    expect(nuovo.email).toBe('laura@example.com');
+    const p2 = rubrica(d2).find(x => x.nome === 'Verdi Laura')!;
+    expect([...ruoliDi(p2)].sort()).toEqual(['inquilino', 'proprietario']);
+    // l'inquilino ha un contratto: il ruolo non si toglie
+    expect(typeof impostaRuolo(d2, p2, dati, 'inquilino', false)).toBe('string');
+    // il proprietario appena creato non ha immobili: si toglie
+    const d3 = impostaRuolo(d2, p2, dati, 'proprietario', false) as AppData;
+    expect(d3.loc.proprietari.some(s => s.nome === 'Verdi Laura')).toBe(false);
+  });
+  it('categorie: sottocategorie modificabili, valori predefiniti negli archivi precedenti', () => {
+    expect(normalizzaRubricaCfg(undefined).categorie).toContain('Notaio');
+    expect(normalizzaRubricaCfg({ categorie: ['Geometra', ' ', 'Geometra'] }).categorie).toEqual(['Geometra']);
+    const d = archivio();
+    const p = rubrica(nuovaPersona(d, { tipo: 'Società', nome: 'Edil Srl', cognome: '', nomeProprio: '', doc: '', telefoni: [''], emails: [''], residenza: '', note: '' }, new Set(['altro']), []))
+      .find(x => x.nome === 'Edil Srl')!;
+    expect(ruoliPersona(p)).toEqual(['Altro']);
   });
 });
