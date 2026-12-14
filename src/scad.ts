@@ -144,7 +144,7 @@ export function normalizzaScad(x: unknown): ScadenziarioCfg {
 export function addDays(iso: string, n: number) {
   const [y, m, d] = iso.split('-').map(Number);
   const dt = new Date(y, m - 1, d + n);
-  return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+  return `${String(dt.getFullYear()).padStart(4, '0')}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
 }
 const parse = (iso: string) => {
   const [y, m, d] = iso.split('-').map(Number);

@@ -9,9 +9,12 @@ import '@fontsource/jetbrains-mono/400.css';
 import './tokens.css';
 import './styles.css';
 import App from './App';
+import { Protezione } from './views/Protezione';
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <App />
+    <Protezione>
+      <App />
+    </Protezione>
   </StrictMode>,
 );
