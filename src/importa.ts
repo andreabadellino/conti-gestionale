@@ -150,7 +150,7 @@ function capitalizza(s: string): string {
 }
 
 /** Via capitalizzata, senza "n." finale e con il civico barrato in maiuscolo ("12/a" → "12/A"). */
-const capitalizzaVia = (s: string): string => capitalizza(s).replace(/\bN\.?$/i, '').replace(/(\d)\s?\/\s?([a-z])\b/g, (_m, n: string, l: string) => `${n}/${l.toUpperCase()}`).trim();
+const capitalizzaVia = (s: string): string => capitalizza(s).replace(/^Str\.?\s+/, 'Strada ').replace(/^C\.?so\s+/, 'Corso ').replace(/\bN\.?$/i, '').replace(/(\d)\s?\/\s?([a-z])\b/g, (_m, n: string, l: string) => `${n}/${l.toUpperCase()}`).trim();
 
 // ---------- Codice fiscale ----------
 
@@ -503,6 +503,8 @@ function leggiContratto(testo: string, ocr: boolean, confidenza?: number | null)
   if (annuo) metti('con.canoneAnnuo', String(importoDa(annuo[1])));
   const rata = r.match(new RegExp(String.raw`rat[ae]\s+(?:mensil[ie]\s+)?(?:\w+\s+){0,3}?(?:anticipat[ea]\s+)?(?:di\s+)?${RE_EURO}`, 'i'));
   if (rata) metti('con.canoneMensile', String(importoDa(rata[1])));
+  const iban = r.match(/\bIBAN\b\s*:?\s*(IT\s?\d{2}\s?[A-Z](?:\s?[0-9A-Z]){22})(?![0-9A-Z])/i);
+  if (iban) metti('con.iban', iban[1].replace(/\s/g, '').toUpperCase());
   const deposito = r.match(new RegExp(String.raw`deposito cauzionale[\s\S]{0,320}?${RE_EURO}`, 'i'));
   if (deposito) metti('con.deposito', String(importoDa(deposito[1])));
   if (/cedolare secca/i.test(r) && /(opzione|opta|optare|esercitare|regime)[\s\S]{0,200}cedolare secca|cedolare secca[\s\S]{0,120}(opzione|opta)/i.test(r)) metti('con.cedolare', 'Sì');

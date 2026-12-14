@@ -376,6 +376,7 @@ export function LocImporta({ ctx }: { ctx: Ctx }) {
       tipo: v('con.tipo').replace(/\s*\(concordato\)$/, '') || cfg.tipiContratto[0] || '',
       canone: num('con.canoneMensile') ?? (num('con.canoneAnnuo') ?? 0) / 12,
       deposito: num('con.deposito'),
+      iban: v('con.iban') || undefined,
       cedolare: v('con.cedolare') === 'Sì',
       inizio: v('con.inizio'),
       scadenza: prorogaAl && prorogaAl > v('con.scadenza') ? prorogaAl : v('con.scadenza'),
@@ -686,6 +687,7 @@ export function LocImporta({ ctx }: { ctx: Ctx }) {
               {campo('con.canoneMensile', 'Canone mensile (€)', 'euro', true)}
               {campo('con.canoneAnnuo', 'Canone annuo (€)', 'euro')}
               {campo('con.deposito', 'Deposito cauzionale (€)', 'euro')}
+              {campo('con.iban', 'IBAN per il canone')}
               {campo('con.cedolare', 'Cedolare secca', 'sino')}
               {campo('con.codiceReg', 'Codice registrazione')}
               {campo('con.identificativo', 'Codice identificativo')}

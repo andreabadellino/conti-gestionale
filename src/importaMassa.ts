@@ -5,7 +5,7 @@
 import type { AppData, Contratto, Immobile, LocazioniCfg, Pertinenza, Soggetto, TipoSoggetto } from './types';
 import type { Affid, AltraParte, Estrazione, PertinenzaLetta, Ruolo } from './importa';
 import { cfCoerente, numDa, pertinenzeDa } from './importa';
-import { adempimentiIniziali, nextRifContratto, normalizza, nuovoImmobile, nuovoSoggetto, quoteUguali, registraRisoluzione } from './locazioni';
+import { adempimentiIniziali, ibanValido, nextRifContratto, normalizza, nuovoImmobile, nuovoSoggetto, quoteUguali, registraRisoluzione } from './locazioni';
 import { fmtD, uid } from './logic';
 
 // ---------- File e cartelle ----------
@@ -447,6 +447,7 @@ export function pianifica(data: AppData, righe: RigaImport[], today: string): Pi
     }
     if (id) identificativi.set(id, r.cartella);
     if (!v(r, 'con.codiceReg') && !v(r, 'con.registratoIl')) esito.avvisi.push('Nessuna ricevuta di registrazione trovata nella cartella.');
+    if (v(r, 'con.iban') && !ibanValido(v(r, 'con.iban'))) esito.avvisi.push(`IBAN ${v(r, 'con.iban')} non valido (cifre di controllo): verificare.`);
     const mensile = numDa(v(r, 'con.canoneMensile'));
     const annuo = numDa(v(r, 'con.canoneAnnuo'));
     if (mensile != null && annuo != null && Math.abs(mensile * 12 - annuo) > 1) esito.avvisi.push(`Il canone mensile (${mensile}) per 12 non corrisponde al canone annuo della ricevuta (${annuo}): si usa il mensile, verificare (aggiornamenti ISTAT?).`);
@@ -458,6 +459,7 @@ export function pianifica(data: AppData, righe: RigaImport[], today: string): Pi
       tipo,
       canone: canone!,
       deposito: numDa(v(r, 'con.deposito')),
+      iban: v(r, 'con.iban') || undefined,
       cedolare: v(r, 'con.cedolare') === 'Sì',
       inizio: v(r, 'con.inizio'),
       scadenza,
@@ -509,7 +511,7 @@ export function pianifica(data: AppData, righe: RigaImport[], today: string): Pi
     if (ris) {
       Object.assign(c, registraRisoluzione(c, ris, v(r, 'con.risoluzioneComunicataIl') || null, today));
     } else if (fine) {
-      Object.assign(c, { stato: 'cessato', cessatoIl: fine, risolto: fine < c.scadenza || undefined });
+      Object.assign(c, { stato: 'cessato', cessatoIl: fine, risolto: undefined });
       c.storico = [...c.storico, { data: today, testo: `Segnato cessato il ${fmtD(fine)} all'importazione (contratto successivo nello stesso immobile)` }];
     } else if (c.scadenza < today) {
       e.avvisi.push(`Scaduto il ${fmtD(c.scadenza)} e senza risoluzione: probabilmente rinnovato tacitamente, verificare e registrare il rinnovo.`);

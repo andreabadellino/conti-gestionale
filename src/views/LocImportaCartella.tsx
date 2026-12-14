@@ -35,6 +35,7 @@ const CAMPI: { k: string; l: string; tipo?: 'data' | 'sino' }[] = [
   { k: 'con.scadenza', l: 'Scadenza', tipo: 'data' },
   { k: 'con.canoneMensile', l: 'Canone mensile (€)' },
   { k: 'con.deposito', l: 'Deposito (€)' },
+  { k: 'con.iban', l: 'IBAN per il canone' },
   { k: 'con.cedolare', l: 'Cedolare secca', tipo: 'sino' },
   { k: 'con.codiceReg', l: 'Codice registrazione' },
   { k: 'con.identificativo', l: 'Codice identificativo' },
@@ -68,6 +69,16 @@ async function leggiGruppo(g: GruppoCartella, avanzamento: (msg: string) => void
     }
   }
   return rigaDa(g, e, usati, contatti);
+}
+
+/** Valore che verrà usato quando il campo non è stato letto (scheda trovata, immobile della cartella…). */
+function segnaposto(e: EsitoRiga, k: string): string {
+  const m = e.immobile;
+  const val: Record<string, string | undefined> = {
+    'inq.nome': e.inquilini[0]?.nome, 'loc.nome': e.proprietari[0]?.nome,
+    'imm.foglio': m?.foglio, 'imm.particella': m?.particella, 'imm.sub': m?.sub, 'imm.indirizzo': m?.indirizzo, 'imm.civico': m?.civico, 'imm.comune': m?.comune,
+  };
+  return val[k] || '';
 }
 
 export function LocImportaCartella({ ctx }: { ctx: Ctx }) {
@@ -263,7 +274,7 @@ export function LocImportaCartella({ ctx }: { ctx: Ctx }) {
                               {['Sì', 'No'].map((o) => <button key={o} className={(r.val[k] || 'No') === o ? 'on' : ''} onClick={() => modificaVal(r, k, o)}>{o}</button>)}
                             </div>
                           ) : (
-                            <input className={`input h36${r.affid[k] === 'bassa' ? ' imp-manca' : ''}`} type={tipo === 'data' ? 'date' : 'text'} value={r.val[k] || ''} onChange={(ev) => modificaVal(r, k, ev.target.value)} />
+                            <input className={`input h36${r.affid[k] === 'bassa' ? ' imp-manca' : ''}`} type={tipo === 'data' ? 'date' : 'text'} value={r.val[k] || ''} placeholder={segnaposto(e, k)} onChange={(ev) => modificaVal(r, k, ev.target.value)} />
                           )}
                           <span className="imp-info" />
                         </div>
