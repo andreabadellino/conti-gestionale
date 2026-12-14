@@ -19,6 +19,7 @@ import { Cerca } from './Cerca';
 import { CampiAnagrafica } from './Anagrafica';
 import { daRubrica, pulisciAnagrafica, rubrica, ruoliPersona, senzaScheda } from '../rubrica';
 import { nuovaGestione } from '../incassi';
+import { CATEGORIA_AMMINISTRATORE, PREFISSO_AMM_NUOVO, PREFISSO_AMM_RUBRICA, collegaAmministratore } from '../contatti';
 import { Num } from './ProgettoEditor';
 
 export type KindLoc = 'contratto' | 'immobile' | 'proprietario' | 'inquilino';
@@ -172,10 +173,13 @@ export function LocForms({ ctx, pila, setPila }: { ctx: Ctx; pila: FormLoc[]; se
         return errore(`Le quote dei proprietari devono sommare 100% (ora ${fmtQuota(sommaQuote(imm.proprietari))}).`);
       }
       if (!imm.indirizzo) return errore("Indicare l'indirizzo.");
-      modifica = d => ({
-        ...d,
-        loc: { ...d.loc, immobili: s.nuovo ? [...d.loc.immobili, imm] : d.loc.immobili.map(x => (x.id === imm.id ? imm : x)) },
-      });
+      imm.nome = imm.nome.trim();
+      modifica = d0 => {
+        // l'amministratore scelto dalla rubrica o scritto a mano diventa un contatto «Altro»
+        const { d, id: amministratoreId } = collegaAmministratore(d0, imm.amministratoreId);
+        const nuovoImm = { ...imm, amministratoreId };
+        return { ...d, loc: { ...d.loc, immobili: s.nuovo ? [...d.loc.immobili, nuovoImm] : d.loc.immobili.map(x => (x.id === imm.id ? nuovoImm : x)) } };
+      };
       toast = s.nuovo ? 'Immobile aggiunto' : 'Immobile aggiornato';
     } else if (s.kind === 'contratto') {
       const c: Contratto = normalizza.contratto(s.bozza);
@@ -257,9 +261,24 @@ export function LocForms({ ctx, pila, setPila }: { ctx: Ctx; pila: FormLoc[]; se
     gruppo: 'Dalla rubrica: crea la scheda',
     soloCercando: true,
   }));
+  /** Amministratori: prima i contatti con quella sottocategoria, poi gli altri contatti e le persone della rubrica. */
+  const opzAmministratori = (attuale: string): Opzione[] => {
+    const amm = data.contatti.filter(c => c.categorie.includes(CATEGORIA_AMMINISTRATORE));
+    const altri = data.contatti.filter(c => !c.categorie.includes(CATEGORIA_AMMINISTRATORE));
+    const opz: Opzione[] = [
+      ...amm.map(c => ({ value: c.id, label: c.nome || 'Senza nome', sub: [c.tel, c.email].filter(Boolean).join(' · '), gruppo: 'Amministratori di condominio' })),
+      ...altri.map(c => ({ value: c.id, label: c.nome || 'Senza nome', sub: [c.categorie.join(', '), c.tel].filter(Boolean).join(' · '), gruppo: 'Altri contatti', soloCercando: true })),
+      ...persone.filter(p => !p.fonti.some(f => f.k === 'contatto')).map(p => ({
+        value: PREFISSO_AMM_RUBRICA + p.chiave, label: p.nome, sub: [ruoliPersona(p).join(', '), p.tel].filter(Boolean).join(' · '), gruppo: 'Dalla rubrica', soloCercando: true,
+      })),
+    ];
+    if (attuale.startsWith(PREFISSO_AMM_NUOVO))
+      opz.unshift({ value: attuale, label: attuale.slice(PREFISSO_AMM_NUOVO.length), sub: 'nuovo contatto' });
+    return opz;
+  };
   const opzImmobili: Opzione[] = loc.immobili.map(m => ({
     value: m.id,
-    label: [indirizzoImmobile(m), m.piano, m.sub ? `Sub ${m.sub}` : ''].filter(Boolean).join(' · '),
+    label: [indirizzoImmobile(m), m.nome, m.piano, m.sub ? `Sub ${m.sub}` : ''].filter(Boolean).join(' · '),
     sub: [m.comune, m.tipologia, elencoNomi(proprietariDi(loc, m).map(x => x.s), '')].filter(Boolean).join(' · '),
   }));
   /** Valori distinti in ordine alfabetico, come opzioni. */
@@ -359,6 +378,11 @@ export function LocForms({ ctx, pila, setPila }: { ctx: Ctx; pila: FormLoc[]; se
     const cambiaPert = (i: number, patch: Partial<Pertinenza>) => aggiorna({ pertinenze: pertinenze.map((p, j) => (j === i ? { ...p, ...patch } : p)) });
     corpo = <>
       {intestatari('proprietari')}
+      <label className="field">
+        Nome dell'immobile
+        {campo('nome', 'facoltativo, es. Scala A a destra')}
+        <span className="note">Compare negli elenchi accanto all'indirizzo, per riconoscerlo senza aprirlo. Non viene stampato nei contratti.</span>
+      </label>
       <div className="lf-g3">
         <div className="field" style={{ gridColumn: 'span 2' }}>
           Via / indirizzo *
@@ -440,6 +464,20 @@ export function LocForms({ ctx, pila, setPila }: { ctx: Ctx; pila: FormLoc[]; se
         <button className="link" onClick={() => aggiorna({ pertinenze: [...pertinenze, nuovaPertinenza('')] })}>{'+ altro subalterno'}</button>
       </div>
       <span className="note">{'Box, cantine e altri subalterni locati insieme all\'immobile: compaiono nei contratti e nel calcolo dell\'IMU. Foglio e particella vuoti = gli stessi dell\'immobile.'}</span>
+      <div className="lf-sez">Condominio</div>
+      <div className="field">
+        Amministratore di condominio
+        <Cerca ariaLabel="Amministratore di condominio" value={val('amministratoreId')} options={opzAmministratori(val('amministratoreId'))} vuoto="Nessuno"
+          placeholder="Cerca in rubrica o scrivi il nome" onChange={amministratoreId => aggiorna({ amministratoreId })}
+          onAdd={nome => aggiorna({ amministratoreId: PREFISSO_AMM_NUOVO + nome.trim() })} addLabel="Nuovo amministratore" />
+        {(() => {
+          const v = val('amministratoreId');
+          const c = data.contatti.find(x => x.id === v);
+          if (c) return <span className="note">{[c.tel, c.email].filter(Boolean).join(' · ') || 'Telefono ed email si inseriscono nella Rubrica.'}</span>;
+          if (v) return <span className="note">Salvando, viene aggiunto alla Rubrica come «{CATEGORIA_AMMINISTRATORE}»: telefono ed email si completano lì.</span>;
+          return <span className="note">Vale per tutti i contratti di questo immobile. Lo trovi anche nella Rubrica, sotto Altro.</span>;
+        })()}
+      </div>
       <label className="field">Note{campo('note')}</label>
     </>;
   } else if (s.kind === 'contratto') {

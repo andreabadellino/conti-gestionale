@@ -261,6 +261,8 @@ export interface Pertinenza {
 export interface QuotaProprieta { id: string; quota: number }
 export interface Immobile {
   id: string;
+  /** Nome libero per riconoscerlo a colpo d'occhio negli elenchi (es. «Scala A a destra»); non compare nei documenti. */
+  nome: string;
   proprietari: QuotaProprieta[];
   indirizzo: string; // via
   civico: string;
@@ -277,6 +279,8 @@ export interface Immobile {
   sub: string;
   /** Altri subalterni dello stesso immobile (box, cantine…), compresi in contratti e IMU. */
   pertinenze: Pertinenza[];
+  /** Amministratore di condominio: id di un contatto «Altro» della rubrica ('' = nessuno). */
+  amministratoreId: string;
   note: string;
 }
 export type StatoAdempimento = 'da_fare' | 'in_corso' | 'completato';

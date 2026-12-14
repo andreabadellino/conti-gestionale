@@ -16,6 +16,23 @@ import { AttivitaCollegate } from './AttivitaPratica';
 import { RigaAdempimento } from './LocAdempimenti';
 import { Cessazione, CessioneSubentro, DepositoContratto, IncassiContratto, Rinnovo, SpeseContratto, TestoDisdetta } from './LocGestione';
 import type { KindLoc } from './LocForm';
+import { NomeImmobile } from './LocElenchi';
+import { amministratoreDi } from '../contatti';
+import type { Contatto } from '../types';
+
+/** Amministratore di condominio con i recapiti e il collegamento alla rubrica. */
+function Amministratore({ ctx, c }: { ctx: Ctx; c: Contatto }) {
+  const apri = () => {
+    const p = rubrica(ctx.data).find(x => x.fonti.some(f => f.k === 'contatto' && f.id === c.id));
+    if (p) ctx.apriPersona(p.chiave);
+  };
+  return (
+    <span className="stack" style={{ gap: 0 }}>
+      <LinkScheda onClick={apri}>{c.nome || 'Senza nome'}</LinkScheda>
+      {(c.tel || c.email) && <span className="small muted">{[c.tel, c.email].filter(Boolean).join(' · ')}</span>}
+    </span>
+  );
+}
 
 // ---------- Parti comuni delle schede ----------
 
@@ -172,10 +189,12 @@ export function SchedaContratto({ ctx, c }: { ctx: Ctx; c: Contratto }) {
   };
 
   const istat = istatPct(c);
+  const amm = amministratoreDi(data, imm);
   const righe: [string, ReactNode][] = [
     [proprietari.length > 1 ? 'Proprietari' : 'Proprietario', <ElencoSoggetti ctx={ctx} kind="proprietario" xs={proprietari.map(p => ({ s: p.s, extra: proprietari.length > 1 ? fmtQuota(p.quota) : '' }))} />],
     [cx.inqs.length > 1 ? 'Inquilini' : 'Inquilino', <ElencoSoggetti ctx={ctx} kind="inquilino" xs={cx.inqs.map((s: Soggetto) => ({ s }))} />],
-    ['Immobile', imm ? <LinkScheda onClick={() => ctx.loc.apri('immobile', imm.id)}>{[indirizzoImmobile(imm), imm.piano, imm.sub && `Sub ${imm.sub}`].filter(Boolean).join(' · ')}</LinkScheda> : '—'],
+    ['Immobile', imm ? <LinkScheda onClick={() => ctx.loc.apri('immobile', imm.id)}>{[indirizzoImmobile(imm), imm.nome, imm.piano, imm.sub && `Sub ${imm.sub}`].filter(Boolean).join(' · ')}</LinkScheda> : '—'],
+    ...(amm ? [['Amministratore di condominio', <Amministratore ctx={ctx} c={amm} />] as [string, ReactNode]] : []),
     ['Tipologia contratto', c.tipo],
     ['Canone mensile', fmtE(c.canone)],
     ['Canone annuo', fmtE(c.canone * 12)],
@@ -217,6 +236,7 @@ export function SchedaContratto({ ctx, c }: { ctx: Ctx; c: Contratto }) {
         <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
           <span className="eyebrow">{c.rif} · {c.tipo}</span>
           <span className="pill lg" style={{ color: st.color, background: st.bg }}>{st.label}</span>
+          {imm?.nome && <NomeImmobile nome={imm.nome} />}
         </div>
         <h1 className="h1" style={{ margin: '8px 0 2px' }}>{etichettaImmobile(imm)}</h1>
         <span style={{ fontSize: 15, color: 'var(--ink-500)' }}>
@@ -295,6 +315,7 @@ export function SchedaImmobile({ ctx, id }: { ctx: Ctx; id: string }) {
   const contratti = loc.contratti.filter(c => c.immobileId === m.id).sort(perStatoEInizio);
   const attivo = contratti.find(c => c.stato === 'attivo');
   const imu = imuImmobile(m, data.locCfg, attivo);
+  const amm = amministratoreDi(data, m);
 
   return (
     <div className="view g24">
@@ -312,6 +333,7 @@ export function SchedaImmobile({ ctx, id }: { ctx: Ctx; id: string }) {
           {attivo
             ? <span className="pill lg" style={{ color: 'var(--success)', background: 'var(--success-bg)' }}>Locato</span>
             : <span className="pill lg" style={{ color: 'var(--warning)', background: 'var(--warning-bg)' }}>Sfitto</span>}
+          {m.nome && <NomeImmobile nome={m.nome} />}
         </div>
         <h1 className="h1" style={{ margin: '8px 0 2px' }}>{indirizzoImmobile(m)}</h1>
         <span style={{ fontSize: 15, color: 'var(--ink-500)' }}>{[m.comune, m.piano].filter(Boolean).join(' · ')}</span>
@@ -352,6 +374,12 @@ export function SchedaImmobile({ ctx, id }: { ctx: Ctx; id: string }) {
               </div>
             ))}
             {!proprietari.length && '—'}
+          </section>
+          <section className="card" style={{ padding: '18px 22px' }}>
+            <span className="parte-ruolo">Amministratore di condominio</span>
+            <div style={{ marginTop: 8 }}>
+              {amm ? <Amministratore ctx={ctx} c={amm} /> : <button className="link" onClick={() => ctx.loc.modifica('immobile', m.id)}>Indica l'amministratore</button>}
+            </div>
           </section>
           <section className="card" style={{ padding: '18px 22px' }}>
             <span className="parte-ruolo">Contratto in essere</span>
@@ -455,7 +483,7 @@ export function SchedaSoggetto({ ctx, kind, s }: { ctx: Ctx; kind: 'proprietario
               return (
                 <div key={m.id} className="trow click" style={{ gridTemplateColumns: 'minmax(0,1.4fr) minmax(0,0.8fr) 100px minmax(0,1fr) 110px' }} onClick={() => ctx.loc.apri('immobile', m.id)}>
                   <div className="stack">
-                    <span style={{ fontWeight: 500 }}>{indirizzoImmobile(m)}</span>
+                    <span style={{ fontWeight: 500 }}>{indirizzoImmobile(m)}{m.nome && <NomeImmobile nome={m.nome} />}</span>
                     <span className="small muted">{m.comune}{m.proprietari.length > 1 && q ? ` · quota ${fmtQuota(q.quota)}` : ''}</span>
                   </div>
                   <span className="small">{m.tipologia}</span>
@@ -479,7 +507,7 @@ export function SchedaSoggetto({ ctx, kind, s }: { ctx: Ctx; kind: 'proprietario
             return (
               <div key={c.id} className="trow click" style={{ gridTemplateColumns: 'minmax(0,1.3fr) minmax(0,1fr) minmax(0,0.9fr) 200px 150px' }} onClick={() => ctx.loc.apri('contratto', c.id)}>
                 <div className="stack">
-                  <span style={{ fontWeight: 500 }}>{etichettaImmobile(cx.imm)}</span>
+                  <span style={{ fontWeight: 500 }}>{etichettaImmobile(cx.imm)}{cx.imm?.nome && <NomeImmobile nome={cx.imm.nome} />}</span>
                   <span className="small muted">{c.rif}</span>
                 </div>
                 <span className="small ellipsis">

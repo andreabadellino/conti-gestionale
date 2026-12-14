@@ -269,7 +269,7 @@ export function nuovoSoggetto(extra: Partial<Soggetto> = {}): Soggetto {
   return { id: uid(), nome: '', tipo: 'Persona fisica', doc: '', tel: '', email: '', residenza: '', note: '', ...extra };
 }
 export function nuovoImmobile(extra: Partial<Immobile> = {}): Immobile {
-  return { id: uid(), proprietari: [], indirizzo: '', civico: '', comune: '', tipologia: '', piano: '', mq: null, vani: '', classe: '', categoria: '', rc: null, foglio: '', particella: '', sub: '', pertinenze: [], note: '', ...extra };
+  return { id: uid(), nome: '', proprietari: [], indirizzo: '', civico: '', comune: '', tipologia: '', piano: '', mq: null, vani: '', classe: '', categoria: '', rc: null, foglio: '', particella: '', sub: '', pertinenze: [], amministratoreId: '', note: '', ...extra };
 }
 function soggetto(x: Grezzo): Soggetto {
   return {
@@ -378,6 +378,8 @@ export function normalizzaLoc(x: unknown): Locazioni {
 export const normalizza = { soggetto, immobile, contratto };
 // ---------- Etichette e ricerche ----------
 export const indirizzoImmobile = (m: Immobile | null | undefined) => m ? [m.indirizzo, m.civico].filter(Boolean).join(' ') : '—';
+/** Indirizzo seguito dal nome personalizzato, per elenchi e scelte (non per i documenti). */
+export const indirizzoConNome = (m: Immobile | null | undefined) => m ? [indirizzoImmobile(m), m.nome?.trim()].filter(Boolean).join(' · ') : '—';
 export const etichettaImmobile = (m: Immobile | null | undefined) => m ? `${indirizzoImmobile(m)}${m.comune ? ', ' + m.comune : ''}` : 'Immobile non trovato';
 /** Elenco di nomi leggibile: "A", "A e B", "A, B e C". */
 export function elencoNomi(xs: (Soggetto | null | undefined)[], vuoto = '—') {

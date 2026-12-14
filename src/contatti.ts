@@ -2,11 +2,12 @@
 // Proprietari e inquilini restano le anagrafiche delle locazioni; «Altro» sono i contatti della rubrica.
 import { normalizza } from './locazioni';
 import { uid } from './logic';
-import { campiSoggetto } from './rubrica';
+import { campiSoggetto, rubrica } from './rubrica';
 import type { DatiPersona, Persona } from './rubrica';
 import type { AppData, Contatto, RubricaCfg, Soggetto } from './types';
 
-export const CATEGORIE_DEFAULT = ['Tecnico', 'Notaio', 'Fornitore', 'Potenziale acquirente'];
+export const CATEGORIA_AMMINISTRATORE = 'Amministratore di condominio';
+export const CATEGORIE_DEFAULT = ['Tecnico', 'Notaio', 'Fornitore', 'Potenziale acquirente', CATEGORIA_AMMINISTRATORE];
 export const rubricaCfgDefault = (): RubricaCfg => ({ categorie: [...CATEGORIE_DEFAULT] });
 
 const testi = (v: unknown) => (Array.isArray(v) ? [...new Set(v.map(x => (typeof x === 'string' ? x.trim() : '')).filter(Boolean))] : []);
@@ -99,3 +100,54 @@ export function nuovaPersona(d: AppData, dati: DatiPersona, ruoli: Set<Ruolo>, c
   }
   return out;
 }
+
+/** Valori del campo «Amministratore» nel modulo dell'immobile, oltre all'id di un contatto. */
+export const PREFISSO_AMM_RUBRICA = 'rubrica:';
+export const PREFISSO_AMM_NUOVO = 'nuovo:';
+
+/**
+ * Collega l'amministratore scelto nel modulo: un contatto «Altro» esistente, una persona della rubrica
+ * (si crea il suo contatto) o un nome nuovo (contatto con il solo nome, da completare in rubrica).
+ * Il contatto riceve la sottocategoria «Amministratore di condominio», aggiunta anche alle impostazioni.
+ */
+export function collegaAmministratore(d: AppData, valore: string): { d: AppData; id: string } {
+  if (!valore)
+    return { d, id: '' };
+  let out = d;
+  let id = '';
+  if (valore.startsWith(PREFISSO_AMM_NUOVO)) {
+    const nome = valore.slice(PREFISSO_AMM_NUOVO.length).trim();
+    if (!nome)
+      return { d, id: '' };
+    const c: Contatto = { ...normalizza.soggetto({ nome, id: uid() }), categorie: [] };
+    out = { ...out, contatti: [...out.contatti, c] };
+    id = c.id;
+  }
+  else if (valore.startsWith(PREFISSO_AMM_RUBRICA)) {
+    const p = rubrica(d).find(x => x.chiave === valore.slice(PREFISSO_AMM_RUBRICA.length));
+    if (!p)
+      return { d, id: '' };
+    const esistente = p.fonti.find(f => f.k === 'contatto');
+    if (esistente && esistente.k === 'contatto')
+      id = esistente.id;
+    else {
+      const c: Contatto = { ...scheda(p), categorie: [] };
+      out = { ...out, contatti: [...out.contatti, c] };
+      id = c.id;
+    }
+  }
+  else if (d.contatti.some(c => c.id === valore))
+    id = valore;
+  else
+    return { d, id: '' };
+  out = {
+    ...out,
+    contatti: out.contatti.map(c => (c.id === id && !c.categorie.includes(CATEGORIA_AMMINISTRATORE) ? { ...c, categorie: [...c.categorie, CATEGORIA_AMMINISTRATORE] } : c)),
+    rubricaCfg: out.rubricaCfg.categorie.includes(CATEGORIA_AMMINISTRATORE) ? out.rubricaCfg : { ...out.rubricaCfg, categorie: [...out.rubricaCfg.categorie, CATEGORIA_AMMINISTRATORE] },
+  };
+  return { d: out, id };
+}
+
+/** Contatto dell'amministratore di condominio dell'immobile, se c'è. */
+export const amministratoreDi = (d: Pick<AppData, 'contatti'>, m: { amministratoreId?: string } | null | undefined): Contatto | null =>
+  (m?.amministratoreId && d.contatti.find(c => c.id === m.amministratoreId)) || null;
