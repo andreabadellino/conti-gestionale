@@ -11,7 +11,7 @@ export type View =
   | 'home' | 'dashboard' | 'pratiche' | 'dettaglio' | 'report' | 'impostazioni'
   | 'att-oggi' | 'att-prossimi' | 'att-riepilogo' | 'att-lista' | 'att-kanban' | 'prog-portafoglio' | 'prog-scheda'
   | 'calendario' | 'loc-adempimenti' | 'loc-contratti' | 'loc-immobili' | 'loc-anagrafiche' | 'loc-scheda'
-  | 'calcolatrice' | 'loc-documento' | 'loc-importa' | 'loc-istat' | 'loc-incassi' | 'loc-report' | 'assistente'
+  | 'calcolatrice' | 'loc-documento' | 'loc-importa' | 'loc-importa-cartella' | 'loc-istat' | 'loc-incassi' | 'loc-report' | 'assistente'
   | 'cv-trattative' | 'cv-scheda' | 'cv-documento' | 'rubrica';
 
 export interface MutateOpts {
@@ -90,6 +90,8 @@ export interface Ctx {
     /** Stampa unione: genera il documento del contratto. */
     documento: (contrattoId: string) => void;
     importa: () => void;
+    /** Importazione in massa dei contratti da una cartella. */
+    importaCartella: () => void;
     stampaDocumento: (d: DocContratto) => void;
     esempi: () => void;
   };

@@ -820,6 +820,23 @@ export function cessaContratto(c: Contratto, cfg: LocazioniCfg, today: string, o
   };
 }
 
+/**
+ * Risoluzione già comunicata all'Agenzia delle Entrate (letta dalla ricevuta): contratto cessato alla data,
+ * adempimento di risoluzione completato e promemoria successivi tolti. «Risolto» se la data non è la scadenza.
+ */
+export function registraRisoluzione(c: Contratto, data: string, comunicataIl: string | null, today: string): Contratto {
+  const futuri = ['imposta', 'istat', 'disdetta', 'scadenza', 'proroga'];
+  const il = comunicataIl || data;
+  const adempimenti = [
+    ...c.adempimenti.filter(a => !(a.stato !== 'completato' && futuri.includes(a.tipo) && a.scadenza > data)),
+    nuovoAdempimento({ tipo: 'risoluzione', scadenza: il, stato: 'completato', completatoIl: il, note: `Risoluzione al ${fmtD(data)}${comunicataIl ? ` comunicata il ${fmtD(comunicataIl)}` : ''} (da ricevuta)` }),
+  ].sort((x, y) => x.scadenza.localeCompare(y.scadenza));
+  return {
+    ...c, stato: 'cessato', cessatoIl: data, risolto: data !== c.scadenza || undefined, adempimenti,
+    storico: [...c.storico, { data: il > today ? today : il, testo: `Risoluzione al ${fmtD(data)} (da ricevuta dell'Agenzia delle Entrate)` }],
+  };
+}
+
 /** Riattiva un contratto cessato (gli adempimenti tolti alla risoluzione non vengono ricreati). */
 export function riattivaContratto(c: Contratto, today: string): Contratto {
   return { ...c, stato: 'attivo', cessatoIl: undefined, risolto: undefined, storico: [...c.storico, { data: today, testo: 'Contratto riattivato' }] };

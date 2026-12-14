@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { BookUser, Briefcase, Calculator, Search, CalendarDays, Handshake, Sparkles, ChevronDown, ChevronRight, FileText, FileUp, KeyRound, LayoutGrid, Folder, Plus, Settings, SquareCheckBig, Zap } from 'lucide-react';
+import { BookUser, Briefcase, Calculator, Search, CalendarDays, Handshake, Sparkles, ChevronDown, ChevronRight, FileText, FileUp, FolderOpen, KeyRound, LayoutGrid, Folder, Plus, Settings, SquareCheckBig, Zap } from 'lucide-react';
 import { api, isDesktop } from './api';
 import { days, fmtD, fmtE, praticheAnno, statoVoce, todayISO } from './logic';
 import { addDays, dd, nuovaAttivita as creaAttivitaScad } from './scad';
@@ -38,6 +38,7 @@ import { CvDocumento } from './views/CvDocumento';
 import { AssistenteView, useAssistente } from './views/Assistente';
 import { LocDocumento } from './views/LocDocumento';
 import { LocImporta } from './views/LocImporta';
+import { LocImportaCartella } from './views/LocImportaCartella';
 import type { DocContratto } from './docx';
 import { usePersistente } from './ordinamento';
 import { Calendario } from './views/Calendario';
@@ -488,6 +489,7 @@ export default function App() {
       stampaCalcolo: c => setStampa({ tipo: 'loc-calcolo', calcolo: c }),
       documento: id => { setLocSel({ kind: 'contratto', id }); go('loc-documento'); },
       importa: () => { setImportaN(n => n + 1); go('loc-importa'); },
+      importaCartella: () => { setImportaN(n => n + 1); go('loc-importa-cartella'); },
       stampaDocumento: doc => setStampa({ tipo: 'documento', doc }),
       esempi: () => mutate(d => (d.loc.contratti.length || d.loc.immobili.length ? d : { ...d, loc: seedLocazioni(today) }), { toast: 'Dati di esempio delle locazioni caricati' }),
     },
@@ -563,7 +565,8 @@ export default function App() {
           { icon: <Zap size={16} strokeWidth={1.5} />, label: 'Aggiunta rapida', tasto: 'Q', azione: () => setRapida({}) },
           { icon: <Handshake size={16} strokeWidth={1.5} />, label: 'Nuova compravendita', azione: () => ctx.cv.nuova() },
           { icon: <FileText size={16} strokeWidth={1.5} />, label: 'Nuovo contratto di locazione', azione: () => ctx.loc.nuovo('contratto') },
-          { icon: <FileUp size={16} strokeWidth={1.5} />, label: 'Importa contratto da PDF', azione: () => ctx.loc.importa() },
+          { icon: <FileUp size={16} strokeWidth={1.5} />, label: 'Importa contratto da PDF o Word', azione: () => ctx.loc.importa() },
+          { icon: <FolderOpen size={16} strokeWidth={1.5} />, label: 'Importa contratti da una cartella', azione: () => ctx.loc.importaCartella() },
           { icon: <Folder size={16} strokeWidth={1.5} />, label: 'Nuova pratica', azione: nuovaPratica },
           { icon: <Briefcase size={16} strokeWidth={1.5} />, label: 'Nuovo progetto', azione: () => ctx.progetti.nuovo() },
         ]} />
@@ -590,10 +593,10 @@ export default function App() {
             cvAttive ? <span className="nav-count">{cvAttive}</span> : null, () => ctx.cv.nuova(), 'Nuova compravendita', <>
               {navBtn('cv-trattative', null, 'Trattative', effView === 'cv-trattative' || effView === 'cv-scheda' || effView === 'cv-documento', cvAttive ? <span className="nav-count">{cvAttive}</span> : null, true)}
             </>)}
-          {gruppo('loc', <KeyRound {...ic} />, 'Locazioni', 'loc-adempimenti', ['loc-adempimenti', 'loc-contratti', 'loc-immobili', 'loc-anagrafiche', 'loc-scheda', 'loc-documento', 'loc-importa', 'loc-istat', 'loc-incassi', 'loc-report'],
+          {gruppo('loc', <KeyRound {...ic} />, 'Locazioni', 'loc-adempimenti', ['loc-adempimenti', 'loc-contratti', 'loc-immobili', 'loc-anagrafiche', 'loc-scheda', 'loc-documento', 'loc-importa', 'loc-importa-cartella', 'loc-istat', 'loc-incassi', 'loc-report'],
             adScaduti > 0 ? <span className="nav-badge">{adScaduti}</span> : null, () => ctx.loc.nuovo('contratto'), 'Nuovo contratto', <>
               {navBtn('loc-adempimenti', null, 'Adempimenti', effView === 'loc-adempimenti', adScaduti > 0 ? <span className="nav-badge">{adScaduti}</span> : null, true)}
-              {navBtn('loc-contratti', null, 'Contratti', effView === 'loc-contratti' || effView === 'loc-documento' || effView === 'loc-importa' || schedaLoc === 'contratto', L.contratti.length ? <span className="nav-count">{L.contratti.filter(c => c.stato === 'attivo').length}</span> : null, true)}
+              {navBtn('loc-contratti', null, 'Contratti', effView === 'loc-contratti' || effView === 'loc-documento' || effView === 'loc-importa' || effView === 'loc-importa-cartella' || schedaLoc === 'contratto', L.contratti.length ? <span className="nav-count">{L.contratti.filter(c => c.stato === 'attivo').length}</span> : null, true)}
               {navBtn('loc-immobili', null, 'Immobili', effView === 'loc-immobili' || schedaLoc === 'immobile', null, true)}
               {navBtn('loc-anagrafiche', null, 'Anagrafiche', effView === 'loc-anagrafiche' || schedaLoc === 'proprietario' || schedaLoc === 'inquilino', null, true)}
               {navBtn('loc-incassi', null, 'Incassi canoni', effView === 'loc-incassi', nMorosi ? <span className="nav-badge">{nMorosi}</span> : null, true)}
@@ -643,6 +646,7 @@ export default function App() {
           {effView === 'loc-anagrafiche' && <LocAnagrafiche ctx={ctx} />}
           {effView === 'rubrica' && <Rubrica ctx={ctx} sel={personaSel} setSel={setPersonaSel} />}
           {effView === 'loc-importa' && <LocImporta key={importaN} ctx={ctx} />}
+          {effView === 'loc-importa-cartella' && <LocImportaCartella key={importaN} ctx={ctx} />}
           {effView === 'loc-istat' && <LocIstat ctx={ctx} />}
           {effView === 'loc-incassi' && <LocIncassi ctx={ctx} />}
           {effView === 'loc-report' && <LocReport ctx={ctx} />}

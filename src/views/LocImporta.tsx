@@ -5,9 +5,9 @@ import { ArrowLeft, Check, FileText, LoaderCircle, Plus, RefreshCw, Trash, Trian
 import type { Ctx } from '../App';
 import type { AppData, Contratto, Immobile, Soggetto } from '../types';
 import { api } from '../api';
-import { estrai, numDa, datiIdentificativo, type Affid, type AltraParte, type Estrazione, type Fonte, type Ruolo, type TipoDocumento } from '../importa';
+import { estrai, numDa, pertinenzeDa, datiIdentificativo, type Affid, type AltraParte, type Estrazione, type Fonte, type Ruolo, type TipoDocumento } from '../importa';
 import { leggiDocumento, type DocumentoLetto } from '../pdftesto';
-import { adempimentiIniziali, etichettaImmobile, fmtQuota, inquiliniDi, nextRifContratto, normalizza, nuovoAdempimento, nuovoImmobile, nuovoSoggetto, quoteUguali, sommaQuote } from '../locazioni';
+import { adempimentiIniziali, etichettaImmobile, registraRisoluzione, fmtQuota, inquiliniDi, nextRifContratto, normalizza, nuovoAdempimento, nuovoImmobile, nuovoSoggetto, quoteUguali, sommaQuote } from '../locazioni';
 import { fmtD, fmtE2, uid } from '../logic';
 import { Num } from './ProgettoEditor';
 import { Cerca } from './Cerca';
@@ -48,11 +48,13 @@ const AFFID: Record<Affid, { l: string; c: string; bg: string }> = {
 const FONTE: Record<Fonte, string> = {
   ricevuta: 'dalla ricevuta',
   proroga: 'dalla proroga',
+  risoluzione: 'dalla risoluzione',
   contratto: 'dal contratto',
 };
 const TIPO_DOC: Record<TipoDocumento, string> = {
   ricevuta: 'Ricevuta di registrazione',
   proroga: 'Ricevuta di proroga',
+  risoluzione: 'Ricevuta di risoluzione',
   contratto: 'Contratto',
   altro: 'Documento non riconosciuto',
 };
@@ -210,7 +212,7 @@ export function LocImporta({ ctx }: { ctx: Ctx }) {
   const onDrop = async (e: DragEvent<HTMLDivElement>) => {
     e.preventDefault();
     setSopra(false);
-    const fs = await Promise.all([...e.dataTransfer.files].filter((f) => /\.(pdf|png|jpe?g|tiff?)$/i.test(f.name)).map(async (f) => ({ nome: f.name, dati: new Uint8Array(await f.arrayBuffer()) })));
+    const fs = await Promise.all([...e.dataTransfer.files].filter((f) => /\.(pdf|docx?|png|jpe?g|tiff?)$/i.test(f.name)).map(async (f) => ({ nome: f.name, dati: new Uint8Array(await f.arrayBuffer()) })));
     aggiungiFile(fs);
   };
 
@@ -279,7 +281,8 @@ export function LocImporta({ ctx }: { ctx: Ctx }) {
         });
         adempimenti.push(nuovoAdempimento({ tipo: 'proroga', scadenza: v('con.prorogaIl') || today, stato: 'completato', completatoIl: v('con.prorogaIl') || today, note: `Proroga fino al ${fmtD(prorogaAl)}` }));
       }
-      const nuovo: Contratto = { ...c, scadenza, adempimenti, storico, allegati: [...c.allegati || [], ...allegati] };
+      let nuovo: Contratto = { ...c, scadenza, adempimenti, storico, allegati: [...c.allegati || [], ...allegati] };
+      if (v('con.risoluzioneIl') && c.stato === 'attivo') nuovo = registraRisoluzione(nuovo, v('con.risoluzioneIl'), v('con.risoluzioneComunicataIl') || null, today);
       const imm = immEsistente ? { ...immEsistente } : undefined;
       const applicate = diff.filter(spuntata);
       applicate.forEach((d) => d.applica(nuovo, imm));
@@ -362,6 +365,7 @@ export function LocImporta({ ctx }: { ctx: Ctx }) {
       foglio: v('imm.foglio'),
       particella: v('imm.particella'),
       sub: v('imm.sub'),
+      pertinenze: pertinenzeDa(estr?.pertinenze ?? [], v('imm.foglio'), v('imm.particella')),
     });
     const prorogaAl = v('con.prorogaAl');
     const c: Contratto = normalizza.contratto({
@@ -372,6 +376,7 @@ export function LocImporta({ ctx }: { ctx: Ctx }) {
       tipo: v('con.tipo').replace(/\s*\(concordato\)$/, '') || cfg.tipiContratto[0] || '',
       canone: num('con.canoneMensile') ?? (num('con.canoneAnnuo') ?? 0) / 12,
       deposito: num('con.deposito'),
+      iban: v('con.iban') || undefined,
       cedolare: v('con.cedolare') === 'Sì',
       inizio: v('con.inizio'),
       scadenza: prorogaAl && prorogaAl > v('con.scadenza') ? prorogaAl : v('con.scadenza'),
@@ -406,13 +411,14 @@ export function LocImporta({ ctx }: { ctx: Ctx }) {
     c.adempimenti = adempimenti;
     c.storico = storico;
     c.allegati = await salvaAllegati(c.id);
+    const salvato = v('con.risoluzioneIl') ? registraRisoluzione(c, v('con.risoluzioneIl'), v('con.risoluzioneComunicataIl') || null, today) : c;
     ctx.mutate((d) => ({
       ...d,
       loc: {
         proprietari: [...d.loc.proprietari, ...[prop, ...extra.filter((x) => x.ruolo === 'loc' && x.nuovo).map((x) => x.s)].filter((s) => !d.loc.proprietari.some((x) => x.id === s.id))],
         inquilini: [...d.loc.inquilini, ...[inq, ...extra.filter((x) => x.ruolo === 'inq' && x.nuovo).map((x) => x.s)].filter((s) => !d.loc.inquilini.some((x) => x.id === s.id))],
         immobili: d.loc.immobili.some((m) => m.id === imm.id) ? d.loc.immobili : [...d.loc.immobili, imm],
-        contratti: [...d.loc.contratti, c],
+        contratti: [...d.loc.contratti, salvato],
       },
     }), { toast: `Contratto ${c.rif} importato` });
     ctx.loc.apri('contratto', c.id);
@@ -477,11 +483,11 @@ export function LocImporta({ ctx }: { ctx: Ctx }) {
       <div className="view g24">
         {intestazione}
         <p className="note" style={{ margin: 0, maxWidth: 820, fontSize: 14 }}>
-          {'Caricare insieme il '}<strong>contratto</strong>{' (PDF digitale o scansione) e, se disponibili, la '}<strong>ricevuta di registrazione</strong>{' e le eventuali'}<strong>{' ricevute di proroga'}</strong>{` dell'Agenzia delle Entrate. La ricevuta rende i dati più affidabili. Una ricevuta di proroga da sola aggiorna un contratto già in archivio. Prima di salvare si potranno controllare e correggere tutti i dati.`}
+          {'Caricare insieme il '}<strong>contratto</strong>{' (PDF digitale o scansione, oppure Word) e, se disponibili, la '}<strong>ricevuta di registrazione</strong>{' e le eventuali'}<strong>{' ricevute di proroga o di risoluzione'}</strong>{` dell'Agenzia delle Entrate. La ricevuta rende i dati più affidabili. Una ricevuta di proroga da sola aggiorna un contratto già in archivio. Prima di salvare si potranno controllare e correggere tutti i dati.`}
         </p>
         <div className={`card imp-drop${sopra ? ' sopra' : ''}`} onDragOver={(e) => { e.preventDefault(); setSopra(true); }} onDragLeave={() => setSopra(false)} onDrop={onDrop}>
           <Upload size={28} strokeWidth={1.25} />
-          <span style={{ fontSize: 15 }}>Trascinare qui i file PDF o le immagini</span>
+          <span style={{ fontSize: 15 }}>Trascinare qui i file PDF, Word o le immagini</span>
           <button className="btn btn-secondary sm" onClick={scegli} disabled={fase === 'lettura'}>oppure scegli i file…</button>
         </div>
         {files.length > 0 && (
@@ -605,6 +611,7 @@ export function LocImporta({ ctx }: { ctx: Ctx }) {
           <span style={{ fontSize: 14 }}>
             {'Il codice di registrazione corrisponde a un contratto esistente. Verranno aggiunti i documenti'}
             {val['con.prorogaAl'] && val['con.prorogaAl'] > trovati.con.scadenza ? <>{' e registrata la '}<strong>{'proroga fino al '}{fmtD(val['con.prorogaAl'])}</strong>{' (scadenza attuale '}{fmtD(trovati.con.scadenza)}{')'}</> : ''}
+            {val['con.risoluzioneIl'] && trovati.con.stato === 'attivo' ? <>{' e segnata la '}<strong>{'risoluzione al '}{fmtD(val['con.risoluzioneIl'])}</strong></> : ''}
             {diff.length ? ' e aggiornati i dati spuntati qui sotto' : ''}
             {'.'}
           </span>
@@ -676,9 +683,11 @@ export function LocImporta({ ctx }: { ctx: Ctx }) {
               {campo('con.inizio', 'Decorrenza', 'data', true)}
               {campo('con.scadenza', 'Scadenza', 'data', true)}
               {val['con.prorogaAl'] && campo('con.prorogaAl', 'Prorogato fino al', 'data')}
+              {(val['con.risoluzioneIl'] || estr.campi['con.risoluzioneIl']) && campo('con.risoluzioneIl', 'Risolto il', 'data')}
               {campo('con.canoneMensile', 'Canone mensile (€)', 'euro', true)}
               {campo('con.canoneAnnuo', 'Canone annuo (€)', 'euro')}
               {campo('con.deposito', 'Deposito cauzionale (€)', 'euro')}
+              {campo('con.iban', 'IBAN per il canone')}
               {campo('con.cedolare', 'Cedolare secca', 'sino')}
               {campo('con.codiceReg', 'Codice registrazione')}
               {campo('con.identificativo', 'Codice identificativo')}

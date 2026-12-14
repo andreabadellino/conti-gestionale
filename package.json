@@ -1,7 +1,7 @@
 {
   "name": "conti-pagamenti",
   "productName": "CONTI Gestionale",
-  "version": "2.21.1",
+  "version": "2.22.0",
   "description": "CONTI Gestionale — pratiche, scadenziario e progetti immobiliari",
   "author": "Conti Immobiliare",
   "private": true,
@@ -21,7 +21,8 @@
     "imapflow": "^2.12.2",
     "mailparser": "^3.15.4",
     "sql.js": "^1.15.1",
-    "tesseract.js": "^5.1.1"
+    "tesseract.js": "^5.1.1",
+    "word-extractor": "^1.0.4"
   },
   "devDependencies": {
     "@fontsource/cormorant-garamond": "^5.3.1",
