@@ -1,16 +1,23 @@
 // Locazioni · sezioni della scheda contratto: incassi del canone, deposito cauzionale, spese accessorie, rinnovo.
 import { useEffect, useState } from 'react';
-import { Plus, Printer, RefreshCw, Trash, Wallet, X } from 'lucide-react';
+import { ArrowRightLeft, Plus, Printer, RefreshCw, Trash, Wallet, X } from 'lucide-react';
+import type { ReactNode } from 'react';
 import type { Ctx } from '../App';
 import { aggiungiAnni } from '../calcoli';
 import { fmtD, fmtE2 } from '../logic';
-import { contesto, etichettaImmobile, primoConguaglio, regolaContratto, rinnovaContratto, terminiDisdetta } from '../locazioni';
+import {
+  CAUSE_SUBENTRO, cessaContratto, contesto, etichettaImmobile, nuovoSoggetto, primoConguaglio, regolaContratto, riattivaContratto, rinnovaContratto, terminiDisdetta, variaParti,
+} from '../locazioni';
+import { registroCessione, registroRisoluzione } from '../calcoli';
+import { daRubrica, rubrica, ruoliPersona, senzaScheda } from '../rubrica';
+import { Cerca } from './Cerca';
+import type { OpzioneCerca } from './Cerca';
 import { addDays } from '../scad';
 import {
   conguagliSpese, gestito, importoRestituzione, interessiDeposito, morosita, nomeMeseBreve, pianoCanoni, registraRestituzione, salvaConguaglio, segnaInteressi,
   STATO_RATA, type Conguaglio, type Rata,
 } from '../incassi';
-import type { Contratto, VoceCosto } from '../types';
+import type { CausaSubentro, Contratto, ParteVariazione, Soggetto, VoceCosto } from '../types';
 import { RegistraPagamento } from './LocIncassi';
 import { Num } from './ProgettoEditor';
 
@@ -62,12 +69,228 @@ export function Rinnovo({ ctx, c }: { ctx: Ctx; c: Contratto }) {
             <div className="modal-foot">
               <button className="btn btn-secondary" onClick={() => setAperto(false)}>Annulla</button>
               <button className="btn btn-primary" disabled={!al || al <= c.scadenza} onClick={() => {
-                aggiorna(ctx, c.id, x => rinnovaContratto(x, ctx.data.locCfg, ctx.today, { al, tipo }), tipo === 'rinnovo' ? 'Contratto rinnovato' : 'Contratto prorogato');
+                const imm = ctx.data.loc.immobili.find(m => m.id === c.immobileId);
+                aggiorna(ctx, c.id, x => rinnovaContratto(x, ctx.data.locCfg, ctx.today, { al, tipo }, ctx.data.fisco, imm), tipo === 'rinnovo' ? 'Contratto rinnovato' : 'Contratto prorogato');
                 setAperto(false);
               }}>Conferma</button>
             </div>
           </div>
         </div>
+      )}
+    </>
+  );
+}
+
+/** Finestra modale semplice dei pannelli della scheda contratto (Esc o clic fuori per chiudere). */
+function Finestra({ titolo, nota, onChiudi, children, piede, largo }: { titolo: string; nota?: ReactNode; onChiudi: () => void; children: ReactNode; piede: ReactNode; largo?: boolean }) {
+  useEffect(() => {
+    const h = (e: KeyboardEvent) => { if (e.key === 'Escape') onChiudi(); };
+    window.addEventListener('keydown', h);
+    return () => window.removeEventListener('keydown', h);
+  }, [onChiudi]);
+  return (
+    <div className="overlay" onMouseDown={onChiudi}>
+      <div className="modal" role="dialog" aria-modal="true" aria-label={titolo} onMouseDown={e => e.stopPropagation()} style={{ maxWidth: largo ? 620 : 520 }}>
+        <div className="modal-head">
+          <div className="stack" style={{ gap: 4 }}>
+            <h3>{titolo}</h3>
+            {nota && <span className="note">{nota}</span>}
+          </div>
+          <button className="icon-btn" onClick={onChiudi} aria-label="Chiudi"><X size={18} strokeWidth={1.5} /></button>
+        </div>
+        <div className="modal-body">{children}</div>
+        <div className="modal-foot">{piede}</div>
+      </div>
+    </div>
+  );
+}
+
+// ---------- Cessazione e risoluzione anticipata ----------
+
+/** «Segna cessato» con data e risoluzione anticipata (comunicazione RLI); «Riattiva» per i cessati. */
+export function Cessazione({ ctx, c }: { ctx: Ctx; c: Contratto }) {
+  const [aperto, setAperto] = useState(false);
+  const [data, setData] = useState('');
+  const [anticipata, setAnticipata] = useState(true);
+  if (c.stato !== 'attivo')
+    return <button className="btn btn-secondary sm pg-btn" onClick={() => aggiorna(ctx, c.id, x => riattivaContratto(x, ctx.today), 'Contratto riattivato')}>Riattiva</button>;
+  const apri = () => {
+    const d = c.scadenza && c.scadenza < ctx.today ? c.scadenza : ctx.today;
+    setData(d);
+    setAnticipata(!c.scadenza || d < c.scadenza);
+    setAperto(true);
+  };
+  const imposta = c.cedolare ? 0 : registroRisoluzione({}, ctx.data.fisco).imposta;
+  return (
+    <>
+      <button className="btn btn-secondary sm pg-btn" onClick={apri}>Segna cessato</button>
+      {aperto && (
+        <Finestra titolo="Cessazione del contratto" nota="Indicare quando finisce il rapporto: con la risoluzione anticipata va comunicata all'Agenzia delle Entrate." onChiudi={() => setAperto(false)}
+          piede={<>
+            <button className="btn btn-secondary" onClick={() => setAperto(false)}>Annulla</button>
+            <button className="btn btn-primary" disabled={!data} onClick={() => {
+              aggiorna(ctx, c.id, x => cessaContratto(x, ctx.data.locCfg, ctx.today, { data, anticipata }, ctx.data.fisco), anticipata ? 'Risoluzione registrata' : 'Contratto segnato come cessato');
+              setAperto(false);
+            }}>Conferma</button>
+          </>}>
+          <label className="field">Data di fine del rapporto<input className="input" type="date" value={data} onChange={e => {
+            setData(e.target.value);
+            setAnticipata(!c.scadenza || e.target.value < c.scadenza);
+          }} /></label>
+          <div className="seg-soft" style={{ alignSelf: 'flex-start' }}>
+            <button className={!anticipata ? 'on' : ''} onClick={() => setAnticipata(false)}>Alla scadenza</button>
+            <button className={anticipata ? 'on' : ''} onClick={() => setAnticipata(true)}>Risoluzione anticipata</button>
+          </div>
+          <span className="note">
+            {anticipata
+              ? `Viene creato l'adempimento «Risoluzione anticipata (RLI)» entro ${ctx.data.locCfg.giorniRegistrazione} giorni${imposta ? ` con l'imposta di € ${imposta} (codice ${ctx.data.fisco.codici.risoluzione})` : ' (cedolare secca: nessuna imposta)'}; annualità, ISTAT, disdetta e scadenza ancora da fare dopo questa data vengono tolte.`
+              : 'Il contratto finisce alla sua scadenza naturale: non serve nessuna comunicazione all\'Agenzia delle Entrate.'}
+          </span>
+        </Finestra>
+      )}
+    </>
+  );
+}
+
+// ---------- Cessione del contratto e subentro ----------
+
+const PREF_RUBRICA = 'rubrica:';
+const PREF_NUOVO = 'nuovo:';
+
+/** Pulsante e pannello per registrare una cessione del contratto o un subentro (conduttore o locatore). */
+export function CessioneSubentro({ ctx, c }: { ctx: Ctx; c: Contratto }) {
+  const { loc, locCfg, fisco } = ctx.data;
+  const [aperto, setAperto] = useState(false);
+  const [tipo, setTipo] = useState<'cessione' | 'subentro'>('cessione');
+  const [parte, setParte] = useState<ParteVariazione>('conduttore');
+  const [causa, setCausa] = useState<CausaSubentro>('decesso');
+  const [data, setData] = useState(ctx.today);
+  const [uscenti, setUscenti] = useState<string[]>([]);
+  const [entranti, setEntranti] = useState<string[]>(['']);
+  const [corrispettivo, setCorrispettivo] = useState<number | null>(null);
+  if (c.stato !== 'attivo')
+    return null;
+  const imm = loc.immobili.find(m => m.id === c.immobileId);
+  const attuali: Soggetto[] = parte === 'locatore'
+    ? (imm?.proprietari || []).map(q => loc.proprietari.find(p => p.id === q.id)).filter((x): x is Soggetto => !!x)
+    : c.inquilini.map(id => loc.inquilini.find(p => p.id === id)).filter((x): x is Soggetto => !!x);
+  const elenco = parte === 'locatore' ? loc.proprietari : loc.inquilini;
+  const persone = rubrica(ctx.data);
+  const k = parte === 'locatore' ? 'proprietario' : 'inquilino';
+  const opzioni: OpzioneCerca[] = [
+    ...elenco.filter(p => !uscenti.includes(p.id)).map(p => ({ value: p.id, label: p.nome || 'Senza nome', sub: [p.doc, p.tel].filter(Boolean).join(' · ') })),
+    ...senzaScheda(persone, k).map(p => ({ value: PREF_RUBRICA + p.chiave, label: p.nome, sub: [ruoliPersona(p).join(', '), p.doc].filter(Boolean).join(' · '), gruppo: 'Dalla rubrica', soloCercando: true })),
+  ];
+  const causeAmmesse = CAUSE_SUBENTRO.filter(x => x.parti.includes(parte));
+  const reimposta = (p: ParteVariazione) => {
+    setParte(p);
+    const att = p === 'locatore' ? (imm?.proprietari || []).map(q => q.id) : c.inquilini;
+    setUscenti(att.length === 1 ? [att[0]] : []);
+    setEntranti(['']);
+    if (!CAUSE_SUBENTRO.find(x => x.key === causa)?.parti.includes(p)) setCausa('decesso');
+  };
+  const apri = () => {
+    setTipo('cessione'); setData(ctx.today); setCorrispettivo(null); setCausa('decesso');
+    reimposta('conduttore');
+    setAperto(true);
+  };
+  const scelti = entranti.filter(Boolean);
+  const etichetta = (v: string) => v.startsWith(PREF_NUOVO) ? v.slice(PREF_NUOVO.length)
+    : v.startsWith(PREF_RUBRICA) ? persone.find(p => PREF_RUBRICA + p.chiave === v)?.nome || ''
+      : elenco.find(p => p.id === v)?.nome || '';
+  const imposta = tipo === 'cessione' ? registroCessione({ corrispettivo }, fisco).imposta : 0;
+  const conferma = () => {
+    ctx.mutate(d => {
+      // nuove schede per chi entra (dalla rubrica o solo con il nome, da completare poi)
+      const nuove: Soggetto[] = [];
+      const ids = scelti.map(v => {
+        if (v.startsWith(PREF_NUOVO)) {
+          const s = nuovoSoggetto({ nome: v.slice(PREF_NUOVO.length).trim() });
+          nuove.push(s);
+          return s.id;
+        }
+        if (v.startsWith(PREF_RUBRICA)) {
+          const p = persone.find(x => PREF_RUBRICA + x.chiave === v);
+          const s = nuovoSoggetto(p ? daRubrica(p, nuovoSoggetto()) as Partial<Soggetto> : {});
+          nuove.push(s);
+          return s.id;
+        }
+        return v;
+      });
+      const chiave = parte === 'locatore' ? 'proprietari' : 'inquilini';
+      const loc1 = { ...d.loc, [chiave]: [...d.loc[chiave], ...nuove] };
+      return { ...d, loc: variaParti(loc1, c.id, { data, tipo, parte, causa: tipo === 'subentro' ? causa : null, uscenti, entranti: ids, corrispettivo }, d.locCfg, ctx.today, d.fisco) };
+    }, { toast: tipo === 'cessione' ? 'Cessione registrata' : 'Subentro registrato' });
+    setAperto(false);
+  };
+  const seg = <T extends string>(val: T, set: (v: T) => void, voci: [T, string][]) => (
+    <div className="seg-soft" style={{ alignSelf: 'flex-start' }}>
+      {voci.map(([v, l]) => <button key={v} className={val === v ? 'on' : ''} onClick={() => set(v)}>{l}</button>)}
+    </div>
+  );
+  return (
+    <>
+      <button className="btn btn-secondary sm pg-btn" onClick={apri}><ArrowRightLeft size={15} strokeWidth={1.5} />Cessione o subentro</button>
+      {aperto && (
+        <Finestra largo titolo="Cessione o subentro" onChiudi={() => setAperto(false)}
+          nota={tipo === 'cessione'
+            ? 'Cessione per accordo tra le parti (per l\'abitativo serve il consenso del locatore). Si comunica con il modello RLI e paga l\'imposta di registro, anche con la cedolare secca.'
+            : 'Subentro previsto dalla legge (decesso, vendita dell\'immobile, separazione…): stesso contratto, nessuna imposta, ma va comunicato con il modello RLI.'}
+          piede={<>
+            <button className="btn btn-secondary" onClick={() => setAperto(false)}>Annulla</button>
+            <button className="btn btn-primary" disabled={!data || !uscenti.length || !scelti.length} onClick={conferma}>Conferma</button>
+          </>}>
+          {seg(tipo, setTipo, [['cessione', 'Cessione del contratto'], ['subentro', 'Subentro']])}
+          <div className="lf-g2">
+            <div className="field">Chi cambia{seg(parte, reimposta, [['conduttore', 'Conduttore'], ['locatore', 'Locatore']])}</div>
+            <label className="field">{tipo === 'cessione' ? 'Data della cessione' : "Data dell'evento"}<input className="input" type="date" value={data} onChange={e => setData(e.target.value)} /></label>
+          </div>
+          {tipo === 'subentro' && (
+            <label className="field">Causa
+              <select className="select" value={causa} onChange={e => setCausa(e.target.value as CausaSubentro)}>
+                {causeAmmesse.map(x => <option key={x.key} value={x.key}>{x.label} (tipologia RLI {x.rli})</option>)}
+              </select>
+            </label>
+          )}
+          <div className="field">
+            {parte === 'locatore' ? (tipo === 'cessione' ? 'Locatore cedente' : 'Locatore che esce') : (tipo === 'cessione' ? 'Conduttore cedente' : 'Conduttore che esce')}
+            {attuali.length ? attuali.map(p => (
+              <label key={p.id} className="check" style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                <input type="checkbox" checked={uscenti.includes(p.id)} onChange={e => setUscenti(e.target.checked ? [...uscenti, p.id] : uscenti.filter(x => x !== p.id))} />
+                {p.nome || 'Senza nome'}
+              </label>
+            )) : <span className="note">Nessuno registrato.</span>}
+          </div>
+          <div className="field">
+            {tipo === 'cessione' ? 'Cessionario (chi subentra)' : 'Chi subentra'}
+            {entranti.map((v, i) => (
+              <div key={i} className="lf-intest">
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <Cerca ariaLabel={`Chi subentra ${i + 1}`} value={v.startsWith(PREF_NUOVO) || v.startsWith(PREF_RUBRICA) ? '' : v}
+                    options={opzioni.filter(o => o.value === v || !entranti.includes(o.value))}
+                    placeholder={v && !elenco.some(p => p.id === v) ? etichetta(v) : parte === 'locatore' ? 'Cerca proprietario o persona in rubrica' : 'Cerca inquilino o persona in rubrica'}
+                    onChange={id => setEntranti(entranti.map((x, j) => (j === i ? id : x)))}
+                    onAdd={nome => setEntranti(entranti.map((x, j) => (j === i ? PREF_NUOVO + nome : x)))}
+                    addLabel="Nuova persona" />
+                </div>
+                {entranti.length > 1 && <button className="icon-btn" aria-label="Togli" title="Togli" onClick={() => setEntranti(entranti.filter((_, j) => j !== i))}><Trash size={15} strokeWidth={1.5} /></button>}
+              </div>
+            ))}
+            <button className="link" style={{ alignSelf: 'flex-start' }} onClick={() => setEntranti([...entranti, ''])}><Plus size={14} strokeWidth={1.5} />Aggiungi un'altra persona</button>
+            {scelti.some(v => v.startsWith(PREF_NUOVO)) && <span className="note">Le persone nuove vengono create con il solo nome: si completano poi dalla Rubrica.</span>}
+          </div>
+          {tipo === 'cessione' && (
+            <label className="field">Corrispettivo della cessione (€)
+              <Num value={corrispettivo} opzionale placeholder="senza corrispettivo" onChange={n => setCorrispettivo(n == null ? null : Math.max(0, n))} />
+            </label>
+          )}
+          <span className="note">
+            {tipo === 'cessione'
+              ? `Imposta di registro € ${imposta} (${corrispettivo ? '2% del corrispettivo, minimo € ' + fisco.registro.impostaFissa : 'misura fissa'}), F24 Elide codice ${fisco.codici.cessione}, con il modello RLI (quadro A, codice 3) entro ${locCfg.giorniRegistrazione} giorni.`
+              : `Modello RLI (quadro A, codice 6, tipologia ${CAUSE_SUBENTRO.find(x => x.key === causa)?.rli}) entro ${locCfg.giorniRegistrazione} giorni, senza imposta.${parte === 'locatore' ? ' Il nuovo locatore può scegliere la cedolare secca nello stesso termine: viene creato anche il promemoria.' : ''}`}
+            {parte === 'locatore' ? ' Le quote di chi esce passano in parti uguali a chi entra (si correggono dalla scheda immobile).' : ''}
+          </span>
+        </Finestra>
       )}
     </>
   );

@@ -8,13 +8,13 @@ import type { Contratto, Soggetto } from '../types';
 import { days, fmtD, fmtE, fmtE2, numInput } from '../logic';
 import type { AdRef } from '../locazioni';
 import {
-  contesto, elencoNomi, etichettaImmobile, etichettaPertinenza, fmtQuota, haInquilino, haProprietario, imuImmobile, impostaAdempimento, indirizzoImmobile,
+  TIPI_CON_IMPOSTA, contesto, elencoNomi, etichettaImmobile, etichettaPertinenza, fmtQuota, haInquilino, haProprietario, imuImmobile, impostaAdempimento, indirizzoImmobile,
   inquiliniDi, istatPct, labelAdempimento, proprietariDi, statoContratto, urgenza,
 } from '../locazioni';
 import { api } from '../api';
 import { AttivitaCollegate } from './AttivitaPratica';
 import { RigaAdempimento } from './LocAdempimenti';
-import { DepositoContratto, IncassiContratto, Rinnovo, SpeseContratto, TestoDisdetta } from './LocGestione';
+import { Cessazione, CessioneSubentro, DepositoContratto, IncassiContratto, Rinnovo, SpeseContratto, TestoDisdetta } from './LocGestione';
 import type { KindLoc } from './LocForm';
 
 // ---------- Parti comuni delle schede ----------
@@ -208,7 +208,8 @@ export function SchedaContratto({ ctx, c }: { ctx: Ctx; c: Contratto }) {
           <button className="btn btn-primary sm" onClick={() => ctx.loc.documento(c.id)}><FilePenLine size={15} strokeWidth={1.5} />Genera documento</button>
           <button className="btn btn-secondary sm pg-btn" onClick={() => ctx.loc.calcola(c.immobileId, c.id)}><Calculator size={15} strokeWidth={1.5} />Calcola imposte</button>
           <Rinnovo ctx={ctx} c={c} />
-          <button className="btn btn-secondary sm pg-btn" onClick={() => ctx.loc.cessa(c.id)}>{c.stato === 'attivo' ? 'Segna cessato' : 'Riattiva'}</button>
+          <CessioneSubentro ctx={ctx} c={c} />
+          <Cessazione ctx={ctx} c={c} />
         </>} />
       </div>
 
@@ -237,7 +238,7 @@ export function SchedaContratto({ ctx, c }: { ctx: Ctx; c: Contratto }) {
         </div>
         <div className="card">
           {[...aperti, ...completati].map(r => {
-            const addebitabile = pratica && (r.a.tipo === 'imposta' || r.a.tipo === 'registrazione');
+            const addebitabile = pratica && TIPI_CON_IMPOSTA.includes(r.a.tipo) && (impostaAdempimento(c, r.a, cx.imm, data.fisco) ?? 0) > 0;
             return (
               <div key={r.a.id}>
                 <RigaAdempimento ctx={ctx} r={r} contesto={false} extra={addebitabile ? (

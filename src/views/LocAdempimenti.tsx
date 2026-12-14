@@ -6,7 +6,7 @@ import type { Ctx } from '../App';
 import type { StatoAdempimento } from '../types';
 import { fmtD, fmtE2 } from '../logic';
 import type { AdRef } from '../locazioni';
-import { GRUPPI_URGENZA, STATO_AD, etichettaImmobile, impostaAdempimento, labelAdempimento, tuttiAdempimenti, urgenza } from '../locazioni';
+import { GRUPPI_URGENZA, STATO_AD, TIPI_CON_IMPOSTA, TIPI_DOPO_CESSAZIONE, etichettaImmobile, impostaAdempimento, labelAdempimento, tuttiAdempimenti, urgenza } from '../locazioni';
 import { usePersistente } from '../ordinamento';
 
 /** Badge dello stato dell'adempimento: al clic passa allo stato successivo. */
@@ -27,9 +27,10 @@ export function BadgeStato({ ctx, r }: { ctx: Ctx; r: AdRef }) {
 export function RigaAdempimento({ ctx, r, contesto = true, extra }: { ctx: Ctx; r: AdRef; contesto?: boolean; extra?: ReactNode }) {
   const u = urgenza(r.a, ctx.today);
   const locCfg = ctx.data.locCfg;
-  const conImposta = r.a.tipo === 'registrazione' || r.a.tipo === 'imposta';
-  const imposta = conImposta && !contesto && r.a.stato !== 'completato' ? impostaAdempimento(r.c, r.a, r.imm, ctx.data.fisco) : null;
-  const ravvedibile = conImposta && r.a.stato !== 'completato' && r.a.scadenza < ctx.today;
+  const conImposta = TIPI_CON_IMPOSTA.includes(r.a.tipo);
+  const imposta = conImposta && r.a.stato !== 'completato' ? impostaAdempimento(r.c, r.a, r.imm, ctx.data.fisco) : null;
+  // la tardiva registrazione ha la sanzione anche con la cedolare; gli altri versamenti solo se c'è imposta
+  const ravvedibile = conImposta && r.a.stato !== 'completato' && r.a.scadenza < ctx.today && (r.a.tipo === 'registrazione' || (imposta ?? 0) > 0);
   return (
     <div className="ad-riga" onClick={() => {
       if (contesto) return ctx.loc.apri('contratto', r.c.id);
@@ -41,7 +42,7 @@ export function RigaAdempimento({ ctx, r, contesto = true, extra }: { ctx: Ctx; 
         <span className="small muted ellipsis">
           {contesto
             ? `${r.propNomi} · ${etichettaImmobile(r.imm)}${r.inqs.length ? ` · ${r.inqNomi}` : ''}`
-            : [r.a.note, imposta == null ? '' : `imposta ${fmtE2(imposta)}`].filter(Boolean).join(' · ') || '—'}
+            : [r.a.note, imposta == null || (imposta === 0 && r.a.tipo !== 'imposta') ? '' : `imposta ${fmtE2(imposta)}`].filter(Boolean).join(' · ') || '—'}
         </span>
       </div>
       {contesto && <span className="mono ad-reg">{r.c.codiceReg || r.c.rif}</span>}
@@ -84,8 +85,8 @@ export function LocAdempimenti({ ctx }: { ctx: Ctx }) {
   const [q, setQ] = useState('');
   const [{ giorni }, setOrizzonte] = usePersistente<{ giorni: number }>('orizzonte-adempimenti', { giorni: 30 });
   const conOrizzonte = filtro !== 'completato' && giorni > 0;
-  // dei contratti cessati restano solo gli adempimenti già avviati o completati
-  const tutti: AdRef[] = tuttiAdempimenti(data.loc).filter((r: AdRef) => r.c.stato === 'attivo' || r.a.stato !== 'da_fare');
+  // dei contratti cessati restano gli adempimenti già avviati o completati e quelli della chiusura (risoluzione RLI…)
+  const tutti: AdRef[] = tuttiAdempimenti(data.loc).filter((r: AdRef) => r.c.stato === 'attivo' || r.a.stato !== 'da_fare' || TIPI_DOPO_CESSAZIONE.includes(r.a.tipo));
   const conUrgenza = tutti.map(r => ({ r, u: urgenza(r.a, today) }));
   const meseCorrente = today.slice(0, 7);
   const kpi = {

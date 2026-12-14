@@ -333,6 +333,17 @@ export function registroProroga(p: { canoneAnnuo: number; mesi: number; tipo?: T
   const imposta = Math.max(euro((((base * Math.min(12, p.mesi)) / 12) * aliquotaRegistro(tipo, P)) / 100), P.registro.minimo);
   return { imposta, codice: P.codici.proroga, note: p.mesi > 12 ? ['Proroga pluriennale: indicata l\'imposta della prima annualità.'] : [] };
 }
+/** Aliquota sul corrispettivo della cessione del contratto (art. 5, Tariffa parte I, DPR 131/1986). */
+export const CESSIONE_PCT = 2;
+/**
+ * Cessione del contratto: imposta fissa senza corrispettivo, altrimenti il 2% del corrispettivo con il minimo.
+ * È dovuta anche con la cedolare secca, che non sostituisce l'imposta sulla cessione.
+ */
+export function registroCessione(p: { corrispettivo?: number | null } = {}, P: ParametriFiscali = PARAMETRI_DEFAULT): { imposta: number; codice: string; note: string[] } {
+  const corr = Math.max(0, p.corrispettivo || 0);
+  const imposta = corr > 0 ? Math.max(euro((corr * CESSIONE_PCT) / 100), P.registro.impostaFissa) : P.registro.impostaFissa;
+  return { imposta, codice: P.codici.cessione, note: ['Dovuta anche con la cedolare secca; la cessione va comunicata con il modello RLI entro 30 giorni.'] };
+}
 /** Risoluzione anticipata: imposta fissa. */
 export function registroRisoluzione(p: { cedolare?: boolean } = {}, P: ParametriFiscali = PARAMETRI_DEFAULT): { imposta: number; codice: string; note: string[] } {
   if (p.cedolare)

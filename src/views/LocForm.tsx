@@ -613,6 +613,14 @@ export function LocForms({ ctx, pila, setPila }: { ctx: Ctx; pila: FormLoc[]; se
           </select>
         </label>
       </div>
+      {['proroga', 'cessione', 'risoluzione'].includes(b.tipo) && (
+        <label className="field">
+          Imposta da versare (€)
+          <Num value={b.importo ?? null} opzionale placeholder={c ? `calcolata: ${impostaAdempimento({ ...c, adempimenti: [] }, { ...b, importo: null }, imm, data.fisco) ?? '—'}` : ''}
+            onChange={importo => aggiorna({ importo: importo == null ? null : Math.max(0, importo) })} />
+          <span className="note">Vuoto = calcolata dal contratto. Con la cedolare secca solo la cessione paga l'imposta.</span>
+        </label>
+      )}
       <label className="field">Note{campo('note')}</label>
     </>;
   }

@@ -3,9 +3,9 @@ import { days, fmtD, numIt, uid } from './logic';
 import { addDays } from './scad';
 import { normalizzaContatti } from './rubrica';
 import { RIDUZIONE_IMU_CONCORDATO, modelliDefault, normalizzaModelliLoc } from './documenti';
-import { PARAMETRI_DEFAULT, TIPI_LOCAZIONE, aggiungiAnni, aggiungiGiorni, aggiungiMesi, mesiTra, registroLocazione, scadenzaAnnualita, slittaAlLavorativo } from './calcoli';
+import { PARAMETRI_DEFAULT, TIPI_LOCAZIONE, aggiungiAnni, aggiungiGiorni, aggiungiMesi, mesiTra, registroCessione, registroLocazione, registroProroga, registroRisoluzione, scadenzaAnnualita, slittaAlLavorativo } from './calcoli';
 import type { ParametriFiscali, TipoLocazione } from './calcoli';
-import type { Adempimento, Contratto, GestioneContratto, Immobile, Locazioni, LocazioniCfg, Pertinenza, QuotaProprieta, RegolaContratto, Soggetto, StatoAdempimento } from './types';
+import type { Adempimento, CausaSubentro, Contratto, GestioneContratto, Immobile, Locazioni, LocazioniCfg, ParteVariazione, Pertinenza, QuotaProprieta, RegolaContratto, Soggetto, StatoAdempimento, VariazioneParti } from './types';
 
 /** Dati grezzi letti dall'archivio (forma non verificata). */
 type Grezzo = any;
@@ -14,14 +14,23 @@ export const TIPI_ADEMPIMENTO_DEFAULT: { key: string; label: string }[] = [
   { key: 'registrazione', label: 'Registrazione contratto' },
   { key: 'imposta', label: 'Imposta di registro annuale' },
   { key: 'istat', label: 'Adeguamento ISTAT canone' },
-  { key: 'proroga', label: 'Proroga / Rinnovo / Disdetta' },
+  { key: 'proroga', label: 'Proroga o rinnovo (RLI)' },
   { key: 'scadenza', label: 'Scadenza contratto' },
   { key: 'disdetta', label: 'Termine per la disdetta' },
   { key: 'cedolare', label: 'Opzione cedolare secca' },
   { key: 'comunicazione', label: 'Comunicazione al cliente' },
   { key: 'cessazione', label: 'Cessazione e restituzione' },
   { key: 'conguaglio', label: 'Conguaglio spese' },
+  { key: 'cessione', label: 'Cessione del contratto (RLI)' },
+  { key: 'subentro', label: 'Subentro (RLI)' },
+  { key: 'risoluzione', label: 'Risoluzione anticipata (RLI)' },
 ];
+/** Etichette predefinite delle versioni precedenti, sostituite con le nuove se l'utente non le ha cambiate. */
+const ETICHETTE_SUPERATE: Record<string, string> = { proroga: 'Proroga / Rinnovo / Disdetta' };
+/** Tipi con imposta di registro da versare (importo, ravvedimento). */
+export const TIPI_CON_IMPOSTA = ['registrazione', 'imposta', 'proroga', 'cessione', 'risoluzione'];
+/** Tipi che restano da fare anche dopo la cessazione del contratto. */
+export const TIPI_DOPO_CESSAZIONE = ['risoluzione', 'cessazione', 'conguaglio'];
 export const VOCI_SPESE_DEFAULT = ['Spese condominiali', 'Riscaldamento', 'Acqua', 'Luce parti comuni', 'Energia elettrica', 'Gas', 'Rifiuti (TARI)', 'Ascensore', 'Pulizia scale', 'Portierato'];
 /** Tipi che si ripetono ogni anno: completandoli si crea l'annualità successiva. */
 export const RICORRENTI: string[] = ['imposta', 'istat'];
@@ -123,7 +132,8 @@ export function normalizzaLocCfg(x: unknown): LocazioniCfg {
     return d;
   const o = x as Grezzo;
   const ad: { key: string; label: string }[] = Array.isArray(o.adempimenti)
-    ? (o.adempimenti as Grezzo[]).filter(a => a && typeof a.key === 'string' && a.key && typeof a.label === 'string').map(a => ({ key: a.key, label: a.label }))
+    ? (o.adempimenti as Grezzo[]).filter(a => a && typeof a.key === 'string' && a.key && typeof a.label === 'string')
+      .map(a => ({ key: a.key, label: ETICHETTE_SUPERATE[a.key] === a.label ? d.adempimenti.find(x => x.key === a.key)?.label || a.label : a.label }))
     : [];
   // tipi aggiunti nelle versioni successive (es. 'disdetta') in coda a quelli salvati
   const tipiAd = ad.length ? [...ad, ...d.adempimenti.filter(x => !ad.some(y => y.key === x.key))] : d.adempimenti;
@@ -292,6 +302,7 @@ function adempimento(x: Grezzo): Adempimento {
   return {
     id: str(x.id) || uid(), tipo: str(x.tipo) || 'custom', etichetta: str(x.etichetta), scadenza: str(x.scadenza),
     stato, completatoIl: stato === 'completato' ? str(x.completatoIl) || null : null, note: str(x.note),
+    ...(numN(x.importo) != null ? { importo: numN(x.importo) } : {}),
   };
 }
 function contratto(x: Grezzo): Contratto {
@@ -332,6 +343,16 @@ function contratto(x: Grezzo): Contratto {
     } : undefined,
     canoni: Array.isArray(x.canoni) ? (x.canoni as Grezzo[]).filter(z => z && /^\d{4}-\d{2}/.test(str(z.dal))).map(z => ({ dal: str(z.dal).slice(0, 7), canone: +z.canone || 0 })) : undefined,
     rinnovi: Array.isArray(x.rinnovi) ? (x.rinnovi as Grezzo[]).filter(z => z && z.al).map(z => ({ data: str(z.data), dal: str(z.dal), al: str(z.al), tipo: z.tipo === 'proroga' ? 'proroga' as const : 'rinnovo' as const })) : undefined,
+    variazioni: Array.isArray(x.variazioni) ? (x.variazioni as Grezzo[]).filter(z => z && typeof z === 'object').map(z => ({
+      id: str(z.id) || uid(), data: str(z.data), tipo: z.tipo === 'cessione' ? 'cessione' as const : 'subentro' as const,
+      parte: z.parte === 'locatore' ? 'locatore' as const : 'conduttore' as const,
+      causa: CAUSE_SUBENTRO.some(k => k.key === z.causa) ? z.causa as CausaSubentro : null,
+      uscenti: Array.isArray(z.uscenti) ? z.uscenti.map(str).filter(Boolean) : [],
+      entranti: Array.isArray(z.entranti) ? z.entranti.map(str).filter(Boolean) : [],
+      corrispettivo: numN(z.corrispettivo),
+    })) : undefined,
+    cessatoIl: /^\d{4}-\d{2}-\d{2}$/.test(str(x.cessatoIl)) ? str(x.cessatoIl) : undefined,
+    risolto: x.risolto === true ? true : undefined,
     adempimenti: Array.isArray(x.adempimenti) ? (x.adempimenti as Grezzo[]).map(a => adempimento(a)) : [],
     storico: Array.isArray(x.storico) ? (x.storico as Grezzo[]).map(s => ({ data: str(s.data), testo: str(s.testo) })) : [],
   };
@@ -466,18 +487,34 @@ export const durataMesi = (c: Contratto) => {
   return Math.max(1, mesiTra(c.inizio, addDays(c.scadenza, 1)));
 };
 /**
- * Imposta di registro di un adempimento (registrazione o annualità), con i parametri fiscali:
- * arrotondata all'euro, minimo solo sulla prima annualità, concordato e unica soluzione.
+ * Imposta di registro di un adempimento, con i parametri fiscali: registrazione e annualità arrotondate all'euro
+ * (minimo solo sulla prima, concordato e unica soluzione); proroga sulla prima annualità del nuovo periodo;
+ * cessione e risoluzione con l'importo fissato quando sono state registrate. Con la cedolare secca solo la cessione paga.
  */
 export function impostaAdempimento(c: Contratto, a: Adempimento, imm: Immobile | null | undefined, P: ParametriFiscali = PARAMETRI_DEFAULT) {
-  if (c.cedolare || !(c.canone > 0) || !/^\d{4}-\d{2}-\d{2}$/.test(c.inizio) || !/^\d{4}-\d{2}-\d{2}$/.test(a.scadenza))
+  if (!TIPI_CON_IMPOSTA.includes(a.tipo))
+    return null;
+  if (a.importo != null && (a.tipo === 'cessione' || a.tipo === 'risoluzione' || a.tipo === 'proroga'))
+    return a.importo;
+  if (a.tipo === 'cessione')
+    return registroCessione({}, P).imposta;
+  if (c.cedolare)
+    return a.tipo === 'risoluzione' || a.tipo === 'proroga' ? 0 : null;
+  if (a.tipo === 'risoluzione')
+    return registroRisoluzione({}, P).imposta;
+  if (!(c.canone > 0) || !/^\d{4}-\d{2}-\d{2}$/.test(c.inizio) || !/^\d{4}-\d{2}-\d{2}$/.test(a.scadenza))
     return null;
   const rg = registroContratto(c, imm);
+  if (a.tipo === 'proroga') {
+    // periodo di proroga che inizia subito prima della scadenza del versamento (altrimenti l'ultimo registrato)
+    const rr = c.rinnovi || [];
+    const r = [...rr].reverse().find(z => z.dal && z.dal <= a.scadenza) || rr[rr.length - 1];
+    const mesi = r ? Math.max(1, mesiTra(r.dal, addDays(r.al, 1))) : 12;
+    return registroProroga({ canoneAnnuo: c.canone * 12, mesi, tipo: rg.tipo, concordato: rg.concordato }, P).imposta;
+  }
   const r = registroLocazione({ canoneAnnuo: c.canone * 12, durataMesi: durataMesi(c), tipo: rg.tipo, concordato: rg.concordato, unica: rg.unica, dataRegistrazione: c.inizio }, P);
   if (a.tipo === 'registrazione')
     return r.impostaRegistrazione;
-  if (a.tipo !== 'imposta')
-    return null;
   // annualità che inizia nell'anniversario precedente la scadenza del versamento
   const k = Math.max(1, Math.min(r.annualita.length, Math.floor(mesiTra(c.inizio, a.scadenza) / 12) + 1));
   return r.annualita[k - 1].imposta;
@@ -563,11 +600,21 @@ const adempimentoDisdetta = (t: NonNullable<ReturnType<typeof terminiDisdetta>>)
   note: `${t.regola.mesi} ${t.regola.mesi === 1 ? 'mese' : 'mesi'} di preavviso${t.prima ? ' (prima scadenza)' : ''}. ${t.nota}`,
 });
 
+/** Imposta della proroga dal `dal` al `al` (prima annualità del periodo, con il minimo; 0 con la cedolare). */
+function impostaProroga(c: Contratto, dal: string, al: string, P: ParametriFiscali, imm?: Immobile | null) {
+  if (c.cedolare)
+    return 0;
+  if (!(c.canone > 0))
+    return null;
+  const rg = registroContratto(c, imm);
+  return registroProroga({ canoneAnnuo: c.canone * 12, mesi: Math.max(1, mesiTra(dal, addDays(al, 1))), tipo: rg.tipo, concordato: rg.concordato }, P).imposta;
+}
+
 /**
  * Rinnovo o proroga: sposta la scadenza, chiude gli adempimenti della scadenza precedente, crea la comunicazione
  * all'Agenzia delle Entrate (entro N giorni dalla vecchia scadenza) e quelli della nuova scadenza.
  */
-export function rinnovaContratto(c: Contratto, cfg: LocazioniCfg, today: string, opz: { al: string; tipo: 'rinnovo' | 'proroga' }): Contratto {
+export function rinnovaContratto(c: Contratto, cfg: LocazioniCfg, today: string, opz: { al: string; tipo: 'rinnovo' | 'proroga' }, P: ParametriFiscali = PARAMETRI_DEFAULT, imm?: Immobile | null): Contratto {
   const dal = addDays(c.scadenza, 1);
   const rinnovi = [...(c.rinnovi || []), { data: today, dal, al: opz.al, tipo: opz.tipo }];
   const chiusi = ['scadenza', 'disdetta', 'proroga'];
@@ -576,7 +623,8 @@ export function rinnovaContratto(c: Contratto, cfg: LocazioniCfg, today: string,
     tipo: 'proroga', scadenza: slittaAlLavorativo(addDays(c.scadenza, cfg.giorniRegistrazione)),
     note: c.cedolare
       ? `Comunicare ${opz.tipo === 'proroga' ? 'la proroga' : 'il rinnovo'} all'Agenzia delle Entrate con il modello RLI (cedolare secca: nessuna imposta)`
-      : `Comunicare ${opz.tipo === 'proroga' ? 'la proroga' : 'il rinnovo'} con il modello RLI e versare l'imposta di registro (codice 1504)`,
+      : `Comunicare ${opz.tipo === 'proroga' ? 'la proroga' : 'il rinnovo'} con il modello RLI e versare l'imposta di registro (F24 Elide, codice ${P.codici.proroga})`,
+    importo: impostaProroga(c, dal, opz.al, P, imm),
   }));
   const x: Contratto = { ...c, scadenza: opz.al, rinnovi, adempimenti };
   const t = terminiDisdetta(x, cfg);
@@ -584,8 +632,9 @@ export function rinnovaContratto(c: Contratto, cfg: LocazioniCfg, today: string,
     adempimenti.push(adempimentoDisdetta(t));
   adempimenti.push(nuovoAdempimento({ tipo: 'scadenza', scadenza: opz.al, note: 'Verificare le intenzioni di rinnovo o disdetta' }));
   // imposta annuale: riprende con l'annualità successiva se non ce n'è una aperta
+  // (la prima annualità del nuovo periodo si paga con la proroga stessa)
   if (!c.cedolare && !c.registro?.unica && !adempimenti.some(a => a.tipo === 'imposta' && a.stato !== 'completato')) {
-    const ann = prossimaAnnualita(x, addDays(today, -cfg.giorniRegistrazione - 1));
+    const ann = prossimaAnnualita(x, [dal, addDays(today, -cfg.giorniRegistrazione - 1)].sort()[1]);
     if (ann)
       adempimenti.push(nuovoAdempimento({ tipo: 'imposta', scadenza: scadenzaAnnualita(ann, cfg.giorniRegistrazione), note: `Versamento annualità ${ann.slice(0, 4)} (F24 Elide), entro ${cfg.giorniRegistrazione} giorni dall'anniversario` }));
   }
@@ -597,6 +646,128 @@ export function rinnovaContratto(c: Contratto, cfg: LocazioniCfg, today: string,
   };
 }
 
+// ---------- Cessioni, subentri e risoluzione ----------
+
+/** Cause del subentro con la tipologia del modello RLI e la parte a cui si applicano. */
+export const CAUSE_SUBENTRO: { key: CausaSubentro; label: string; rli: number; parti: ParteVariazione[] }[] = [
+  { key: 'decesso', label: 'Decesso', rli: 1, parti: ['locatore', 'conduttore'] },
+  { key: 'vendita', label: "Vendita o donazione dell'immobile", rli: 2, parti: ['locatore'] },
+  { key: 'separazione', label: 'Separazione o divorzio (casa assegnata)', rli: 6, parti: ['conduttore'] },
+  { key: 'trasformazione', label: 'Trasformazione della società', rli: 3, parti: ['locatore', 'conduttore'] },
+  { key: 'fusione', label: 'Fusione di società', rli: 4, parti: ['locatore', 'conduttore'] },
+  { key: 'scissione', label: 'Scissione di società', rli: 5, parti: ['locatore', 'conduttore'] },
+  { key: 'altro', label: 'Altro caso', rli: 6, parti: ['locatore', 'conduttore'] },
+];
+
+/** Nomi delle persone (proprietari o inquilini) separati da virgola. */
+const nomiDi = (xs: Soggetto[], ids: string[]) => ids.map(id => xs.find(s => s.id === id)?.nome || '—').join(', ');
+
+/** Quote dei proprietari dopo il subentro: la quota di chi esce va divisa in parti uguali tra chi entra. */
+export function quoteDopoSubentro(attuali: QuotaProprieta[], uscenti: string[], entranti: string[]): QuotaProprieta[] {
+  const daDividere = attuali.filter(q => uscenti.includes(q.id)).reduce((t, q) => t + q.quota, 0);
+  const resto = attuali.filter(q => !uscenti.includes(q.id)).map(q => ({ ...q }));
+  if (!entranti.length)
+    return resto;
+  const parte = Math.floor((daDividere / entranti.length) * 100) / 100;
+  entranti.forEach((id, i) => {
+    const quota = i === entranti.length - 1 ? Math.round((daDividere - parte * (entranti.length - 1)) * 100) / 100 : parte;
+    const gia = resto.find(q => q.id === id);
+    if (gia)
+      gia.quota = Math.round((gia.quota + quota) * 100) / 100;
+    else
+      resto.push({ id, quota });
+  });
+  return resto;
+}
+
+/**
+ * Registra una cessione o un subentro: aggiorna i conduttori del contratto (o i proprietari dell'immobile),
+ * scrive lo storico e crea l'adempimento RLI entro N giorni dall'evento. La cessione paga l'imposta fissa
+ * o il 2% del corrispettivo (anche con la cedolare); il subentro non paga imposta. Se cambia il locatore,
+ * un promemoria ricorda l'opzione per la cedolare secca del nuovo proprietario.
+ */
+export function variaParti(loc: Locazioni, cid: string, v: Omit<VariazioneParti, 'id'>, cfg: LocazioniCfg, today: string, P: ParametriFiscali = PARAMETRI_DEFAULT): Locazioni {
+  const c = loc.contratti.find(x => x.id === cid);
+  if (!c || !v.uscenti.length || !v.entranti.length)
+    return loc;
+  const imm = loc.immobili.find(m => m.id === c.immobileId);
+  const locatore = v.parte === 'locatore';
+  const elenco = locatore ? loc.proprietari : loc.inquilini;
+  const da = nomiDi(elenco, v.uscenti), a = nomiDi(elenco, v.entranti);
+  const scadenza = slittaAlLavorativo(addDays(v.data, cfg.giorniRegistrazione));
+  const causa = CAUSE_SUBENTRO.find(k => k.key === v.causa);
+  const chi = locatore ? 'locatore' : 'conduttore';
+  const corr = v.tipo === 'cessione' && v.corrispettivo && v.corrispettivo > 0 ? v.corrispettivo : null;
+  const nuovi: Adempimento[] = [];
+  let testo: string;
+  if (v.tipo === 'cessione') {
+    const imp = registroCessione({ corrispettivo: corr }, P).imposta;
+    testo = `Cessione del contratto (${chi}) dal ${fmtD(v.data)}: da ${da} a ${a}${corr ? `, corrispettivo € ${numIt(corr, 2)}` : ', senza corrispettivo'}`;
+    nuovi.push(nuovoAdempimento({
+      tipo: 'cessione', scadenza, importo: imp,
+      note: `RLI quadro A codice 3 (cessione), cedente ${da}, cessionario ${a}. Imposta con F24 Elide, codice ${P.codici.cessione}, dovuta anche con la cedolare secca`,
+    }));
+  }
+  else {
+    testo = `Subentro del ${chi} dal ${fmtD(v.data)}${causa ? ` (${causa.label.toLowerCase()})` : ''}: ${a} al posto di ${da}`;
+    nuovi.push(nuovoAdempimento({
+      tipo: 'subentro', scadenza,
+      note: `RLI quadro A codice 6 (subentro)${causa ? `, tipologia ${causa.rli} (${causa.label.toLowerCase()})` : ''}: ${a} al posto di ${da}. Nessuna imposta da versare`,
+    }));
+    if (locatore)
+      nuovi.push(nuovoAdempimento({
+        tipo: 'cedolare', scadenza,
+        note: `Il nuovo locatore (${a}) può scegliere la cedolare secca con il modello RLI entro ${cfg.giorniRegistrazione} giorni dal subentro${c.cedolare ? ': senza opzione la cedolare non vale per la sua quota' : ''}`,
+      }));
+  }
+  const variazione: VariazioneParti = { ...v, id: uid(), corrispettivo: corr };
+  const inquilini = locatore ? c.inquilini : (() => {
+    const pos = Math.max(0, c.inquilini.findIndex(id => v.uscenti.includes(id)));
+    const resto = c.inquilini.filter(id => !v.uscenti.includes(id) && !v.entranti.includes(id));
+    return [...resto.slice(0, pos), ...v.entranti, ...resto.slice(pos)];
+  })();
+  const nc: Contratto = {
+    ...c, inquilini,
+    variazioni: [...(c.variazioni || []), variazione],
+    adempimenti: [...c.adempimenti, ...nuovi].sort((x, y) => x.scadenza.localeCompare(y.scadenza)),
+    storico: [...c.storico, { data: today, testo }],
+  };
+  return {
+    ...loc,
+    contratti: loc.contratti.map(x => (x.id === cid ? nc : x)),
+    immobili: locatore && imm ? loc.immobili.map(m => (m.id === imm.id ? { ...m, proprietari: quoteDopoSubentro(m.proprietari, v.uscenti, v.entranti) } : m)) : loc.immobili,
+  };
+}
+
+/**
+ * Cessazione del contratto alla data indicata. Se è una risoluzione anticipata crea la comunicazione RLI
+ * entro N giorni (imposta fissa, nulla con la cedolare) e toglie i promemoria da fare successivi
+ * (annualità, ISTAT, disdetta, scadenza, proroga).
+ */
+export function cessaContratto(c: Contratto, cfg: LocazioniCfg, today: string, opz: { data: string; anticipata: boolean }, P: ParametriFiscali = PARAMETRI_DEFAULT): Contratto {
+  const futuri = ['imposta', 'istat', 'disdetta', 'scadenza', 'proroga'];
+  let adempimenti = c.adempimenti;
+  if (opz.anticipata) {
+    adempimenti = adempimenti.filter(a => !(a.stato === 'da_fare' && futuri.includes(a.tipo) && a.scadenza > opz.data));
+    const imp = c.cedolare ? 0 : registroRisoluzione({}, P).imposta;
+    adempimenti = [...adempimenti, nuovoAdempimento({
+      tipo: 'risoluzione', scadenza: slittaAlLavorativo(addDays(opz.data, cfg.giorniRegistrazione)), importo: imp,
+      note: c.cedolare
+        ? `Comunicare la risoluzione con il modello RLI (cedolare secca: nessuna imposta)`
+        : `Comunicare la risoluzione con il modello RLI e versare l'imposta (F24 Elide, codice ${P.codici.risoluzione})${c.registro?.unica ? ". Imposta pagata in unica soluzione: chiedere il rimborso delle annualità intere non godute" : ''}`,
+    })].sort((x, y) => x.scadenza.localeCompare(y.scadenza));
+  }
+  return {
+    ...c, stato: 'cessato', cessatoIl: opz.data, risolto: opz.anticipata || undefined, adempimenti,
+    storico: [...c.storico, { data: today, testo: `Contratto segnato come cessato il ${fmtD(opz.data)}${opz.anticipata ? ' (risoluzione anticipata)' : ''}` }],
+  };
+}
+
+/** Riattiva un contratto cessato (gli adempimenti tolti alla risoluzione non vengono ricreati). */
+export function riattivaContratto(c: Contratto, today: string): Contratto {
+  return { ...c, stato: 'attivo', cessatoIl: undefined, risolto: undefined, storico: [...c.storico, { data: today, testo: 'Contratto riattivato' }] };
+}
+
 /**
  * Allinea i dati salvati con versioni precedenti: imposta annuale con la scadenza nell'anniversario (prima della 2.10)
  * spostata a N giorni dopo; promemoria della disdetta per i contratti attivi che non ce l'hanno.
@@ -605,6 +776,8 @@ export function rinnovaContratto(c: Contratto, cfg: LocazioniCfg, today: string,
 export function fineContratto(c: Contratto): string {
   if (c.stato !== 'cessato')
     return c.scadenza;
+  if (c.cessatoIl)
+    return !c.scadenza || c.cessatoIl < c.scadenza ? c.cessatoIl : c.scadenza;
   const segnato = [...c.storico].reverse().find(s => /segnato come cessato/i.test(s.testo))?.data;
   return segnato && (!c.scadenza || segnato < c.scadenza) ? segnato : c.scadenza;
 }
