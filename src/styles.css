@@ -4871,3 +4871,11 @@ button {
   color: var(--bosco-600);
   vertical-align: 1px;
 }
+/* Utenze nel modulo dell'immobile */
+.lf-ut {
+  grid-template-columns: 120px minmax(0,1.3fr) minmax(0,1fr) minmax(0,1.2fr) 32px;
+  align-items: center;
+  gap: 8px 10px;
+  display: grid;
+}
+.lf-ut .input,.lf-ut .select { width: 100%; }

@@ -176,7 +176,7 @@ export function LocImmobili({ ctx }: { ctx: Ctx }) {
     })
     .filter(x => !filtri.incompleti || x.manca.length)
     .filter(x => (!filtri.tipo || x.m.tipologia === filtri.tipo) && (!filtri.comune || x.m.comune === filtri.comune) && (!filtri.loc || (filtri.loc === 'locato') === !!x.att))
-    .filter(x => !q || corrisponde(q, x.m.nome, x.m.indirizzo, x.m.civico, x.m.comune, x.prop, x.inq, x.m.tipologia, `fg ${x.m.foglio} part ${x.m.particella} sub ${x.m.sub}`, ...x.m.pertinenze.map(p => `${p.descrizione} sub ${p.sub}`)));
+    .filter(x => !q || corrisponde(q, x.m.nome, x.m.indirizzo, x.m.civico, x.m.comune, x.prop, x.inq, x.m.tipologia, `fg ${x.m.foglio} part ${x.m.particella} sub ${x.m.sub}`, ...x.m.pertinenze.map(p => `${p.descrizione} sub ${p.sub}`), ...x.m.utenze.map(u => u.codice)));
   type Riga = (typeof righe)[number];
   const valore = (x: Riga): string | number => ({
     imm: `${x.m.comune} ${x.m.indirizzo} ${x.m.civico}`,
