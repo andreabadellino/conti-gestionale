@@ -62,15 +62,20 @@ export function impostaRuolo(d: AppData, p: Pick<Persona, 'fonti'>, dati: DatiPe
   if (attivo)
     return ruoliDi(p).has(ruolo) ? d : { ...d, loc: { ...d.loc, [chiave]: [...d.loc[chiave], scheda(dati)] } };
   const mie = ids(p, ruolo);
-  const legati = prop
-    ? d.loc.immobili.filter(m => m.proprietari.some(q => mie.has(q.id))).length
-    : d.loc.contratti.filter(c => c.inquilini.some(t => mie.has(t))).length;
-  if (legati)
-    return prop
-      ? `È proprietario di ${legati === 1 ? '1 immobile' : `${legati} immobili`}: per togliere il ruolo cambiare prima il proprietario ${legati === 1 ? "nell'immobile" : 'negli immobili'}.`
-      : `È inquilino in ${legati === 1 ? '1 contratto' : `${legati} contratti`}: per togliere il ruolo cambiare prima l'inquilino ${legati === 1 ? 'nel contratto' : 'nei contratti'}.`;
+  if (prop) {
+    const immobili = d.loc.immobili.filter(m => m.proprietari.some(q => mie.has(q.id)));
+    if (immobili.length)
+      return `Non si può togliere: risulta ancora proprietario di ${elenco(immobili.map(m => [m.indirizzo, m.civico].filter(Boolean).join(' ') + (m.comune ? `, ${m.comune}` : '')))}. Cambiare prima il proprietario ${immobili.length === 1 ? "nell'immobile" : 'negli immobili'} (sono elencati più sotto in questa scheda).`;
+  }
+  else {
+    const contratti = d.loc.contratti.filter(c => c.inquilini.some(t => mie.has(t)));
+    if (contratti.length)
+      return `Non si può togliere: risulta ancora inquilino ${contratti.length === 1 ? 'nel contratto' : 'nei contratti'} ${elenco(contratti.map(c => `${c.rif}${c.stato === 'cessato' ? ' (cessato)' : ''}`))}. Anche i contratti cessati conservano l'inquilino: cambiarlo prima nel contratto (sono elencati più sotto in questa scheda).`;
+  }
   return { ...d, loc: { ...d.loc, [chiave]: d.loc[chiave].filter(s => !mie.has(s.id)) } };
 }
+
+const elenco = (xs: string[]) => (xs.length > 1 ? `${xs.slice(0, -1).join(', ')} e ${xs.at(-1)}` : xs[0] || '');
 
 /** Sottocategorie dei contatti «Altro» della persona. */
 export function impostaCategorie(d: AppData, p: Pick<Persona, 'fonti'>, categorie: string[]): AppData {

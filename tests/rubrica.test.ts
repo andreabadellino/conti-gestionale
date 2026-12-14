@@ -260,7 +260,10 @@ describe('ruoli nella scheda della rubrica (2.17)', () => {
     const p2 = rubrica(d2).find(x => x.nome === 'Verdi Laura')!;
     expect([...ruoliDi(p2)].sort()).toEqual(['inquilino', 'proprietario']);
     // l'inquilino ha un contratto: il ruolo non si toglie
-    expect(typeof impostaRuolo(d2, p2, dati, 'inquilino', false)).toBe('string');
+    expect(impostaRuolo(d2, p2, dati, 'inquilino', false)).toMatch(/nel contratto Rif\. 7/);
+    // cambiato l'inquilino nel contratto, il ruolo si toglie
+    const d2b = { ...d2, loc: { ...d2.loc, contratti: d2.loc.contratti.map(c => ({ ...c, inquilini: ['altro'] })) } };
+    expect(typeof impostaRuolo(d2b, p2, dati, 'inquilino', false)).toBe('object');
     // il proprietario appena creato non ha immobili: si toglie
     const d3 = impostaRuolo(d2, p2, dati, 'proprietario', false) as AppData;
     expect(d3.loc.proprietari.some(s => s.nome === 'Verdi Laura')).toBe(false);

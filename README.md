@@ -38,6 +38,9 @@ I file recuperati e il bundle decompilato restano in `recuperato/` come riferime
 - Gli stessi campi (Tipo, Cognome/Nome/Codice fiscale oppure Nominativo/P. IVA, più telefoni e più email, residenza o sede) sono nei moduli di proprietari, inquilini e parti delle compravendite. I suggerimenti della rubrica compaiono scrivendo il cognome (o il nominativo della società) e scegliendo una persona si copiano cognome, nome, codice fiscale, tutti i telefoni e le email e la residenza.
 - Dati esistenti: i numeri o gli indirizzi scritti nella stessa casella («335 1111111 / 0172 412345», «a@x.it; b@y.it») diventano recapiti separati all'apertura dell'archivio; per i nominativi già in archivio cognome e nome vengono proposti dividendo il nominativo (l'ultima parola è il nome) e salvati alla prima modifica della scheda.
 
+### 2.17.1
+- Rubrica: quando una spunta Proprietario o Inquilino non si può togliere, il motivo resta scritto sotto le spunte e indica gli immobili o i contratti (compresi quelli cessati) in cui la persona compare ancora; la conferma «verrà tolta dalla rubrica» compare solo se il ruolo si può davvero togliere.
+
 ### 2.17.0
 - **Ruoli nella scheda della Rubrica**: nella scheda di ogni persona ci sono le spunte **Proprietario**, **Inquilino** e **Altro**. Spuntare Proprietario o Inquilino crea la scheda nelle anagrafiche delle locazioni con gli stessi dati (così chi era stato inserito come inquilino diventa proprietario con un clic); togliere la spunta toglie la scheda, ma solo se non è usata in un immobile o in un contratto.
 - **Contatti «Altro» con sottocategorie**: tecnici, notai, fornitori, potenziali acquirenti e qualsiasi altro contatto si inseriscono dalla Rubrica con **Nuovo contatto**, scegliendo una o più sottocategorie. Le sottocategorie si modificano in **Impostazioni › Rubrica**.

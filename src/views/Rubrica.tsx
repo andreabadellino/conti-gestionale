@@ -194,18 +194,23 @@ function SchedaPersona({ ctx, p, indietro, setSel }: { ctx: Ctx; p: Persona; ind
   const schede = p.fonti.length;
   const conNote = p.fonti.some(x => x.k === 'proprietario' || x.k === 'inquilino' || x.k === 'contatto');
   const ruoli = ruoliDi(p);
+  /** Motivo per cui un ruolo non si è potuto togliere (resta visibile sotto le spunte). */
+  const [avviso, setAvviso] = useState('');
   const cambiaRuolo = (r: Ruolo, on: boolean) => {
+    setAvviso('');
     const label = RUOLI.find(([k]) => k === r)![1];
+    // prima si controlla se il ruolo si può togliere, poi (se era l'unica scheda) si chiede conferma
+    const x = impostaRuolo(ctx.data, p, datiDi(p), r, on);
+    if (typeof x === 'string')
+      return setAvviso(x);
+    const ultimo = !on && p.fonti.every(f => f.k === (r === 'altro' ? 'contatto' : r));
     const esegui = () => {
-      const x = impostaRuolo(ctx.data, p, datiDi(p), r, on);
-      if (typeof x === 'string')
-        return ctx.toast(x);
       ctx.commit(x, on ? `Ruolo ${label} aggiunto` : `Ruolo ${label} tolto`);
-      if (!on && p.fonti.every(f => f.k === (r === 'altro' ? 'contatto' : r)))
+      if (ultimo)
         indietro();
     };
     // togliendo l'unica scheda la persona sparisce dalla rubrica
-    if (!on && p.fonti.every(f => f.k === (r === 'altro' ? 'contatto' : r)))
+    if (ultimo)
       return ctx.openModal({ kind: 'conferma', f: { titolo: `Togliere il ruolo ${label}?`, ok: 'Togli', testo: `${p.nome || 'La persona'} non ha altri ruoli né altre schede: verrà tolta dalla rubrica.` }, azione: esegui });
     esegui();
   };
@@ -274,6 +279,7 @@ function SchedaPersona({ ctx, p, indietro, setSel }: { ctx: Ctx; p: Persona; ind
         <span className="parte-ruolo">Ruoli</span>
         <EditorRuoli ruoli={ruoli} categorie={p.categorie} tutte={ctx.data.rubricaCfg.categorie} onRuolo={cambiaRuolo}
           onCategorie={cs => ctx.commit(impostaCategorie(ctx.data, p, cs), 'Sottocategorie aggiornate')} />
+        {avviso && <span className="err" role="alert">{avviso}</span>}
       </section>
 
       {gruppi.map(g => (
