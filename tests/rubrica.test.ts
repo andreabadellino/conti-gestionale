@@ -277,3 +277,24 @@ describe('ruoli nella scheda della rubrica (2.17)', () => {
     expect(ruoliPersona(p)).toEqual(['Altro']);
   });
 });
+
+describe('stesso codice fiscale per nomi diversi (2.17.2)', () => {
+  it('viene segnalato e il blocco della spunta dice con quale nome compare nel contratto', () => {
+    const d = archivio();
+    // codice di Verdi Laura copiato per errore in una nuova scheda di Bianco Anna
+    const cf = 'VRDLRA80A41B111Z';
+    const d1 = {
+      ...d, loc: {
+        ...d.loc,
+        inquilini: [...d.loc.inquilini.map(s => (s.id === 'i1' ? { ...s, doc: cf } : s)), normalizza.soggetto({ id: 'i9', nome: 'Bianco Anna', doc: cf })],
+      },
+    };
+    const p = rubrica(d1).find(x => x.doc === cf)!;
+    expect(p.nomi.sort()).toEqual(['Bianco Anna', 'Verdi Laura']);
+    expect(mancanze(p)).toContain('docCondiviso');
+    const dati = { tipo: p.tipo, nome: 'Bianco Anna', cognome: '', nomeProprio: '', doc: cf, telefoni: [''], emails: [''], residenza: '', note: '' };
+    expect(impostaRuolo(d1, p, dati, 'inquilino', false)).toMatch(/Rif\. 7 come Verdi Laura/);
+    // una persona normale non è segnalata
+    expect(rubrica(d).find(x => x.nome === 'Neri Paolo')!.nomi).toHaveLength(1);
+  });
+});

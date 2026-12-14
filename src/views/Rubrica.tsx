@@ -194,6 +194,8 @@ function SchedaPersona({ ctx, p, indietro, setSel }: { ctx: Ctx; p: Persona; ind
   const schede = p.fonti.length;
   const conNote = p.fonti.some(x => x.k === 'proprietario' || x.k === 'inquilino' || x.k === 'contatto');
   const ruoli = ruoliDi(p);
+  /** Stesso codice fiscale in schede con nomi diversi: niente modifiche uniche finché non si corregge. */
+  const conflitto = p.nomi.length > 1;
   /** Motivo per cui un ruolo non si è potuto togliere (resta visibile sotto le spunte). */
   const [avviso, setAvviso] = useState('');
   const cambiaRuolo = (r: Ruolo, on: boolean) => {
@@ -240,16 +242,23 @@ function SchedaPersona({ ctx, p, indietro, setSel }: { ctx: Ctx; p: Persona; ind
         {!f && mancanze(p).length > 0 && (
           <div className="rb-ruoli" style={{ marginTop: 10, alignItems: 'center' }}>
             {mancanze(p).map(m => <span key={m} className="rb-ruolo rb-manca">{etichettaMancanza(m, societa)}</span>)}
-            <button className="link small" style={{ marginLeft: 4 }} onClick={() => setF(datiDi(p))}>Completa</button>
+            {!conflitto && <button className="link small" style={{ marginLeft: 4 }} onClick={() => setF(datiDi(p))}>Completa</button>}
           </div>
         )}
       </div>
+
+      {conflitto && (
+        <div className="card" role="alert" style={{ padding: '14px 20px', borderColor: 'var(--danger)', background: 'var(--danger-bg)', color: 'var(--danger)', fontSize: 14 }}>
+          {p.tipo === 'Società' ? 'La stessa P. IVA' : 'Lo stesso codice fiscale'} <span className="mono">{p.doc}</span> compare in schede con nomi diversi: <strong>{p.nomi.join(', ')}</strong>.
+          {' '}Per la Rubrica sono una sola persona, quindi le spunte e la modifica qui sono bloccate. Probabilmente il codice è stato copiato per errore: correggilo nella scheda sbagliata (Locazioni › Anagrafiche, oppure nella compravendita), poi torna qui.
+        </div>
+      )}
 
       {!f ? (
         <section className="card" style={{ padding: '20px 24px', display: 'grid', gap: 14 }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
             <span className="parte-ruolo">{societa ? 'Dati della società' : 'Dati anagrafici'}</span>
-            <button className="btn btn-secondary sm pg-btn" onClick={() => setF(datiDi(p))}><Pencil size={15} strokeWidth={1.5} />Modifica</button>
+            <button className="btn btn-secondary sm pg-btn" disabled={conflitto} title={conflitto ? 'Correggere prima il codice fiscale nella scheda sbagliata' : undefined} onClick={() => setF(datiDi(p))}><Pencil size={15} strokeWidth={1.5} />Modifica</button>
           </div>
           <DatiScheda righe={[
             ...(societa
@@ -277,7 +286,7 @@ function SchedaPersona({ ctx, p, indietro, setSel }: { ctx: Ctx; p: Persona; ind
 
       <section className="card" style={{ padding: '20px 24px', display: 'grid', gap: 14 }}>
         <span className="parte-ruolo">Ruoli</span>
-        <EditorRuoli ruoli={ruoli} categorie={p.categorie} tutte={ctx.data.rubricaCfg.categorie} onRuolo={cambiaRuolo}
+        <EditorRuoli disabilitato={conflitto} ruoli={ruoli} categorie={p.categorie} tutte={ctx.data.rubricaCfg.categorie} onRuolo={cambiaRuolo}
           onCategorie={cs => ctx.commit(impostaCategorie(ctx.data, p, cs), 'Sottocategorie aggiornate')} />
         {avviso && <span className="err" role="alert">{avviso}</span>}
       </section>
@@ -339,7 +348,8 @@ function CampiPersona({ f, setF, conNote }: { f: DatiPersona; setF: (f: DatiPers
 }
 
 /** Spunte Proprietario / Inquilino / Altro e, per «Altro», le sottocategorie. */
-function EditorRuoli({ ruoli, categorie, tutte, onRuolo, onCategorie }: {
+function EditorRuoli({ ruoli, categorie, tutte, onRuolo, onCategorie, disabilitato }: {
+  disabilitato?: boolean;
   ruoli: Set<Ruolo>;
   categorie: string[];
   /** Sottocategorie delle impostazioni. */
@@ -353,7 +363,7 @@ function EditorRuoli({ ruoli, categorie, tutte, onRuolo, onCategorie }: {
       <div style={{ display: 'flex', gap: 24, flexWrap: 'wrap' }}>
         {RUOLI.map(([r, label]) => (
           <label key={r} className="check-row" style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: 14, cursor: 'pointer' }}>
-            <input type="checkbox" checked={ruoli.has(r)} onChange={e => onRuolo(r, e.target.checked)} />{label}
+            <input type="checkbox" disabled={disabilitato} checked={ruoli.has(r)} onChange={e => onRuolo(r, e.target.checked)} />{label}
           </label>
         ))}
       </div>
@@ -361,7 +371,7 @@ function EditorRuoli({ ruoli, categorie, tutte, onRuolo, onCategorie }: {
         <div className="rb-mancanze" style={{ marginTop: 0 }}>
           {elenco.map(c => {
             const on = categorie.includes(c);
-            return <button key={c} type="button" className={on ? 'on' : ''} aria-pressed={on} onClick={() => onCategorie(on ? categorie.filter(x => x !== c) : [...categorie, c])}>{c}</button>;
+            return <button key={c} type="button" disabled={disabilitato} className={on ? 'on' : ''} aria-pressed={on} onClick={() => onCategorie(on ? categorie.filter(x => x !== c) : [...categorie, c])}>{c}</button>;
           })}
           <span className="note">{elenco.length ? 'Sottocategorie (una o più), usate nei filtri della Rubrica e nella ricerca. Si cambiano in Impostazioni › Rubrica.' : 'Nessuna sottocategoria: si aggiungono in Impostazioni › Rubrica.'}</span>
         </div>

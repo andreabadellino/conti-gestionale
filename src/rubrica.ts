@@ -36,6 +36,11 @@ export interface Persona extends DatiPersona {
   fonti: Fonte[];
   /** Sottocategorie dei contatti «Altro» (tecnico, notaio…). */
   categorie: string[];
+  /**
+   * Nominativi diversi uniti dallo stesso codice fiscale (più di uno = probabile codice copiato
+   * per errore in una scheda: le schede vanno corrette una per una).
+   */
+  nomi: string[];
 }
 
 const testo = (v: unknown) => (typeof v === 'string' ? v.trim() : '');
@@ -224,6 +229,7 @@ export function rubrica(d: AppData): Persona[] {
       note: primo('note'),
       fonti: gs.map(g => g.fonte),
       categorie: [...new Set(gs.flatMap(g => g.categorie))],
+      nomi: [...new Map(gs.filter(g => chiaveNome(g.nome)).map(g => [chiaveNome(g.nome), g.nome.trim()] as const)).values()],
     });
   }
   return persone.sort((a, b) => a.nome.localeCompare(b.nome, 'it', { sensitivity: 'base' }));
@@ -382,13 +388,14 @@ export function senzaScheda(persone: Persona[], k: 'proprietario' | 'inquilino')
 // ---------- Schede da completare ----------
 
 /** Dato mancante o da controllare in una scheda della rubrica. */
-export type Mancanza = 'doc' | 'docErrato' | 'tel' | 'email' | 'residenza';
-export const MANCANZE: Mancanza[] = ['doc', 'docErrato', 'tel', 'email', 'residenza'];
+export type Mancanza = 'doc' | 'docErrato' | 'docCondiviso' | 'tel' | 'email' | 'residenza';
+export const MANCANZE: Mancanza[] = ['doc', 'docErrato', 'docCondiviso', 'tel', 'email', 'residenza'];
 /** Etichetta breve («manca …») per persone fisiche e società. */
 export function etichettaMancanza(m: Mancanza, societa: boolean): string {
   switch (m) {
     case 'doc': return societa ? 'manca P. IVA' : 'manca codice fiscale';
     case 'docErrato': return societa ? 'P. IVA da controllare' : 'codice fiscale da controllare';
+    case 'docCondiviso': return societa ? 'P. IVA usata per nomi diversi' : 'codice fiscale usato per nomi diversi';
     case 'tel': return 'manca telefono';
     case 'email': return 'manca email';
     case 'residenza': return societa ? 'manca sede' : 'manca residenza';
@@ -439,6 +446,8 @@ export function mancanze(p: Persona): Mancanza[] {
     out.push('doc');
   else if (!(codiceFiscaleValido(doc) || partitaIvaValida(doc)))
     out.push('docErrato');
+  if (p.nomi.length > 1)
+    out.push('docCondiviso');
   if (!p.telefoni.some(t => t.trim()))
     out.push('tel');
   if (!p.emails.some(e => e.trim()))

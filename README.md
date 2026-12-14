@@ -38,6 +38,10 @@ I file recuperati e il bundle decompilato restano in `recuperato/` come riferime
 - Gli stessi campi (Tipo, Cognome/Nome/Codice fiscale oppure Nominativo/P. IVA, più telefoni e più email, residenza o sede) sono nei moduli di proprietari, inquilini e parti delle compravendite. I suggerimenti della rubrica compaiono scrivendo il cognome (o il nominativo della società) e scegliendo una persona si copiano cognome, nome, codice fiscale, tutti i telefoni e le email e la residenza.
 - Dati esistenti: i numeri o gli indirizzi scritti nella stessa casella («335 1111111 / 0172 412345», «a@x.it; b@y.it») diventano recapiti separati all'apertura dell'archivio; per i nominativi già in archivio cognome e nome vengono proposti dividendo il nominativo (l'ultima parola è il nome) e salvati alla prima modifica della scheda.
 
+### 2.17.2
+- Rubrica: se lo stesso codice fiscale (o P. IVA) compare in schede con nomi diversi, di solito un codice copiato per errore, la scheda della persona lo segnala in rosso con i nomi coinvolti. Finché non si corregge il codice nella scheda sbagliata, la modifica unica dalla Rubrica e le spunte dei ruoli sono bloccate, così i dati di una persona non finiscono nella scheda dell'altra. Il caso compare anche in «Da completare» («codice fiscale usato per nomi diversi»).
+- Quando la spunta Inquilino non si può togliere, il messaggio indica anche con quale nome la persona compare nel contratto, se è diverso.
+
 ### 2.17.1
 - Rubrica: quando una spunta Proprietario o Inquilino non si può togliere, il motivo resta scritto sotto le spunte e indica gli immobili o i contratti (compresi quelli cessati) in cui la persona compare ancora; la conferma «verrà tolta dalla rubrica» compare solo se il ruolo si può davvero togliere.
 

@@ -68,9 +68,15 @@ export function impostaRuolo(d: AppData, p: Pick<Persona, 'fonti'>, dati: DatiPe
       return `Non si può togliere: risulta ancora proprietario di ${elenco(immobili.map(m => [m.indirizzo, m.civico].filter(Boolean).join(' ') + (m.comune ? `, ${m.comune}` : '')))}. Cambiare prima il proprietario ${immobili.length === 1 ? "nell'immobile" : 'negli immobili'} (sono elencati più sotto in questa scheda).`;
   }
   else {
+    // nome della scheda nel contratto, se diverso (stesso codice fiscale usato per persone diverse)
+    const nomeP = (dati.nome || '').trim().toLowerCase();
+    const comeNome = (inq: string[]) => {
+      const n = inq.filter(t => mie.has(t)).map(t => d.loc.inquilini.find(x => x.id === t)?.nome || '').filter(x => x && x.trim().toLowerCase() !== nomeP);
+      return n.length ? ` come ${n.join(', ')}` : '';
+    };
     const contratti = d.loc.contratti.filter(c => c.inquilini.some(t => mie.has(t)));
     if (contratti.length)
-      return `Non si può togliere: risulta ancora inquilino ${contratti.length === 1 ? 'nel contratto' : 'nei contratti'} ${elenco(contratti.map(c => `${c.rif}${c.stato === 'cessato' ? ' (cessato)' : ''}`))}. Anche i contratti cessati conservano l'inquilino: cambiarlo prima nel contratto (sono elencati più sotto in questa scheda).`;
+      return `Non si può togliere: risulta ancora inquilino ${contratti.length === 1 ? 'nel contratto' : 'nei contratti'} ${elenco(contratti.map(c => `${c.rif}${c.stato === 'cessato' ? ' (cessato)' : ''}${comeNome(c.inquilini)}`))}. Anche i contratti cessati conservano l'inquilino: cambiarlo prima nel contratto (sono elencati più sotto in questa scheda).`;
   }
   return { ...d, loc: { ...d.loc, [chiave]: d.loc[chiave].filter(s => !mie.has(s.id)) } };
 }
