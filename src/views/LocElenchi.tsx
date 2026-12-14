@@ -171,7 +171,7 @@ export function LocImmobili({ ctx }: { ctx: Ctx }) {
     })
     .filter(x => !filtri.incompleti || x.manca.length)
     .filter(x => (!filtri.tipo || x.m.tipologia === filtri.tipo) && (!filtri.comune || x.m.comune === filtri.comune) && (!filtri.loc || (filtri.loc === 'locato') === !!x.att))
-    .filter(x => !q || corrisponde(q, x.m.indirizzo, x.m.civico, x.m.comune, x.prop, x.inq, x.m.tipologia, `fg ${x.m.foglio} part ${x.m.particella} sub ${x.m.sub}`));
+    .filter(x => !q || corrisponde(q, x.m.indirizzo, x.m.civico, x.m.comune, x.prop, x.inq, x.m.tipologia, `fg ${x.m.foglio} part ${x.m.particella} sub ${x.m.sub}`, ...x.m.pertinenze.map(p => `${p.descrizione} sub ${p.sub}`)));
   type Riga = (typeof righe)[number];
   const valore = (x: Riga): string | number => ({
     imm: `${x.m.comune} ${x.m.indirizzo} ${x.m.civico}`,
@@ -195,7 +195,7 @@ export function LocImmobili({ ctx }: { ctx: Ctx }) {
           <button className="btn btn-secondary pg-btn" onClick={() => ctx.stampaElenco({
             titolo: filtri.incompleti ? 'Immobili da completare' : 'Immobili', intestazione: [`${righe.length} immobili${filtri.tipo ? ` · ${filtri.tipo}` : ''}${filtri.comune ? ` · ${filtri.comune}` : ''}${filtri.loc ? ` · ${filtri.loc === 'locato' ? 'locati' : 'sfitti'}` : ''}${q ? ` · ricerca "${q}"` : ''}`],
             cols: ['Immobile', 'Tipologia', 'm²', 'Dati catastali', 'Proprietari', 'Inquilino', 'Canone', ...(filtri.incompleti ? ['Da completare'] : [])], numeriche: [2, 6],
-            righe: righe.map(x => [`${indirizzoImmobile(x.m)}${x.m.comune ? `, ${x.m.comune}` : ''}`, x.m.tipologia, x.m.mq == null ? '' : String(x.m.mq), [x.m.foglio && `Fg ${x.m.foglio}`, x.m.particella && `Part. ${x.m.particella}`, x.m.sub && `Sub ${x.m.sub}`, x.m.categoria].filter(Boolean).join(' · '), x.prop, x.inq || 'sfitto', x.att ? fmtE(x.att.canone) : '', ...(filtri.incompleti ? [x.manca.join(', ')] : [])]),
+            righe: righe.map(x => [`${indirizzoImmobile(x.m)}${x.m.comune ? `, ${x.m.comune}` : ''}`, x.m.tipologia, x.m.mq == null ? '' : String(x.m.mq), [x.m.foglio && `Fg ${x.m.foglio}`, x.m.particella && `Part. ${x.m.particella}`, x.m.sub && `Sub ${x.m.sub}`, x.m.categoria, ...x.m.pertinenze.map(p => `+ ${p.descrizione || 'pertinenza'}${p.sub ? ` sub ${p.sub}` : ''}`)].filter(Boolean).join(' · '), x.prop, x.inq || 'sfitto', x.att ? fmtE(x.att.canone) : '', ...(filtri.incompleti ? [x.manca.join(', ')] : [])]),
           })}><Printer size={16} strokeWidth={1.5} />Stampa</button>
           <button className="btn btn-primary" onClick={() => ctx.loc.nuovo('immobile')}><Plus size={16} strokeWidth={1.5} />Nuovo immobile</button>
         </div>
@@ -232,7 +232,7 @@ export function LocImmobili({ ctx }: { ctx: Ctx }) {
               <div className="stack">
                 <span className="ellipsis" style={{ fontWeight: 500 }}>{indirizzoImmobile(m)}</span>
                 <span className="small muted ellipsis">
-                  {[m.comune, m.piano, m.foglio && `Fg ${m.foglio} · Part. ${m.particella}${m.sub ? ` · Sub ${m.sub}` : ''}`].filter(Boolean).join(' · ')}
+                  {[m.comune, m.piano, m.foglio && `Fg ${m.foglio} · Part. ${m.particella}${m.sub ? ` · Sub ${m.sub}` : ''}`, m.pertinenze.length && `+ ${m.pertinenze.map(p => (p.descrizione || 'pertinenza').toLowerCase()).join(', ')}`].filter(Boolean).join(' · ')}
                 </span>
               </div>
               <span className="small">{m.tipologia}</span>

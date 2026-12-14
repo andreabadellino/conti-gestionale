@@ -2,10 +2,10 @@
 import { days, fmtD, numIt, uid } from './logic';
 import { addDays } from './scad';
 import { normalizzaContatti } from './rubrica';
-import { RIDUZIONE_IMU_CONCORDATO, modelliDefault, normalizzaModelli } from './documenti';
+import { RIDUZIONE_IMU_CONCORDATO, modelliDefault, normalizzaModelliLoc } from './documenti';
 import { PARAMETRI_DEFAULT, TIPI_LOCAZIONE, aggiungiAnni, aggiungiGiorni, aggiungiMesi, mesiTra, registroLocazione, scadenzaAnnualita, slittaAlLavorativo } from './calcoli';
 import type { ParametriFiscali, TipoLocazione } from './calcoli';
-import type { Adempimento, Contratto, GestioneContratto, Immobile, Locazioni, LocazioniCfg, QuotaProprieta, RegolaContratto, Soggetto, StatoAdempimento } from './types';
+import type { Adempimento, Contratto, GestioneContratto, Immobile, Locazioni, LocazioniCfg, Pertinenza, QuotaProprieta, RegolaContratto, Soggetto, StatoAdempimento } from './types';
 
 /** Dati grezzi letti dall'archivio (forma non verificata). */
 type Grezzo = any;
@@ -145,7 +145,7 @@ export function normalizzaLocCfg(x: unknown): LocazioniCfg {
     giorniRegistrazione: Math.max(0, Math.min(365, Math.round(numN(o.giorniRegistrazione) ?? d.giorniRegistrazione))),
     ricorrenti: typeof o.ricorrenti === 'boolean' ? o.ricorrenti : d.ricorrenti,
     notifiche: typeof o.notifiche === 'boolean' ? o.notifiche : d.notifiche,
-    modelli: o.modelli === undefined ? d.modelli : normalizzaModelli(o.modelli),
+    modelli: o.modelli === undefined ? d.modelli : normalizzaModelliLoc(o.modelli),
     indiciIstat: Array.isArray(o.indiciIstat)
       ? (o.indiciIstat as Grezzo[]).filter(x => x && /^\d{4}-\d{2}$/.test(String(x.mese)) && Number.isFinite(+x.variazione)).map(x => ({ mese: String(x.mese), variazione: +x.variazione }))
         .sort((a, b) => b.mese.localeCompare(a.mese))
@@ -194,8 +194,47 @@ export function moltiplicatore(cat: string) {
     return 65;
   return null;
 }
+// ---------- Pertinenze (altri subalterni dello stesso immobile) ----------
+/** Descrizione proposta per la categoria catastale di una pertinenza. */
+const DESCR_PERTINENZA: Record<string, string> = { 'C/6': 'Box auto', 'C/2': 'Cantina', 'C/7': 'Tettoia' };
+export const descrizionePerCategoria = (cat: string) => DESCR_PERTINENZA[cat] || '';
+export const nuovaPertinenza = (categoria = 'C/6'): Pertinenza => ({ id: uid(), descrizione: descrizionePerCategoria(categoria), categoria, rc: null, foglio: '', particella: '', sub: '' });
+/** "Fg 10 · Part. 120 · Sub 12" di una pertinenza (foglio e particella dell'immobile se non indicati). */
+export function catastoPertinenza(m: Pick<Immobile, 'foglio' | 'particella'>, p: Pertinenza, sep = ' · ') {
+  const fg = p.foglio || m.foglio, part = p.particella || m.particella;
+  return [fg && `Fg ${fg}`, part && `Part. ${part}`, p.sub && `Sub ${p.sub}`].filter(Boolean).join(sep);
+}
+/** Riga breve di una pertinenza: "Box auto · C/6 · Sub 12 · R.C. € 85,00". */
+export function etichettaPertinenza(m: Pick<Immobile, 'foglio' | 'particella'>, p: Pertinenza) {
+  const diversi = (p.foglio && p.foglio !== m.foglio) || (p.particella && p.particella !== m.particella);
+  const cat = diversi ? catastoPertinenza(m, p) : p.sub ? `Sub ${p.sub}` : '';
+  return [p.descrizione || 'Pertinenza', p.categoria, cat, p.rc != null ? `R.C. € ${numIt(p.rc, 2)}` : ''].filter(Boolean).join(' · ');
+}
 /**
- * IMU annua stimata: rendita × 1,05 × moltiplicatore × aliquota ‰; null se mancano dati.
+ * Testo per i contratti: ", unitamente a box auto (subalterno 12, categoria C/6) e cantina (subalterno 18, categoria C/2)";
+ * vuoto se l'immobile non ha pertinenze.
+ */
+export function testoPertinenze(m: Pick<Immobile, 'foglio' | 'particella' | 'pertinenze'> | undefined) {
+  const ps = m?.pertinenze || [];
+  if (!ps.length) return '';
+  const una = (p: Pertinenza) => {
+    const dati = [
+      p.sub && `subalterno ${p.sub}`,
+      (p.foglio && p.foglio !== m!.foglio) || (p.particella && p.particella !== m!.particella) ? `foglio ${p.foglio || m!.foglio} particella ${p.particella || m!.particella}` : '',
+      p.categoria && `categoria ${p.categoria}`,
+    ].filter(Boolean).join(', ');
+    return `${(p.descrizione || 'pertinenza').toLowerCase()}${dati ? ` (${dati})` : ''}`;
+  };
+  const xs = ps.map(una);
+  return `, unitamente ${ps.length > 1 ? 'alle pertinenze' : 'alla pertinenza'}: ${xs.length <= 1 ? xs[0] : `${xs.slice(0, -1).join('; ')} e ${xs[xs.length - 1]}`}`;
+}
+/** Unità catastali dell'immobile per l'IMU: l'immobile e le pertinenze con rendita. */
+export const unitaImu = (m: Pick<Immobile, 'categoria' | 'rc' | 'pertinenze'>) => [
+  { descrizione: 'Immobile', categoria: m.categoria, rc: m.rc },
+  ...(m.pertinenze || []).map(p => ({ descrizione: p.descrizione || 'Pertinenza', categoria: p.categoria, rc: p.rc })),
+];
+/**
+ * IMU annua stimata: rendita × 1,05 × moltiplicatore × aliquota ‰, sommata su immobile e pertinenze; null se mancano dati.
  * Se l'immobile è abitativo e locato con il contratto indicato a canone concordato, usa l'aliquota
  * agevolata del comune e la riduzione di legge del 25%.
  */
@@ -206,8 +245,13 @@ export function imuImmobile(m: Immobile, cfg: LocazioniCfg, contratto?: Contratt
   const aliquota = aliquotaComune(cfg, m.comune, concordato);
   if (!m.rc || molt == null || aliquota == null)
     return null;
-  const lordo = m.rc * 1.05 * molt * aliquota / 1000;
-  return { imu: Math.round(lordo * (concordato ? 1 - RIDUZIONE_IMU_CONCORDATO : 1) * 100) / 100, aliquota, molt, concordato };
+  const base = unitaImu(m).reduce((t, u) => {
+    const k = u.rc ? moltiplicatore(u.categoria) : null;
+    return t + (k == null ? 0 : (u.rc as number) * 1.05 * k);
+  }, 0);
+  const lordo = base * aliquota / 1000;
+  const pertinenze = (m.pertinenze || []).filter(p => p.rc && moltiplicatore(p.categoria) != null).length;
+  return { imu: Math.round(lordo * (concordato ? 1 - RIDUZIONE_IMU_CONCORDATO : 1) * 100) / 100, aliquota, molt, concordato, pertinenze };
 }
 // ---------- Normalizzazione ----------
 export const locVuote = (): Locazioni => ({ proprietari: [], inquilini: [], immobili: [], contratti: [] });
@@ -215,7 +259,7 @@ export function nuovoSoggetto(extra: Partial<Soggetto> = {}): Soggetto {
   return { id: uid(), nome: '', tipo: 'Persona fisica', doc: '', tel: '', email: '', residenza: '', note: '', ...extra };
 }
 export function nuovoImmobile(extra: Partial<Immobile> = {}): Immobile {
-  return { id: uid(), proprietari: [], indirizzo: '', civico: '', comune: '', tipologia: '', piano: '', mq: null, vani: '', classe: '', categoria: '', rc: null, foglio: '', particella: '', sub: '', note: '', ...extra };
+  return { id: uid(), proprietari: [], indirizzo: '', civico: '', comune: '', tipologia: '', piano: '', mq: null, vani: '', classe: '', categoria: '', rc: null, foglio: '', particella: '', sub: '', pertinenze: [], note: '', ...extra };
 }
 function soggetto(x: Grezzo): Soggetto {
   return {
@@ -234,7 +278,13 @@ function quote(x: Grezzo): QuotaProprieta[] {
 }
 function immobile(x: Grezzo): Immobile {
   const { proprietarioId: _old, ...base } = { ...nuovoImmobile(), ...Object.fromEntries(Object.entries(x).filter(([, v]) => typeof v === 'string')) } as Immobile & { proprietarioId?: string };
-  return { ...base, id: str(x.id) || uid(), proprietari: quote(x), mq: numN(x.mq), rc: numN(x.rc) };
+  const pertinenze: Pertinenza[] = Array.isArray(x.pertinenze)
+    ? (x.pertinenze as Grezzo[]).filter(p => p && typeof p === 'object').map(p => ({
+      id: str(p.id) || uid(), descrizione: str(p.descrizione), categoria: str(p.categoria), rc: numN(p.rc),
+      foglio: str(p.foglio), particella: str(p.particella), sub: str(p.sub),
+    }))
+    : [];
+  return { ...base, id: str(x.id) || uid(), proprietari: quote(x), mq: numN(x.mq), rc: numN(x.rc), pertinenze };
 }
 const STATI_AD: StatoAdempimento[] = ['da_fare', 'in_corso', 'completato'];
 function adempimento(x: Grezzo): Adempimento {

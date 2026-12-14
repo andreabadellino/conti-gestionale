@@ -189,7 +189,7 @@ export function leggi(nome: string, input: Record<string, unknown>, d: AppData, 
       const pr = d.pratiche.find(p => p.id === c.praticaId);
       return {
         rif: c.rif, stato: statoContratto(c, today).label, tipologia: c.tipo,
-        immobile: cx.imm ? { indirizzo: etichettaImmobile(cx.imm), tipologia: cx.imm.tipologia, piano: cx.imm.piano, catasto: `Fg ${cx.imm.foglio} Part. ${cx.imm.particella} Sub ${cx.imm.sub} Cat. ${cx.imm.categoria}`, rendita: e2(cx.imm.rc) } : null,
+        immobile: cx.imm ? { indirizzo: etichettaImmobile(cx.imm), tipologia: cx.imm.tipologia, piano: cx.imm.piano, catasto: `Fg ${cx.imm.foglio} Part. ${cx.imm.particella} Sub ${cx.imm.sub} Cat. ${cx.imm.categoria}`, rendita: e2(cx.imm.rc), pertinenze: cx.imm.pertinenze.map(p => ({ descrizione: p.descrizione, categoria: p.categoria, sub: p.sub, rendita: e2(p.rc) })) } : null,
         proprietari: proprietariDi(L, cx.imm).map(q => ({ nome: q.s.nome, documento: q.s.doc, residenza: q.s.residenza, telefono: q.s.tel, email: q.s.email, quota: fmtQuota(q.quota) })),
         inquilini: cx.inqs.map(t => ({ nome: t.nome, documento: t.doc, residenza: t.residenza, telefono: t.tel, email: t.email })),
         canone_mensile: e2(c.canone), deposito: e2(c.deposito), cedolare_secca: c.cedolare,
