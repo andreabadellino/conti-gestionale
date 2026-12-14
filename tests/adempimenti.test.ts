@@ -5,6 +5,7 @@ import {
 } from '../src/locazioni';
 import { registroCessione } from '../src/calcoli';
 import type { Contratto, Locazioni } from '../src/types';
+import { dataPlausibile } from '../src/logic';
 
 const cfg = locCfgDefault();
 const contratto = (x: Partial<Contratto> = {}): Contratto => normalizza.contratto({
@@ -124,5 +125,17 @@ describe('data di fine dei contratti cessati', () => {
     expect(etichettaCessato(cessaContratto(c, cfg, '2030-01-05', { data: '2029-12-31', anticipata: false }))).toBe('Cessato il 31/12/2029');
     expect(etichettaCessato({ ...c, stato: 'cessato', storico: [{ data: '2027-03-01', testo: 'Contratto segnato come cessato' }] })).toBe('Cessato il 01/03/2027');
     expect(etichettaCessato({ ...c, stato: 'cessato' })).toBe('Cessato il 31/12/2029');
+  });
+});
+
+describe('date scritte a metà nel modulo del contratto', () => {
+  it('un anno di 3 cifre (0202, mentre si scrive) non manda in errore gli adempimenti', () => {
+    expect(() => adempimentiIniziali(contratto({ inizio: '0202-01-01', codiceReg: '' }), cfg, '2026-12-14')).not.toThrow();
+  });
+  it('dataPlausibile scarta gli anni incompleti o a 5 cifre', () => {
+    expect(dataPlausibile('2026-12-31')).toBe(true);
+    expect(dataPlausibile('0202-12-31')).toBe(false);
+    expect(dataPlausibile('20291-12-31')).toBe(false);
+    expect(dataPlausibile('')).toBe(false);
   });
 });

@@ -9,7 +9,7 @@ import { days, fmtD, fmtE, fmtE2, numInput } from '../logic';
 import type { AdRef } from '../locazioni';
 import {
   TIPI_CON_IMPOSTA, contesto, elencoNomi, etichettaImmobile, etichettaPertinenza, fmtQuota, haInquilino, haProprietario, imuImmobile, impostaAdempimento, indirizzoImmobile,
-  etichettaCessato, fineContratto, inquiliniDi, istatPct, labelAdempimento, proprietariDi, statoContratto, urgenza,
+  etichettaCessato, fineContratto, inquiliniDi, istatPct, labelAdempimento, proprietariDi, statoContratto, urgenza, fmtIban, intestatarioIban, nomeUtenza, tipoUtenza,
 } from '../locazioni';
 import { api } from '../api';
 import { AttivitaCollegate } from './AttivitaPratica';
@@ -199,6 +199,10 @@ export function SchedaContratto({ ctx, c }: { ctx: Ctx; c: Contratto }) {
     ['Canone mensile', fmtE(c.canone)],
     ['Canone annuo', fmtE(c.canone * 12)],
     ['Deposito cauzionale', c.deposito == null ? '' : fmtE(c.deposito)],
+    ...(c.iban ? [['IBAN per il canone', <span className="stack" style={{ gap: 0 }}>
+      <span className="mono" style={{ fontSize: 12, whiteSpace: 'nowrap' }}>{fmtIban(c.iban)}</span>
+      <span className="small muted">intestato a {intestatarioIban(loc, c) || '—'}</span>
+    </span>] as [string, ReactNode]] : []),
     ['Adeguamento ISTAT', c.cedolare
       ? 'Non si applica (cedolare secca)'
       : istat ? `${istat}% della variazione FOI${c.ultimoIstat ? ` · ultimo ${fmtD(c.ultimoIstat)}` : ''}` : 'Non previsto'],
@@ -375,6 +379,17 @@ export function SchedaImmobile({ ctx, id }: { ctx: Ctx; id: string }) {
               </div>
             ))}
             {!proprietari.length && '—'}
+          </section>
+          <section className="card" style={{ padding: '18px 22px' }}>
+            <span className="parte-ruolo">Utenze</span>
+            {m.utenze.map(u => (
+              <div key={u.id} className="stack" style={{ marginTop: 8, gap: 0 }}>
+                <span><span style={{ fontWeight: 500 }}>{nomeUtenza(u)}</span>{u.fornitore && <span className="small muted"> · {u.fornitore}</span>}</span>
+                {u.codice && <span className="small"><span className="muted">{tipoUtenza(u.tipo).codice}</span> <span className="mono">{u.codice}</span></span>}
+                {u.note && <span className="small muted">{u.note}</span>}
+              </div>
+            ))}
+            {!m.utenze.length && <div style={{ marginTop: 8 }}><button className="link" onClick={() => ctx.loc.modifica('immobile', m.id)}>Aggiungi POD, PDR e contatori</button></div>}
           </section>
           <section className="card" style={{ padding: '18px 22px' }}>
             <span className="parte-ruolo">Amministratore di condominio</span>

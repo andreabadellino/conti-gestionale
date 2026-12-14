@@ -80,6 +80,12 @@ export function todayISO(d = new Date()) {
   const p = (n: number) => String(n).padStart(2, '0');
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
 }
+/**
+ * Data completa e plausibile (anni 1900–2199). Mentre si scrive l'anno in un campo data il valore passa per
+ * 0002, 0020, 0202… o per anni a 5 cifre: i calcoli su quelle date non vanno fatti.
+ */
+export const dataPlausibile = (iso: unknown): iso is string =>
+  typeof iso === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(iso) && +iso.slice(0, 4) >= 1900 && +iso.slice(0, 4) <= 2199;
 export const fmtE = (n: number) => '€ ' + String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
 /** Numero all'italiana con punto delle migliaia: 1.030,55 (decimali solo se servono, salvo `dec`). */
 export function numIt(n: number, dec?: number) {

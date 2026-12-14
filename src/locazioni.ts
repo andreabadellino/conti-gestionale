@@ -5,7 +5,7 @@ import { normalizzaContatti } from './rubrica';
 import { RIDUZIONE_IMU_CONCORDATO, modelliDefault, normalizzaModelliLoc } from './documenti';
 import { PARAMETRI_DEFAULT, TIPI_LOCAZIONE, aggiungiAnni, aggiungiGiorni, aggiungiMesi, mesiTra, registroCessione, registroLocazione, registroProroga, registroRisoluzione, scadenzaAnnualita, slittaAlLavorativo } from './calcoli';
 import type { ParametriFiscali, TipoLocazione } from './calcoli';
-import type { Adempimento, CausaSubentro, Contratto, GestioneContratto, Immobile, Locazioni, LocazioniCfg, ParteVariazione, Pertinenza, QuotaProprieta, RegolaContratto, Soggetto, StatoAdempimento, VariazioneParti } from './types';
+import type { Adempimento, CausaSubentro, Contratto, GestioneContratto, Immobile, Locazioni, LocazioniCfg, ParteVariazione, Pertinenza, QuotaProprieta, RegolaContratto, Soggetto, StatoAdempimento, TipoUtenza, Utenza, VariazioneParti } from './types';
 
 /** Dati grezzi letti dall'archivio (forma non verificata). */
 type Grezzo = any;
@@ -204,6 +204,48 @@ export function moltiplicatore(cat: string) {
     return 65;
   return null;
 }
+// ---------- Utenze ----------
+export const TIPI_UTENZA: { key: TipoUtenza; label: string; codice: string; inTesto: string; esempio: string }[] = [
+  { key: 'luce', label: 'Luce', codice: 'POD', inTesto: 'POD', esempio: 'es. IT001E12345678' },
+  { key: 'gas', label: 'Gas', codice: 'PDR', inTesto: 'PDR', esempio: '14 cifre' },
+  { key: 'acqua', label: 'Acqua', codice: 'Matricola contatore', inTesto: 'matricola contatore', esempio: 'numero sul contatore' },
+  { key: 'altro', label: 'Altra utenza', codice: 'Codice', inTesto: 'codice', esempio: 'es. codice cliente' },
+];
+export const tipoUtenza = (t: TipoUtenza) => TIPI_UTENZA.find(x => x.key === t) || TIPI_UTENZA[3];
+export const nuovaUtenza = (tipo: TipoUtenza = 'luce'): Utenza => ({ id: uid(), tipo, descrizione: '', codice: '', fornitore: '', note: '' });
+/** Nome dell'utenza: «Luce», «Gas», «Acqua» o la descrizione scritta per le altre. */
+export const nomeUtenza = (u: Utenza) => (u.tipo === 'altro' ? u.descrizione.trim() || 'Altra utenza' : tipoUtenza(u.tipo).label);
+/** "Luce · POD IT001E… · Enel" */
+export const etichettaUtenza = (u: Utenza) =>
+  [nomeUtenza(u), u.codice && `${tipoUtenza(u.tipo).codice} ${u.codice}`, u.fornitore].filter(Boolean).join(' · ');
+/** Testo per i contratti: "luce (POD IT001E…), gas (PDR 0034…) e acqua (matricola contatore 123)"; vuoto se non ce ne sono. */
+export function testoUtenze(m: Pick<Immobile, 'utenze'> | undefined) {
+  const us = (m?.utenze || []).filter(u => u.codice.trim());
+  const xs = us.map(u => `${nomeUtenza(u).toLowerCase()} (${tipoUtenza(u.tipo).inTesto} ${u.codice.trim()})`);
+  return xs.length <= 1 ? xs[0] || '' : `${xs.slice(0, -1).join(', ')} e ${xs[xs.length - 1]}`;
+}
+// ---------- IBAN ----------
+/** IBAN senza spazi e in maiuscolo. */
+export const normalizzaIban = (s: string) => (s || '').replace(/[\s-]/g, '').toUpperCase();
+/** IBAN a gruppi di 4 caratteri, come si legge sui documenti. */
+export const fmtIban = (s: string) => normalizzaIban(s).replace(/(.{4})(?=.)/g, '$1 ');
+/** Controllo formale dell'IBAN (lunghezza italiana e cifre di controllo, modulo 97). */
+export function ibanValido(s: string) {
+  const x = normalizzaIban(s);
+  if (!/^[A-Z]{2}\d{2}[A-Z0-9]{11,30}$/.test(x) || (x.startsWith('IT') && x.length !== 27)) return false;
+  const num = (x.slice(4) + x.slice(0, 4)).replace(/[A-Z]/g, c => String(c.charCodeAt(0) - 55));
+  let r = 0;
+  for (const ch of num) r = (r * 10 + +ch) % 97;
+  return r === 1;
+}
+/** Intestatario del conto: quello indicato nel contratto, altrimenti i locatori. */
+export const intestatarioIban = (loc: Locazioni, c: Contratto) => c.ibanIntestatario?.trim() || elencoNomi(proprietariDi(loc, loc.immobili.find(m => m.id === c.immobileId)).map(x => x.s), '');
+/** Testo per i contratti: ", mediante bonifico bancario sul conto IBAN IT60 X054… intestato a Rossi Mario"; vuoto senza IBAN. */
+export function testoPagamento(loc: Locazioni, c: Contratto) {
+  if (!c.iban) return '';
+  const int = intestatarioIban(loc, c);
+  return `, mediante bonifico bancario sul conto IBAN ${fmtIban(c.iban)}${int ? ` intestato a ${int}` : ''}`;
+}
 // ---------- Pertinenze (altri subalterni dello stesso immobile) ----------
 /** Descrizione proposta per la categoria catastale di una pertinenza. */
 const DESCR_PERTINENZA: Record<string, string> = { 'C/6': 'Box auto', 'C/2': 'Cantina', 'C/7': 'Tettoia' };
@@ -269,7 +311,7 @@ export function nuovoSoggetto(extra: Partial<Soggetto> = {}): Soggetto {
   return { id: uid(), nome: '', tipo: 'Persona fisica', doc: '', tel: '', email: '', residenza: '', note: '', ...extra };
 }
 export function nuovoImmobile(extra: Partial<Immobile> = {}): Immobile {
-  return { id: uid(), nome: '', proprietari: [], indirizzo: '', civico: '', comune: '', tipologia: '', piano: '', mq: null, vani: '', classe: '', categoria: '', rc: null, foglio: '', particella: '', sub: '', pertinenze: [], amministratoreId: '', note: '', ...extra };
+  return { id: uid(), nome: '', proprietari: [], indirizzo: '', civico: '', comune: '', tipologia: '', piano: '', mq: null, vani: '', classe: '', categoria: '', rc: null, foglio: '', particella: '', sub: '', pertinenze: [], amministratoreId: '', utenze: [], note: '', ...extra };
 }
 function soggetto(x: Grezzo): Soggetto {
   return {
@@ -294,7 +336,13 @@ function immobile(x: Grezzo): Immobile {
       foglio: str(p.foglio), particella: str(p.particella), sub: str(p.sub),
     }))
     : [];
-  return { ...base, id: str(x.id) || uid(), proprietari: quote(x), mq: numN(x.mq), rc: numN(x.rc), pertinenze };
+  const utenze: Utenza[] = Array.isArray(x.utenze)
+    ? (x.utenze as Grezzo[]).filter(u => u && typeof u === 'object').map(u => ({
+      id: str(u.id) || uid(), tipo: TIPI_UTENZA.some(t => t.key === u.tipo) ? u.tipo : 'altro',
+      descrizione: str(u.descrizione), codice: str(u.codice), fornitore: str(u.fornitore), note: str(u.note),
+    }))
+    : [];
+  return { ...base, id: str(x.id) || uid(), proprietari: quote(x), mq: numN(x.mq), rc: numN(x.rc), pertinenze, utenze };
 }
 const STATI_AD: StatoAdempimento[] = ['da_fare', 'in_corso', 'completato'];
 function adempimento(x: Grezzo): Adempimento {
@@ -311,6 +359,8 @@ function contratto(x: Grezzo): Contratto {
     // fino alla 2.5 un solo `inquilinoId`
     inquilini: Array.isArray(x.inquilini) ? [...new Set((x.inquilini as unknown[]).map(v => str(v)).filter(Boolean))] : str(x.inquilinoId) ? [str(x.inquilinoId)] : [],
     canone: +x.canone || 0, deposito: numN(x.deposito), cedolare: !!x.cedolare,
+    ...(normalizzaIban(str(x.iban)) ? { iban: normalizzaIban(str(x.iban)) } : {}),
+    ...(str(x.ibanIntestatario).trim() ? { ibanIntestatario: str(x.ibanIntestatario).trim() } : {}),
     inizio: str(x.inizio), scadenza: str(x.scadenza), codiceReg: str(x.codiceReg), stato: x.stato === 'cessato' ? 'cessato' : 'attivo',
     praticaId: str(x.praticaId), note: str(x.note), identificativo: x.identificativo ? str(x.identificativo) : undefined,
     istatPct: numN(x.istatPct) != null ? Math.max(0, Math.min(100, numN(x.istatPct)!)) : undefined,
@@ -537,7 +587,7 @@ export function prossimaAnnualita(c: Pick<Contratto, 'inizio' | 'scadenza'>, dop
   const [y, m, d] = c.inizio.split('-').map(Number);
   for (let k = 1; k < 100; k++) {
     const dt = new Date(y + k, m - 1, d);
-    const iso = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+    const iso = `${String(dt.getFullYear()).padStart(4, '0')}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
     if (c.scadenza && iso >= c.scadenza)
       return null;
     if (iso > dopo)
