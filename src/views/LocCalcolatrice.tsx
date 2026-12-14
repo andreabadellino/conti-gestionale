@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 import { Printer, RotateCcw } from 'lucide-react';
 import type { Ctx } from '../App';
 import { fmtE2 } from '../logic';
-import { aliquotaComune, descrizionePerCategoria, registroContratto, categoriaPerTipologia, CATEGORIE_CATASTALI, contesto, elencoNomi, etichettaImmobile, fmtQuota, indirizzoImmobile, moltiplicatore, proprietariDi } from '../locazioni';
+import { aliquotaComune, descrizionePerCategoria, registroContratto, categoriaPerTipologia, CATEGORIE_CATASTALI, contesto, elencoNomi, etichettaImmobile, fmtQuota, indirizzoConNome, indirizzoImmobile, moltiplicatore, proprietariDi } from '../locazioni';
 import { calcolaImposte, DESCR_CATEGORIE, ripartisciImposte, type DatiCalcolo, type PertinenzaCalcolo } from '../documenti';
 import { Cerca } from './Cerca';
 import { Num } from './ProgettoEditor';
@@ -99,7 +99,7 @@ export function LocCalcolatrice({ ctx, stato, setStato }: { ctx: Ctx; stato: Sta
                     onChange={id => setStato(precompila(ctx, s, id))}
                     options={loc.immobili.map(m => ({
                       value: m.id,
-                      label: [indirizzoImmobile(m), m.piano, m.sub ? `Sub ${m.sub}` : ''].filter(Boolean).join(' · '),
+                      label: [indirizzoImmobile(m), m.nome, m.piano, m.sub ? `Sub ${m.sub}` : ''].filter(Boolean).join(' · '),
                       sub: [m.comune, m.tipologia, m.rc == null ? 'rendita non indicata' : `R.C. ${euro(m.rc)}`, elencoNomi(proprietariDi(loc, m).map(p => p.s), '')].filter(Boolean).join(' · '),
                     }))}
                   />
@@ -119,7 +119,7 @@ export function LocCalcolatrice({ ctx, stato, setStato }: { ctx: Ctx; stato: Sta
                       const cx = contesto(loc, c);
                       return {
                         value: c.id,
-                        label: `${cx.inqNomi} · ${indirizzoImmobile(cx.imm)}`,
+                        label: `${cx.inqNomi} · ${indirizzoConNome(cx.imm)}`,
                         sub: `${c.rif} · € ${c.canone}/mese · ${c.tipo}${c.stato === 'cessato' ? ' · cessato' : ''}`,
                       };
                     })}
