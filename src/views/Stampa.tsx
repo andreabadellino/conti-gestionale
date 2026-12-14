@@ -6,7 +6,7 @@ import type { StatoCalcolo } from './LocCalcolatrice';
 import { fmtD, fmtE, fmtE2 } from '../logic';
 import { cfgProgetti, daPagareSal, eur, eurC, imu, metriche, pct, portafoglio, statoMeta, testiRegime } from '../progetti';
 import {
-  STATO_AD, contesto, elencoNomi, etichettaImmobile, fmtQuota, haInquilino, haProprietario, imuImmobile, indirizzoImmobile, inquiliniDi,
+  STATO_AD, catastoPertinenza, contesto, elencoNomi, etichettaImmobile, etichettaPertinenza, fmtQuota, haInquilino, haProprietario, imuImmobile, indirizzoImmobile, inquiliniDi,
   labelAdempimento, proprietariDi, statoContratto,
 } from '../locazioni';
 import { DESCR_CATEGORIE, calcolaImposte, ripartisciImposte } from '../documenti';
@@ -108,6 +108,7 @@ function SchedaLocazione({ tipo, d, id, modo, today }: { tipo: TipoStampaLoc; d:
           ['Rif. interno', c.rif],
           ['Cod. registrazione', c.codiceReg],
           ['Dati catastali', imm ? `Fg ${imm.foglio || '—'} · Part. ${imm.particella || '—'} · Sub ${imm.sub || '—'} · Cat. ${imm.categoria || '—'}` : ''],
+          ...(imm?.pertinenze.length ? [['Pertinenze', imm.pertinenze.map(p => `${p.descrizione || 'Pertinenza'} (${[catastoPertinenza(imm, p), p.categoria && `Cat. ${p.categoria}`].filter(Boolean).join(' · ')})`).join('; ')] as [string, string]] : []),
         ]} />
         <Tabella
           titolo={storico ? 'Tutti gli adempimenti' : 'Adempimenti aperti'}
@@ -145,6 +146,7 @@ function SchedaLocazione({ tipo, d, id, modo, today }: { tipo: TipoStampaLoc; d:
           ['Classe energetica', imm.classe],
           ['Categoria catastale', imm.categoria],
           ['Rendita catastale', imm.rc == null ? '' : fmtE2(imm.rc)],
+          ...(imm.pertinenze.length ? [['Pertinenze', imm.pertinenze.map(p => etichettaPertinenza(imm, p)).join('; ')] as [string, string]] : []),
           ['IMU annua stimata', stimaImu ? `${fmtE(stimaImu.imu)}${stimaImu.concordato ? ' (canone concordato, −25%)' : ''}` : ''],
         ]} />
         {quote.length === 1 && <Blocco titolo="Proprietà" righe={anagrafica(quote[0].s, 'Residenza / sede').slice(0, 5)} />}
@@ -263,6 +265,7 @@ function ProspettoImposte({ c, d }: { c: StatoCalcolo; d: AppData }) {
           ['Immobile', etichettaImmobile(imm)],
           ['Tipologia', imm.tipologia],
           ['Subalterno', imm.sub],
+          ...(imm.pertinenze.length ? [['Pertinenze', imm.pertinenze.map(p => etichettaPertinenza(imm, p)).join('; ')] as [string, string]] : []),
           [quote.length > 1 ? 'Proprietari' : 'Proprietario', quote.length > 1 ? quote.map(q => `${q.s.nome} (${fmtQuota(q.quota)})`).join(', ') : elencoNomi(quote.map(q => q.s), '')],
           ['Categoria catastale', `${c.categoria} — ${(DESCR_CATEGORIE as Record<string, string>)[c.categoria] || ''}`],
           ['Rendita catastale', euro(c.rc)],
@@ -274,10 +277,15 @@ function ProspettoImposte({ c, d }: { c: StatoCalcolo; d: AppData }) {
         </div>
       )}
       <Tabella titolo="IMU" cols={['Voce', 'Importo']} righe={[
-        ['Rendita catastale', euro(c.rc)],
-        ['Rivalutazione 5%', euro(c.rc * 1.05)],
-        [`Moltiplicatore ${c.categoria}`, `× ${r.molt}`],
-        ['Base imponibile', euro(r.base)],
+        ...(c.pertinenze?.length ? [
+          ...r.unita.map((u, i) => [`${i ? u.descrizione || 'Pertinenza' : 'Immobile'} · ${u.categoria}: rendita ${euro(u.rc)} × 1,05 × ${u.molt}`, euro(u.base)] as [string, string]),
+          ['Base imponibile totale', euro(r.base)] as [string, string],
+        ] : [
+          ['Rendita catastale', euro(c.rc)],
+          ['Rivalutazione 5%', euro(c.rc * 1.05)],
+          [`Moltiplicatore ${c.categoria}`, `× ${r.molt}`],
+          ['Base imponibile', euro(r.base)],
+        ] as [string, string][]),
         [<b>{`IMU annua (aliquota ${String(c.aliquota).replace('.', ',')}‰${c.comune ? `, ${c.comune}` : ''}${c.concordato ? ', canone concordato −25%' : ''})`}</b>, <b>{euro(r.imu)}</b>],
       ]} />
       <Tabella

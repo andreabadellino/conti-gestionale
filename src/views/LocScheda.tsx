@@ -8,7 +8,7 @@ import type { Contratto, Soggetto } from '../types';
 import { days, fmtD, fmtE, fmtE2, numInput } from '../logic';
 import type { AdRef } from '../locazioni';
 import {
-  contesto, elencoNomi, etichettaImmobile, fmtQuota, haInquilino, haProprietario, imuImmobile, impostaAdempimento, indirizzoImmobile,
+  contesto, elencoNomi, etichettaImmobile, etichettaPertinenza, fmtQuota, haInquilino, haProprietario, imuImmobile, impostaAdempimento, indirizzoImmobile,
   inquiliniDi, istatPct, labelAdempimento, proprietariDi, statoContratto, urgenza,
 } from '../locazioni';
 import { api } from '../api';
@@ -331,8 +331,9 @@ export function SchedaImmobile({ ctx, id }: { ctx: Ctx; id: string }) {
             ['Foglio', m.foglio],
             ['Particella', m.particella],
             ['Subalterno', m.sub],
+            ...(m.pertinenze.length ? [[m.pertinenze.length > 1 ? 'Pertinenze' : 'Pertinenza', <div className="stack" style={{ gap: 2 }}>{m.pertinenze.map(p => <span key={p.id}>{etichettaPertinenza(m, p)}</span>)}</div>] as [string, ReactNode]] : []),
             ['IMU annua stimata', imu
-              ? <>{fmtE(imu.imu)} <span className="small muted">(×{imu.molt}, {String(imu.aliquota).replace('.', ',')}‰{imu.concordato ? ', canone concordato −25%' : ''})</span></>
+              ? <>{fmtE(imu.imu)} <span className="small muted">(×{imu.molt}, {String(imu.aliquota).replace('.', ',')}‰{imu.concordato ? ', canone concordato −25%' : ''}{imu.pertinenze ? `, con ${imu.pertinenze > 1 ? `${imu.pertinenze} pertinenze` : 'la pertinenza'}` : ''})</span></>
               : <span className="small muted">servono rendita, categoria e aliquota del comune</span>],
             ...(m.note ? [['Note', m.note] as [string, ReactNode]] : []),
           ]} />

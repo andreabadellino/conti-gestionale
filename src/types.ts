@@ -244,6 +244,19 @@ export interface RubricaCfg {
   /** Sottocategorie dei contatti «Altro», usate nei filtri e nelle ricerche. */
   categorie: string[];
 }
+/**
+ * Pertinenza o altro subalterno locato insieme all'immobile principale (box, cantina, posto auto…).
+ * Foglio e particella vuoti = gli stessi dell'immobile.
+ */
+export interface Pertinenza {
+  id: string;
+  descrizione: string; // es. "Box auto", "Cantina"
+  categoria: string;
+  rc: number | null;
+  foglio: string;
+  particella: string;
+  sub: string;
+}
 /** Proprietario di un immobile con la sua quota di possesso (in %, la somma fa 100). */
 export interface QuotaProprieta { id: string; quota: number }
 export interface Immobile {
@@ -262,6 +275,8 @@ export interface Immobile {
   foglio: string;
   particella: string;
   sub: string;
+  /** Altri subalterni dello stesso immobile (box, cantine…), compresi in contratti e IMU. */
+  pertinenze: Pertinenza[];
   note: string;
 }
 export type StatoAdempimento = 'da_fare' | 'in_corso' | 'completato';
