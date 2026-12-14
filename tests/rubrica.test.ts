@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { normalizzaDati } from '../src/api';
 import { normalizza, normalizzaLoc } from '../src/locazioni';
 import { normalizzaCv } from '../src/compravendite';
-import { aggiornaPersona, cambiaTipo, codiceFiscaleValido, mancanze, partitaIvaValida, chiaveDoc, chiaveNome, chiavePersona, cognomeNome, daRubrica, dividiNome, pulisciAnagrafica, rubrica, separaEmail, separaTelefoni, suggerisci, unisciTelefoni } from '../src/rubrica';
+import { aggiornaPersona, cambiaTipo, codiceFiscaleValido, mancanze, partitaIvaValida, chiaveDoc, chiaveNome, chiavePersona, cognomeNome, daRubrica, dividiNome, pulisciAnagrafica, rubrica, separaEmail, separaTelefoni, senzaScheda, suggerisci, unisciTelefoni } from '../src/rubrica';
 import { cercaTutto, punteggio } from '../src/ricerca';
 import type { AppData, Pratica } from '../src/types';
 
@@ -219,5 +219,18 @@ describe('schede da completare', () => {
     expect(per('Verdi Laura')).toEqual(['doc', 'tel', 'residenza']);
     expect(per('Neri Paolo')).toEqual(['docErrato', 'tel', 'email']);
     expect(per('Solo Pratica')).toEqual([]);
+  });
+});
+
+describe('scelta dalla rubrica nei moduli (2.16.1)', () => {
+  it("un inquilino si può proporre come proprietario, chi è già proprietario no", () => {
+    const persone = rubrica(archivio());
+    const comeProprietari = senzaScheda(persone, 'proprietario').map(p => p.nome);
+    expect(comeProprietari).toContain('Verdi Laura');
+    expect(comeProprietari).toContain('Neri Paolo');
+    expect(comeProprietari).not.toContain('Rossi Mario');
+    const comeInquilini = senzaScheda(persone, 'inquilino').map(p => p.nome);
+    expect(comeInquilini).not.toContain('Verdi Laura');
+    expect(comeInquilini).toContain('Rossi Mario');
   });
 });

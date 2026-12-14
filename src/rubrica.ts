@@ -362,6 +362,14 @@ export function ruoliPersona(p: Persona): string[] {
   return [...r];
 }
 
+/**
+ * Persone della rubrica che non hanno ancora una scheda del tipo indicato (es. un inquilino da
+ * scegliere come proprietario): nei moduli si propongono per crearla già compilata.
+ */
+export function senzaScheda(persone: Persona[], k: 'proprietario' | 'inquilino'): Persona[] {
+  return persone.filter(p => p.nome.trim() && !p.fonti.some(f => f.k === k));
+}
+
 // ---------- Schede da completare ----------
 
 /** Dato mancante o da controllare in una scheda della rubrica. */
