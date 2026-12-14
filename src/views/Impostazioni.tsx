@@ -19,11 +19,11 @@ import { ImpostazioniPosta } from './Posta';
 import { ImpostazioniCompravendite } from './ImpostazioniCompravendite';
 import { ImpostazioniFisco } from './ImpostazioniFisco';
 import { ImpostazioniLocazioni } from './ImpostazioniLocazioni';
-import { ImpostazioniProgetti, Riga } from './ImpostazioniProgetti';
+import { Elenco, ImpostazioniProgetti, Riga } from './ImpostazioniProgetti';
 import { ImpostazioniScadenziario } from './ImpostazioniScadenziario';
 import { Num } from './ProgettoEditor';
 
-type TabImpostazioni = 'pratiche' | 'scadenziario' | 'compravendite' | 'locazioni' | 'progetti' | 'fisco' | 'posta' | 'ai' | 'dati';
+type TabImpostazioni = 'rubrica' | 'pratiche' | 'scadenziario' | 'compravendite' | 'locazioni' | 'progetti' | 'fisco' | 'posta' | 'ai' | 'dati';
 
 /** Voce in corso di rinomina (agente, modalità di pagamento o voce di addebito di un tipo di pratica). */
 type Rinomina =
@@ -146,6 +146,7 @@ export function Impostazioni({ ctx, dbPath, replaceData }: { ctx: Ctx; dbPath: s
     ['compravendite', 'Compravendite'],
     ['locazioni', 'Locazioni'],
     ['progetti', 'Progetti'],
+    ['rubrica', 'Rubrica'],
     ['fisco', 'Parametri fiscali'],
     ...(isDesktop ? [['posta', 'Posta'] as [TabImpostazioni, string]] : []),
     ...(isDesktop ? [['ai', 'Assistente AI'] as [TabImpostazioni, string]] : []),
@@ -301,6 +302,15 @@ export function Impostazioni({ ctx, dbPath, replaceData }: { ctx: Ctx; dbPath: s
       )}
       {tab === 'scadenziario' && <ImpostazioniScadenziario ctx={ctx} />}
       {tab === 'progetti' && <ImpostazioniProgetti ctx={ctx} />}
+      {tab === 'rubrica' && (
+        <Elenco
+          titolo="Rubrica — Sottocategorie dei contatti «Altro»"
+          placeholder="Nuova sottocategoria (es. Amministratore di condominio)"
+          descr="Si assegnano nella scheda della persona quando ha il ruolo «Altro» e servono a filtrare la Rubrica e nella ricerca (Ctrl+K). Rinominare o togliere una sottocategoria non cambia i contatti già classificati."
+          voci={ctx.data.rubricaCfg.categorie}
+          onChange={(categorie, digitazione) => ctx.mutate(d => ({ ...d, rubricaCfg: { ...d.rubricaCfg, categorie } }), { differito: !!digitazione })}
+        />
+      )}
       {tab === 'locazioni' && <ImpostazioniLocazioni ctx={ctx} />}
       {tab === 'compravendite' && <ImpostazioniCompravendite ctx={ctx} />}
       {tab === 'fisco' && <ImpostazioniFisco ctx={ctx} />}

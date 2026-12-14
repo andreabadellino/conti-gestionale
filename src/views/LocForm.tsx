@@ -17,7 +17,7 @@ import {
 } from '../locazioni';
 import { Cerca } from './Cerca';
 import { CampiAnagrafica } from './Anagrafica';
-import { pulisciAnagrafica } from '../rubrica';
+import { daRubrica, pulisciAnagrafica, rubrica, ruoliPersona, senzaScheda } from '../rubrica';
 import { nuovaGestione } from '../incassi';
 import { Num } from './ProgettoEditor';
 
@@ -124,7 +124,7 @@ function scadenzaDopo(inizio: string, mesi: number) {
   return addDays(`${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`, -1);
 }
 
-interface Opzione { value: string; label: string; sub?: string; gruppo?: string }
+interface Opzione { value: string; label: string; sub?: string; gruppo?: string; soloCercando?: boolean }
 
 export function LocForms({ ctx, pila, setPila }: { ctx: Ctx; pila: FormLoc[]; setPila: (p: FormLoc[]) => void }) {
   const { data, today } = ctx;
@@ -247,6 +247,16 @@ export function LocForms({ ctx, pila, setPila }: { ctx: Ctx; pila: FormLoc[]; se
 
   const opzProprietari: Opzione[] = loc.proprietari.map(p => ({ value: p.id, label: p.nome || 'Senza nome', sub: [p.doc, p.residenza].filter(Boolean).join(' · ') }));
   const opzInquilini: Opzione[] = loc.inquilini.map(p => ({ value: p.id, label: p.nome || 'Senza nome', sub: [p.doc, p.tel].filter(Boolean).join(' · ') }));
+  // persone in rubrica con un altro ruolo (es. inserite come inquilino): sceglierle crea la scheda già compilata
+  const persone = rubrica(data);
+  const PREFISSO_RUBRICA = 'rubrica:';
+  const opzRubrica = (k: 'proprietario' | 'inquilino'): Opzione[] => senzaScheda(persone, k).map(p => ({
+    value: PREFISSO_RUBRICA + p.chiave,
+    label: p.nome,
+    sub: [ruoliPersona(p).join(', '), p.doc].filter(Boolean).join(' · '),
+    gruppo: 'Dalla rubrica: crea la scheda',
+    soloCercando: true,
+  }));
   const opzImmobili: Opzione[] = loc.immobili.map(m => ({
     value: m.id,
     label: [indirizzoImmobile(m), m.piano, m.sub ? `Sub ${m.sub}` : ''].filter(Boolean).join(' · '),
@@ -268,6 +278,7 @@ export function LocForms({ ctx, pila, setPila }: { ctx: Ctx; pila: FormLoc[]; se
   /** Proprietari con quota (immobile) o inquilini (contratto), con più righe. */
   const intestatari = (k: 'proprietari' | 'inquilini') => {
     const prop = k === 'proprietari';
+    const cosa = prop ? 'proprietario' : 'inquilino';
     const attuali: QuotaProprieta[] = prop
       ? ((bozza.proprietari as QuotaProprieta[] | undefined) || [])
       : ((bozza.inquilini as string[] | undefined) || []).map(id => ({ id, quota: 0 }));
@@ -282,9 +293,8 @@ export function LocForms({ ctx, pila, setPila }: { ctx: Ctx; pila: FormLoc[]; se
       const ids = [...righe.map(x => x.id), ''];
       imposta(prop ? quoteUguali(ids) : ids.map(id => ({ id, quota: 0 })));
     };
-    const opzioni = prop ? opzProprietari : opzInquilini;
+    const opzioni = [...(prop ? opzProprietari : opzInquilini), ...opzRubrica(cosa)];
     const totale = sommaQuote(righe);
-    const cosa = prop ? 'proprietario' : 'inquilino';
     return (
       <div className="field">
         {prop ? (righe.length > 1 ? 'Proprietari e quote *' : 'Proprietario *') : righe.length > 1 ? 'Inquilini (conduttori) *' : 'Inquilino *'}
@@ -296,7 +306,13 @@ export function LocForms({ ctx, pila, setPila }: { ctx: Ctx; pila: FormLoc[]; se
                 value={x.id}
                 options={opzioni.filter(o => o.value === x.id || !righe.some(r => r.id === o.value))}
                 placeholder={prop ? 'Seleziona proprietario' : 'Cerca inquilino'}
-                onChange={id => cambia(i, { id })}
+                onChange={id => {
+                  const p = id.startsWith(PREFISSO_RUBRICA) ? persone.find(x => PREFISSO_RUBRICA + x.chiave === id) : undefined;
+                  if (p)
+                    apriFiglio(cosa, `${k}.${i}`, daRubrica(p, nuovoSoggetto()));
+                  else
+                    cambia(i, { id });
+                }}
                 onAdd={nome => apriFiglio(cosa, `${k}.${i}`, { nome })}
                 addLabel={prop ? 'Nuovo proprietario' : 'Nuovo inquilino'}
               />

@@ -2,7 +2,7 @@
 // con la scheda di ciascuna e la modifica dei contatti propagata a tutte le schede collegate.
 import { useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
-import { ArrowLeft, Pencil, Printer, Search } from 'lucide-react';
+import { ArrowLeft, Pencil, Plus, Printer, Search } from 'lucide-react';
 import type { Ctx } from '../App';
 import type { TipoSoggetto } from '../types';
 import { fmtD } from '../logic';
@@ -13,6 +13,8 @@ import { Recapiti } from './Anagrafica';
 import { PostaPersona } from './Posta';
 import type { DatiPersona, Mancanza, Persona } from '../rubrica';
 import { usePersistente } from '../ordinamento';
+import { RUOLI, impostaCategorie, impostaRuolo, nuovaPersona, ruoliDi } from '../contatti';
+import type { Ruolo } from '../contatti';
 
 const semplifica = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 const corrisponde = (q: string, ...campi: string[]) => {
@@ -21,23 +23,35 @@ const corrisponde = (q: string, ...campi: string[]) => {
   return parole.every(p => t.includes(p));
 };
 
-type Filtro = 'tutti' | 'loc' | 'cv' | 'pratiche' | 'incompleti';
-const FILTRI: [Filtro, string][] = [['tutti', 'Tutti'], ['loc', 'Locazioni'], ['cv', 'Compravendite'], ['pratiche', 'Pratiche'], ['incompleti', 'Da completare']];
+type Filtro = 'tutti' | 'prop' | 'inq' | 'altro' | 'cv' | 'pratiche' | 'incompleti';
+const FILTRI: [Filtro, string][] = [['tutti', 'Tutti'], ['prop', 'Proprietari'], ['inq', 'Inquilini'], ['altro', 'Altro'], ['cv', 'Compravendite'], ['pratiche', 'Pratiche'], ['incompleti', 'Da completare']];
+/** Chiave della pagina di inserimento di una nuova persona. */
+const NUOVA = '__nuova';
 
 export function Rubrica({ ctx, sel, setSel }: { ctx: Ctx; sel: string | null; setSel: (k: string | null) => void }) {
   const persone = useMemo(() => rubrica(ctx.data), [ctx.data]);
   const [q, setQ] = useState('');
-  const [filtro, setFiltro] = usePersistente<Filtro>('filtro-rubrica', 'tutti');
+  const [filtroSalvato, setFiltro] = usePersistente<Filtro>('filtro-rubrica', 'tutti');
+  // «Locazioni» delle versioni precedenti: ora ci sono Proprietari e Inquilini
+  const filtro: Filtro = FILTRI.some(([k]) => k === filtroSalvato) ? filtroSalvato : 'tutti';
+  /** Nella vista «Altro»: solo questa sottocategoria (null = tutte). */
+  const [cat, setCat] = useState<string | null>(null);
   /** Nella vista «Da completare»: solo chi ha questo dato mancante (null = qualsiasi). */
   const [manca, setManca] = useState<Mancanza | null>(null);
   const mancanti = useMemo(() => new Map(persone.map(p => [p.chiave, mancanze(p)])), [persone]);
   const incompleti = persone.filter(p => mancanti.get(p.chiave)!.length);
   const persona = sel ? persone.find(p => p.chiave === sel) : undefined;
+  if (sel === NUOVA)
+    return <NuovaPersona ctx={ctx} indietro={() => setSel(null)} setSel={setSel} />;
   if (persona)
     return <SchedaPersona key={persona.chiave} ctx={ctx} p={persona} indietro={() => setSel(null)} setSel={setSel} />;
 
   const righe = persone.filter(p => {
-    if (filtro === 'loc' && !p.fonti.some(f => f.k === 'proprietario' || f.k === 'inquilino'))
+    if (filtro === 'prop' && !p.fonti.some(f => f.k === 'proprietario'))
+      return false;
+    if (filtro === 'inq' && !p.fonti.some(f => f.k === 'inquilino'))
+      return false;
+    if (filtro === 'altro' && (!p.fonti.some(f => f.k === 'contatto') || (cat && !p.categorie.includes(cat))))
       return false;
     if (filtro === 'cv' && !p.fonti.some(f => f.k === 'cv'))
       return false;
@@ -45,8 +59,10 @@ export function Rubrica({ ctx, sel, setSel }: { ctx: Ctx; sel: string | null; se
       return false;
     if (filtro === 'incompleti' && (manca ? !mancanti.get(p.chiave)!.includes(manca) : !mancanti.get(p.chiave)!.length))
       return false;
-    return !q || corrisponde(q, p.nome, p.doc, ...p.telefoni, ...p.emails, p.residenza);
+    return !q || corrisponde(q, p.nome, p.doc, ...p.telefoni, ...p.emails, p.residenza, ...p.categorie);
   });
+  const altri = persone.filter(p => p.fonti.some(f => f.k === 'contatto'));
+  const categorie = [...new Set([...ctx.data.rubricaCfg.categorie, ...altri.flatMap(p => p.categorie)])];
   const griglia = { gridTemplateColumns: 'minmax(0,1.3fr) minmax(0,1fr) minmax(0,1.2fr) minmax(0,1.3fr)' };
   return (
     <div className="view g24">
@@ -54,18 +70,28 @@ export function Rubrica({ ctx, sel, setSel }: { ctx: Ctx; sel: string | null; se
         <div className="page-title">
           <span className="eyebrow">Rubrica</span>
           <h1 className="h1">Persone</h1>
-          <span style={{ fontSize: 15, color: 'var(--ink-500)' }}>{persone.length} persone e società da locazioni, compravendite e pratiche</span>
+          <span style={{ fontSize: 15, color: 'var(--ink-500)' }}>{persone.length} persone e società da locazioni, compravendite, pratiche e contatti</span>
         </div>
+        <div style={{ display: 'flex', gap: 8 }}>
+        <button className="btn btn-primary pg-btn" onClick={() => setSel(NUOVA)}><Plus size={16} strokeWidth={1.5} />Nuovo contatto</button>
         <button className="btn btn-secondary pg-btn" onClick={() => ctx.stampaElenco({
-          titolo: filtro === 'incompleti' ? 'Rubrica · schede da completare' : 'Rubrica', intestazione: [`${righe.length} nominativi${q ? ` · ricerca "${q}"` : ''}`],
+          titolo: filtro === 'incompleti' ? 'Rubrica · schede da completare' : `Rubrica${filtro === 'tutti' ? '' : ` · ${cat || FILTRI.find(([k]) => k === filtro)![1]}`}`, intestazione: [`${righe.length} nominativi${q ? ` · ricerca "${q}"` : ''}`],
           cols: ['Nominativo', 'C.F. / P. IVA', 'Compare come', 'Telefoni', 'Email', 'Residenza / sede', ...(filtro === 'incompleti' ? ['Da completare'] : [])],
           righe: righe.map(p => [p.nome, p.doc, ruoliPersona(p).join(', '), p.telefoni.join(', '), p.emails.join(', '), p.residenza,
             ...(filtro === 'incompleti' ? [mancanti.get(p.chiave)!.map(m => etichettaMancanza(m, p.tipo === 'Società')).join(', ')] : [])]),
         })}><Printer size={16} strokeWidth={1.5} />Stampa</button>
+        </div>
       </header>
       <div className="pg-tabs" style={{ marginTop: -8 }}>
         {FILTRI.map(([k, l]) => <button key={k} className={filtro === k ? 'on' : ''} onClick={() => setFiltro(k)}>{l}{k === 'incompleti' && incompleti.length > 0 ? ` (${incompleti.length})` : ''}</button>)}
       </div>
+      {filtro === 'altro' && (
+        <div className="rb-mancanze">
+          <button className={!cat ? 'on' : ''} onClick={() => setCat(null)}>Tutte ({altri.length})</button>
+          {categorie.map(c => <button key={c} className={cat === c ? 'on' : ''} onClick={() => setCat(cat === c ? null : c)}>{c} ({altri.filter(p => p.categorie.includes(c)).length})</button>)}
+          <span className="note">Le sottocategorie si cambiano in Impostazioni › Rubrica.</span>
+        </div>
+      )}
       {filtro === 'incompleti' && (
         <div className="rb-mancanze">
           <button className={!manca ? 'on' : ''} onClick={() => setManca(null)}>Tutti i dati ({incompleti.length})</button>
@@ -78,7 +104,7 @@ export function Rubrica({ ctx, sel, setSel }: { ctx: Ctx; sel: string | null; se
       )}
       <div className="search">
         <Search size={16} strokeWidth={1.5} />
-        <input className="input" value={q} onChange={e => setQ(e.target.value)} placeholder="Cerca nome, codice fiscale, telefono, email…" aria-label="Cerca nella rubrica" />
+        <input className="input" value={q} onChange={e => setQ(e.target.value)} placeholder="Cerca nome, codice fiscale, telefono, email, categoria…" aria-label="Cerca nella rubrica" />
       </div>
       <div className="card scroll-x">
         <div style={{ minWidth: 820 }}>
@@ -133,7 +159,7 @@ function collegamenti(ctx: Ctx, p: Persona) {
     }
     else if (f.k === 'cv')
       cvIds.add(f.cvId);
-    else
+    else if (f.k === 'pratica')
       pratiche.add(f.praticaId);
   }
   for (const c of L.contratti.filter(c => contratti.has(c.id))) {
@@ -166,7 +192,30 @@ function SchedaPersona({ ctx, p, indietro, setSel }: { ctx: Ctx; p: Persona; ind
   const link = collegamenti(ctx, p);
   const gruppi = [...new Set(link.map(l => l.gruppo))];
   const schede = p.fonti.length;
-  const conNote = p.fonti.some(x => x.k === 'proprietario' || x.k === 'inquilino');
+  const conNote = p.fonti.some(x => x.k === 'proprietario' || x.k === 'inquilino' || x.k === 'contatto');
+  const ruoli = ruoliDi(p);
+  /** Stesso codice fiscale in schede con nomi diversi: niente modifiche uniche finché non si corregge. */
+  const conflitto = p.nomi.length > 1;
+  /** Motivo per cui un ruolo non si è potuto togliere (resta visibile sotto le spunte). */
+  const [avviso, setAvviso] = useState('');
+  const cambiaRuolo = (r: Ruolo, on: boolean) => {
+    setAvviso('');
+    const label = RUOLI.find(([k]) => k === r)![1];
+    // prima si controlla se il ruolo si può togliere, poi (se era l'unica scheda) si chiede conferma
+    const x = impostaRuolo(ctx.data, p, datiDi(p), r, on);
+    if (typeof x === 'string')
+      return setAvviso(x);
+    const ultimo = !on && p.fonti.every(f => f.k === (r === 'altro' ? 'contatto' : r));
+    const esegui = () => {
+      ctx.commit(x, on ? `Ruolo ${label} aggiunto` : `Ruolo ${label} tolto`);
+      if (ultimo)
+        indietro();
+    };
+    // togliendo l'unica scheda la persona sparisce dalla rubrica
+    if (ultimo)
+      return ctx.openModal({ kind: 'conferma', f: { titolo: `Togliere il ruolo ${label}?`, ok: 'Togli', testo: `${p.nome || 'La persona'} non ha altri ruoli né altre schede: verrà tolta dalla rubrica.` }, azione: esegui });
+    esegui();
+  };
   const salva = () => {
     if (!f)
       return;
@@ -181,9 +230,6 @@ function SchedaPersona({ ctx, p, indietro, setSel }: { ctx: Ctx; p: Persona; ind
     ? <span className="stack" style={{ gap: 2 }}>{xs.map(x => tipo === 'email' ? <a key={x} className="link" href={`mailto:${x}`}>{x}</a> : <span key={x}>{x}</span>)}</span>
     : '';
   const societa = (f ?? p).tipo === 'Società';
-  const testo = (k: 'nome' | 'cognome' | 'nomeProprio' | 'doc' | 'residenza' | 'note', label: string, ph = '', auto = false) => f && (
-    <label className="field">{label}<input className="input" value={f[k]} placeholder={ph} autoFocus={auto} onChange={e => setF({ ...f, [k]: e.target.value })} /></label>
-  );
   return (
     <div className="view g24">
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -196,16 +242,23 @@ function SchedaPersona({ ctx, p, indietro, setSel }: { ctx: Ctx; p: Persona; ind
         {!f && mancanze(p).length > 0 && (
           <div className="rb-ruoli" style={{ marginTop: 10, alignItems: 'center' }}>
             {mancanze(p).map(m => <span key={m} className="rb-ruolo rb-manca">{etichettaMancanza(m, societa)}</span>)}
-            <button className="link small" style={{ marginLeft: 4 }} onClick={() => setF(datiDi(p))}>Completa</button>
+            {!conflitto && <button className="link small" style={{ marginLeft: 4 }} onClick={() => setF(datiDi(p))}>Completa</button>}
           </div>
         )}
       </div>
+
+      {conflitto && (
+        <div className="card" role="alert" style={{ padding: '14px 20px', borderColor: 'var(--danger)', background: 'var(--danger-bg)', color: 'var(--danger)', fontSize: 14 }}>
+          {p.tipo === 'Società' ? 'La stessa P. IVA' : 'Lo stesso codice fiscale'} <span className="mono">{p.doc}</span> compare in schede con nomi diversi: <strong>{p.nomi.join(', ')}</strong>.
+          {' '}Per la Rubrica sono una sola persona, quindi le spunte e la modifica qui sono bloccate. Probabilmente il codice è stato copiato per errore: correggilo nella scheda sbagliata (Locazioni › Anagrafiche, oppure nella compravendita), poi torna qui.
+        </div>
+      )}
 
       {!f ? (
         <section className="card" style={{ padding: '20px 24px', display: 'grid', gap: 14 }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
             <span className="parte-ruolo">{societa ? 'Dati della società' : 'Dati anagrafici'}</span>
-            <button className="btn btn-secondary sm pg-btn" onClick={() => setF(datiDi(p))}><Pencil size={15} strokeWidth={1.5} />Modifica</button>
+            <button className="btn btn-secondary sm pg-btn" disabled={conflitto} title={conflitto ? 'Correggere prima il codice fiscale nella scheda sbagliata' : undefined} onClick={() => setF(datiDi(p))}><Pencil size={15} strokeWidth={1.5} />Modifica</button>
           </div>
           <DatiScheda righe={[
             ...(societa
@@ -220,31 +273,7 @@ function SchedaPersona({ ctx, p, indietro, setSel }: { ctx: Ctx; p: Persona; ind
       ) : (
         <section className="card" style={{ padding: '20px 24px', display: 'grid', gap: 14 }}>
           <span className="parte-ruolo">Modifica dati</span>
-          <div className="grid2">
-            <label className="field">Tipo
-              <select className="select" value={f.tipo} onChange={e => {
-                const tipo = e.target.value as TipoSoggetto;
-                // passando da società a persona fisica si propone la divisione del nominativo, e viceversa
-                setF(tipo === 'Società' ? { ...f, tipo, nome: nominativo(f) } : { ...f, tipo, ...dividiNome(f.nome, f.cognome, f.nomeProprio) });
-              }}>
-                <option>Persona fisica</option><option>Società</option>
-              </select>
-            </label>
-            <span />
-            {f.tipo === 'Società' ? <>
-              {testo('nome', 'Nominativo', 'Ragione sociale', true)}
-              {testo('doc', 'P. IVA')}
-            </> : <>
-              {testo('cognome', 'Cognome', '', true)}
-              {testo('nomeProprio', 'Nome')}
-              {testo('doc', 'Codice fiscale')}
-              <span />
-            </>}
-            <Recapiti label="Telefono" tipo="tel" valori={f.telefoni} onChange={telefoni => setF({ ...f, telefoni })} aggiungi="Aggiungi telefono" />
-            <Recapiti label="Email" tipo="email" valori={f.emails} onChange={emails => setF({ ...f, emails })} aggiungi="Aggiungi email" />
-            {testo('residenza', f.tipo === 'Società' ? 'Sede' : 'Residenza', 'Via, civico, comune')}
-          </div>
-          {conNote && testo('note', 'Note')}
+          <CampiPersona f={f} setF={setF} conNote={conNote} />
           <div style={{ display: 'flex', gap: 12, alignItems: 'center', justifyContent: 'flex-end' }}>
             <span className="small muted" style={{ marginRight: 'auto' }}>
               {schede > 1 ? `Le modifiche vengono scritte in tutte le ${schede} schede in cui compare${p.fonti.some(x => x.k === 'pratica') ? ' (nelle pratiche solo il nominativo)' : ''}.` : 'Le modifiche vengono scritte nella scheda di origine.'}
@@ -254,6 +283,13 @@ function SchedaPersona({ ctx, p, indietro, setSel }: { ctx: Ctx; p: Persona; ind
           </div>
         </section>
       )}
+
+      <section className="card" style={{ padding: '20px 24px', display: 'grid', gap: 14 }}>
+        <span className="parte-ruolo">Ruoli</span>
+        <EditorRuoli disabilitato={conflitto} ruoli={ruoli} categorie={p.categorie} tutte={ctx.data.rubricaCfg.categorie} onRuolo={cambiaRuolo}
+          onCategorie={cs => ctx.commit(impostaCategorie(ctx.data, p, cs), 'Sottocategorie aggiornate')} />
+        {avviso && <span className="err" role="alert">{avviso}</span>}
+      </section>
 
       {gruppi.map(g => (
         <section key={g} className="section">
@@ -271,6 +307,126 @@ function SchedaPersona({ ctx, p, indietro, setSel }: { ctx: Ctx; p: Persona; ind
         </section>
       ))}
       <PostaPersona ctx={ctx} emails={p.emails} />
+    </div>
+  );
+}
+
+/** Campi anagrafici della persona (modifica e nuovo contatto). */
+function CampiPersona({ f, setF, conNote }: { f: DatiPersona; setF: (f: DatiPersona) => void; conNote: boolean }) {
+  const testo = (k: 'nome' | 'cognome' | 'nomeProprio' | 'doc' | 'residenza' | 'note', label: string, ph = '', auto = false) => (
+    <label className="field">{label}<input className="input" value={f[k]} placeholder={ph} autoFocus={auto} onChange={e => setF({ ...f, [k]: e.target.value })} /></label>
+  );
+  return (
+    <>
+      <div className="grid2">
+        <label className="field">Tipo
+          <select className="select" value={f.tipo} onChange={e => {
+            const tipo = e.target.value as TipoSoggetto;
+            // passando da società a persona fisica si propone la divisione del nominativo, e viceversa
+            setF(tipo === 'Società' ? { ...f, tipo, nome: nominativo(f) } : { ...f, tipo, ...dividiNome(f.nome, f.cognome, f.nomeProprio) });
+          }}>
+            <option>Persona fisica</option><option>Società</option>
+          </select>
+        </label>
+        <span />
+        {f.tipo === 'Società' ? <>
+          {testo('nome', 'Nominativo', 'Ragione sociale', true)}
+          {testo('doc', 'P. IVA')}
+        </> : <>
+          {testo('cognome', 'Cognome', '', true)}
+          {testo('nomeProprio', 'Nome')}
+          {testo('doc', 'Codice fiscale')}
+          <span />
+        </>}
+        <Recapiti label="Telefono" tipo="tel" valori={f.telefoni} onChange={telefoni => setF({ ...f, telefoni })} aggiungi="Aggiungi telefono" />
+        <Recapiti label="Email" tipo="email" valori={f.emails} onChange={emails => setF({ ...f, emails })} aggiungi="Aggiungi email" />
+        {testo('residenza', f.tipo === 'Società' ? 'Sede' : 'Residenza', 'Via, civico, comune')}
+      </div>
+      {conNote && testo('note', 'Note')}
+    </>
+  );
+}
+
+/** Spunte Proprietario / Inquilino / Altro e, per «Altro», le sottocategorie. */
+function EditorRuoli({ ruoli, categorie, tutte, onRuolo, onCategorie, disabilitato }: {
+  disabilitato?: boolean;
+  ruoli: Set<Ruolo>;
+  categorie: string[];
+  /** Sottocategorie delle impostazioni. */
+  tutte: string[];
+  onRuolo: (r: Ruolo, attivo: boolean) => void;
+  onCategorie: (c: string[]) => void;
+}) {
+  const elenco = [...new Set([...tutte, ...categorie])];
+  return (
+    <div className="stack" style={{ gap: 12 }}>
+      <div style={{ display: 'flex', gap: 24, flexWrap: 'wrap' }}>
+        {RUOLI.map(([r, label]) => (
+          <label key={r} className="check-row" style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: 14, cursor: 'pointer' }}>
+            <input type="checkbox" disabled={disabilitato} checked={ruoli.has(r)} onChange={e => onRuolo(r, e.target.checked)} />{label}
+          </label>
+        ))}
+      </div>
+      {ruoli.has('altro') && (
+        <div className="rb-mancanze" style={{ marginTop: 0 }}>
+          {elenco.map(c => {
+            const on = categorie.includes(c);
+            return <button key={c} type="button" disabled={disabilitato} className={on ? 'on' : ''} aria-pressed={on} onClick={() => onCategorie(on ? categorie.filter(x => x !== c) : [...categorie, c])}>{c}</button>;
+          })}
+          <span className="note">{elenco.length ? 'Sottocategorie (una o più), usate nei filtri della Rubrica e nella ricerca. Si cambiano in Impostazioni › Rubrica.' : 'Nessuna sottocategoria: si aggiungono in Impostazioni › Rubrica.'}</span>
+        </div>
+      )}
+      <span className="note">Proprietario e Inquilino creano o tolgono la scheda nelle anagrafiche delle locazioni, con gli stessi dati. Il ruolo non si toglie finché la scheda è usata in un immobile o in un contratto.</span>
+    </div>
+  );
+}
+
+const VUOTA: DatiPersona = { tipo: 'Persona fisica', nome: '', cognome: '', nomeProprio: '', doc: '', telefoni: [''], emails: [''], residenza: '', note: '' };
+
+/** Nuovo contatto inserito dalla rubrica, con i suoi ruoli. */
+function NuovaPersona({ ctx, indietro, setSel }: { ctx: Ctx; indietro: () => void; setSel: (k: string | null) => void }) {
+  const [f, setF] = useState<DatiPersona>(VUOTA);
+  const [ruoli, setRuoli] = useState<Set<Ruolo>>(new Set(['altro']));
+  const [categorie, setCategorie] = useState<string[]>([]);
+  const salva = () => {
+    const nome = nominativo(f);
+    if (!nome)
+      return ctx.toast(f.tipo === 'Società' ? 'Indicare il nominativo.' : 'Indicare cognome e nome.');
+    if (!ruoli.size)
+      return ctx.toast('Scegliere almeno un ruolo.');
+    ctx.commit(nuovaPersona(ctx.data, { ...f, nome }, ruoli, ruoli.has('altro') ? categorie : []), 'Contatto aggiunto alla rubrica');
+    setSel(chiavePersona({ nome, doc: f.doc }));
+  };
+  return (
+    <div className="view g24">
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+        <button className="link" onClick={indietro} style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}><ArrowLeft size={15} strokeWidth={1.5} />Rubrica</button>
+      </div>
+      <div className="stack" style={{ gap: 0 }}>
+        <span className="eyebrow">Rubrica</span>
+        <h1 className="h1" style={{ margin: '8px 0 2px' }}>Nuovo contatto</h1>
+      </div>
+      <section className="card" style={{ padding: '20px 24px', display: 'grid', gap: 14 }}>
+        <span className="parte-ruolo">Dati anagrafici</span>
+        <CampiPersona f={f} setF={setF} conNote />
+      </section>
+      <section className="card" style={{ padding: '20px 24px', display: 'grid', gap: 14 }}>
+        <span className="parte-ruolo">Ruoli</span>
+        <EditorRuoli ruoli={ruoli} categorie={categorie} tutte={ctx.data.rubricaCfg.categorie}
+          onRuolo={(r, on) => {
+            const n = new Set(ruoli);
+            if (on)
+              n.add(r);
+            else
+              n.delete(r);
+            setRuoli(n);
+          }}
+          onCategorie={setCategorie} />
+        <div style={{ display: 'flex', gap: 12, justifyContent: 'flex-end' }}>
+          <button className="btn btn-secondary" onClick={indietro}>Annulla</button>
+          <button className="btn btn-primary" onClick={salva}>Salva</button>
+        </div>
+      </section>
     </div>
   );
 }
