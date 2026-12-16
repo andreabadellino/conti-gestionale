@@ -180,10 +180,10 @@ export function ImpostazioniLocazioni({ ctx }: { ctx: Ctx }) {
             </select>
             <input className="input h36 mono" style={{ width: 190 }} placeholder="Codice fiscale" value={cfg.rli.cfFornitore} onChange={e => salvaRli({ cfFornitore: e.target.value.toUpperCase().trim() })} />
           </Riga>
-          <Riga titolo="Ufficio territoriale" descr="Ufficio dell'Agenzia delle Entrate indicato nelle prime registrazioni (di solito quello della zona dell'agenzia).">
+          <Riga titolo="Ufficio territoriale" descr="Ufficio dell'Agenzia delle Entrate indicato nelle prime registrazioni (di solito quello della zona dell'agenzia). Sono elencati solo gli uffici attivi.">
             <select className="select sm" value={cfg.rli.ufficio} onChange={e => salvaRli({ ufficio: e.target.value }, false)}>
               <option value="">Scegli…</option>
-              {ufficiTerritoriali().map(u => <option key={u.codice} value={u.codice}>{u.citta} ({u.prov}) · {u.codice}</option>)}
+              {ufficiTerritoriali().filter(u => !u.chiuso || u.codice === cfg.rli.ufficio).map(u => <option key={u.codice} value={u.codice}>{u.citta} ({u.prov}) · {u.codice}{u.chiuso ? ` · soppresso dal ${u.chiuso.split('-').reverse().join('/')}` : ''}</option>)}
             </select>
           </Riga>
           <Riga titolo="Conto di addebito" descr="IBAN su cui l'Agenzia addebita imposte e sanzioni, con il codice fiscale del titolare. Si può cambiare a ogni invio.">

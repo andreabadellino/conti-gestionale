@@ -38,6 +38,11 @@ I file recuperati e il bundle decompilato restano in `recuperato/` come riferime
 - Gli stessi campi (Tipo, Cognome/Nome/Codice fiscale oppure Nominativo/P. IVA, più telefoni e più email, residenza o sede) sono nei moduli di proprietari, inquilini e parti delle compravendite. I suggerimenti della rubrica compaiono scrivendo il cognome (o il nominativo della società) e scegliendo una persona si copiano cognome, nome, codice fiscale, tutti i telefoni e le email e la residenza.
 - Dati esistenti: i numeri o gli indirizzi scritti nella stessa casella («335 1111111 / 0172 412345», «a@x.it; b@y.it») diventano recapiti separati all'apertura dell'archivio; per i nominativi già in archivio cognome e nome vengono proposti dividendo il nominativo (l'ultima parola è il nome) e salvati alla prima modifica della scheda.
 
+### 2.23.1
+- **File RLI verificato con il modulo di controllo dell'Agenzia** (RLI 3.2.6 del 12/11/2026, lo stesso di Desktop Telematico): prima registrazione, anche con cedolare secca o in ritardo con sanzioni, annualità, proroga, cessione, risoluzione e subentro risultano corretti, con gli stessi importi calcolati dall'Agenzia.
+- **Uffici soppressi**: in Impostazioni › Locazioni › Invio telematico RLI si scelgono solo gli uffici territoriali attivi. Bra (TSM) è soppresso dal 2014 e il controllo dell'Agenzia scartava il file: se è ancora impostato, la finestra File RLI lo segnala e propone gli uffici attivi della provincia (Alba, Cuneo, Mondovì, Saluzzo).
+- La finestra ricorda di controllare e inviare il file entro la data di invio indicata: dal giorno dopo l'Agenzia lo scarta e va generato di nuovo.
+
 ### 2.23.0
 - **File RLI per l'Agenzia delle Entrate**: nella scheda del contratto il pulsante **File RLI** crea il file telematico del modello RLI nel formato XML ufficiale (specifiche RLI12 aggiornate a novembre 2026), da aprire in Desktop Telematico: Controlla con il modulo RLI, Autentica e Invia. Vale per prima registrazione, annualità successive, proroga, cessione, risoluzione e subentro.
 - Il file si compila con i dati già nel gestionale: locatori con le quote, conduttori, immobile e pertinenze con i dati catastali, canone, durata, cedolare secca, codice identificativo del contratto registrato. Sesso, data e comune di nascita si ricavano dal codice fiscale; cognome e nome si separano in modo coerente con il codice fiscale.

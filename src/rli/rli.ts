@@ -10,7 +10,7 @@ import type { Contratto, Immobile, Locazioni, Pertinenza, Soggetto } from '../ty
 import type { ParametriFiscali } from '../calcoli/parametri';
 import { tassoLegale } from '../calcoli';
 import { cfValido, cognomeNome, comunePerNome, datiDaCf, maiuscolo } from './cf';
-import { UFFICI } from './dati';
+import { UFFICI, UFFICI_CHIUSI } from './dati';
 
 export const NS_LOC = 'urn:www.agenziaentrate.gov.it:specificheTecniche:sco:loc:v1';
 export const NS_SC = 'urn:www.agenziaentrate.gov.it:specificheTecniche:sco:common:v2';
@@ -40,7 +40,7 @@ export interface ImpostazioniRli {
   cfFornitore: string;
   /** 10 = intermediario, 1 = invio in proprio. */
   tipoFornitore: '10' | '1';
-  /** Ufficio territoriale per le prime registrazioni (es. TSM = Bra). */
+  /** Ufficio territoriale per le prime registrazioni (es. TSE = Alba). */
   ufficio: string;
   /** Conto di addebito di imposte e sanzioni e codice fiscale del titolare. */
   iban: string;
@@ -63,7 +63,12 @@ export function normalizzaRli(x: unknown): ImpostazioniRli {
     copie: Math.max(1, Math.min(99, Math.round(Number(o.copie) || RLI_DEFAULT.copie))),
   };
 }
-export const ufficiTerritoriali = () => UFFICI.map(([codice, citta, prov]) => ({ codice, citta, prov }));
+const dataIt = (d: string) => d.split('-').reverse().join('/');
+const capitalizza = (t: string) => t.toLowerCase().replace(/(^|[\s'.-])(\p{L})/gu, (_, a: string, b: string) => a + b.toUpperCase());
+/** Uffici territoriali dell'Agenzia; `chiuso` è l'ultimo giorno di attività di quelli soppressi. */
+export const ufficiTerritoriali = () => UFFICI.map(([codice, citta, prov]) => ({ codice, citta, prov, chiuso: UFFICI_CHIUSI[codice] as string | undefined }));
+/** L'ufficio accetta registrazioni alla data indicata (aaaa-mm-gg)? */
+export const ufficioAttivo = (codice: string, data: string) => UFFICI.some(u => u[0] === codice) && !(UFFICI_CHIUSI[codice] && UFFICI_CHIUSI[codice] < data);
 
 /** Scelte fatte nella finestra del file RLI. */
 export interface OpzioniRli {
@@ -310,7 +315,13 @@ export function generaRli(p: {
   if (!cfForn) errori.push('Impostazioni › Locazioni › Invio RLI: indicare il codice fiscale di chi invia (intermediario Entratel).');
   else if (!cfValido(cfForn)) errori.push(`Il codice fiscale di chi invia (${cfForn}) non è corretto.`);
   if (prima && !UFFICI.some(u => u[0] === cfg.ufficio)) errori.push('Impostazioni › Locazioni › Invio RLI: scegliere l\'ufficio territoriale dell\'Agenzia per le registrazioni.');
+  else if (prima && !ufficioAttivo(cfg.ufficio, o.dataInvio)) {
+    const u = UFFICI.find(x => x[0] === cfg.ufficio)!;
+    const vicini = UFFICI.filter(x => x[2] === u[2] && ufficioAttivo(x[0], o.dataInvio)).map(x => capitalizza(x[1]));
+    errori.push(`L'ufficio di ${capitalizza(u[1])} (${u[0]}) è stato soppresso il ${dataIt(UFFICI_CHIUSI[u[0]])} e l'Agenzia scarta il file: in Impostazioni › Locazioni › Invio RLI scegli un ufficio attivo${vicini.length ? ` (in provincia: ${vicini.join(', ')})` : ''}.`);
+  }
   if (o.dataInvio < oggi || giorni(oggi, o.dataInvio) > 10) errori.push('La data di invio deve essere oggi o al massimo 10 giorni dopo.');
+  else avvisi.push(`Controlla e invia il file in Desktop Telematico entro il ${dataIt(o.dataInvio)}: dal giorno dopo il controllo dell'Agenzia lo scarta e va generato di nuovo.`);
   if (!imm) { errori.push('Il contratto non ha un immobile collegato.'); return esito(null); }
 
   // parti
