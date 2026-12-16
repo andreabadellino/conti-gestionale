@@ -38,6 +38,9 @@ I file recuperati e il bundle decompilato restano in `recuperato/` come riferime
 - Gli stessi campi (Tipo, Cognome/Nome/Codice fiscale oppure Nominativo/P. IVA, più telefoni e più email, residenza o sede) sono nei moduli di proprietari, inquilini e parti delle compravendite. I suggerimenti della rubrica compaiono scrivendo il cognome (o il nominativo della società) e scegliendo una persona si copiano cognome, nome, codice fiscale, tutti i telefoni e le email e la residenza.
 - Dati esistenti: i numeri o gli indirizzi scritti nella stessa casella («335 1111111 / 0172 412345», «a@x.it; b@y.it») diventano recapiti separati all'apertura dell'archivio; per i nominativi già in archivio cognome e nome vengono proposti dividendo il nominativo (l'ultima parola è il nome) e salvati alla prima modifica della scheda.
 
+### 2.23.2
+- Impostazioni › Locazioni › Invio telematico RLI: **conto di addebito e numero REA sono facoltativi** e lo dice la schermata. L'IBAN viene chiesto solo quando il file RLI ha qualcosa da pagare; il REA serve solo se l'agenzia presenta la registrazione come mediatore.
+
 ### 2.23.1
 - **File RLI verificato con il modulo di controllo dell'Agenzia** (RLI 3.2.6 del 12/11/2026, lo stesso di Desktop Telematico): prima registrazione, anche con cedolare secca o in ritardo con sanzioni, annualità, proroga, cessione, risoluzione e subentro risultano corretti, con gli stessi importi calcolati dall'Agenzia.
 - **Uffici soppressi**: in Impostazioni › Locazioni › Invio telematico RLI si scelgono solo gli uffici territoriali attivi. Bra (TSM) è soppresso dal 2014 e il controllo dell'Agenzia scartava il file: se è ancora impostato, la finestra File RLI lo segnala e propone gli uffici attivi della provincia (Alba, Cuneo, Mondovì, Saluzzo).

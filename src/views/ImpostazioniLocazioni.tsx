@@ -186,7 +186,7 @@ export function ImpostazioniLocazioni({ ctx }: { ctx: Ctx }) {
               {ufficiTerritoriali().filter(u => !u.chiuso || u.codice === cfg.rli.ufficio).map(u => <option key={u.codice} value={u.codice}>{u.citta} ({u.prov}) · {u.codice}{u.chiuso ? ` · soppresso dal ${u.chiuso.split('-').reverse().join('/')}` : ''}</option>)}
             </select>
           </Riga>
-          <Riga titolo="Conto di addebito" descr="IBAN su cui l'Agenzia addebita imposte e sanzioni, con il codice fiscale del titolare. Si può cambiare a ogni invio.">
+          <Riga titolo="Conto di addebito (facoltativo)" descr="Proposto quando il file RLI ha qualcosa da pagare (imposta, bollo, sanzioni): solo in quel caso la finestra File RLI chiede l'IBAN, e lì si può cambiare. Con la cedolare secca o per il subentro non serve.">
             <input className="input h36 mono" style={{ width: 250 }} placeholder="IBAN" value={cfg.rli.iban} onChange={e => salvaRli({ iban: e.target.value.toUpperCase().replace(/\s/g, '') })} />
             <input className="input h36 mono" style={{ width: 190 }} placeholder="CF del titolare" value={cfg.rli.cfTitolareIban} onChange={e => salvaRli({ cfTitolareIban: e.target.value.toUpperCase().trim() })} />
           </Riga>
@@ -194,7 +194,7 @@ export function ImpostazioniLocazioni({ ctx }: { ctx: Ctx }) {
             <input className="input h36" style={{ width: 220 }} placeholder="Email" value={cfg.rli.email} onChange={e => salvaRli({ email: e.target.value.trim() })} />
             <input className="input h36" style={{ width: 140 }} placeholder="Telefono" value={cfg.rli.telefono} onChange={e => salvaRli({ telefono: e.target.value })} />
           </Riga>
-          <Riga titolo="Numero REA" descr="Serve solo se l'agenzia presenta la registrazione come mediatore del contratto.">
+          <Riga titolo="Numero REA (facoltativo)" descr="Di solito resta vuoto. Serve solo se l'agenzia vuole presentare la registrazione come mediatore del contratto: con il numero compilato, nella finestra File RLI compare anche questa scelta.">
             <input className="input h36" style={{ width: 140 }} value={cfg.rli.rea} onChange={e => salvaRli({ rea: e.target.value.trim() })} />
           </Riga>
           <Riga titolo="Copie firmate" descr="Esemplari originali del contratto proposti per il calcolo del bollo (16 € per foglio e per copia).">
