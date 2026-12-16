@@ -1,5 +1,6 @@
 // Modello dei dati di CONTI Gestionale (ricostruito dalla versione 2.11.0).
 import type { TipoLocazione, Venditore } from './calcoli';
+import type { ImpostazioniRli } from './rli/rli';
 import type { ParametriFiscali } from './calcoli/parametri';
 
 // ---------- Pagamenti ----------
@@ -382,6 +383,8 @@ export interface Contratto {
   cessatoIl?: string;
   /** Il contratto è stato risolto prima della scadenza (comunicata con il modello RLI). */
   risolto?: boolean;
+  /** Ultime scelte per il file RLI (tipologia, stipula, fogli e copie). */
+  rli?: { tipologia?: string; dataStipula?: string; fogli?: number; copie?: number };
   adempimenti: Adempimento[];
   storico: { data: string; testo: string }[];
 }
@@ -471,6 +474,8 @@ export interface LocazioniCfg {
   indiciIstat: { mese: string; variazione: number }[];
   /** Preavvisi di disdetta e rinnovi per tipo di contratto. */
   regole: RegolaContratto[];
+  /** Invio telematico del modello RLI (intermediario, ufficio, conto di addebito). */
+  rli: ImpostazioniRli;
   /** Valori proposti per la gestione degli incassi di un nuovo contratto. */
   gestioneDefault: { compensoTipo: 'percentuale' | 'fisso'; compenso: number; giorno: number };
   /** Riepilogo delle urgenze (canoni non pagati, disdette, imposte) al primo avvio del giorno. */

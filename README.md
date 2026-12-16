@@ -38,6 +38,25 @@ I file recuperati e il bundle decompilato restano in `recuperato/` come riferime
 - Gli stessi campi (Tipo, Cognome/Nome/Codice fiscale oppure Nominativo/P. IVA, più telefoni e più email, residenza o sede) sono nei moduli di proprietari, inquilini e parti delle compravendite. I suggerimenti della rubrica compaiono scrivendo il cognome (o il nominativo della società) e scegliendo una persona si copiano cognome, nome, codice fiscale, tutti i telefoni e le email e la residenza.
 - Dati esistenti: i numeri o gli indirizzi scritti nella stessa casella («335 1111111 / 0172 412345», «a@x.it; b@y.it») diventano recapiti separati all'apertura dell'archivio; per i nominativi già in archivio cognome e nome vengono proposti dividendo il nominativo (l'ultima parola è il nome) e salvati alla prima modifica della scheda.
 
+### 2.23.3
+- **File RLI: nome del file a scelta**. Nella finestra File RLI c'è il campo «Nome del file», da scrivere come si preferisce (l'estensione .xml si aggiunge da sola). Il nome proposto non usa più il riferimento interno («Rif. n.») ma l'adempimento, l'inquilino e l'indirizzo, per esempio «RLI prima registrazione - Neri Paola - Via Roma 12».
+
+### 2.23.2
+- Impostazioni › Locazioni › Invio telematico RLI: **conto di addebito e numero REA sono facoltativi** e lo dice la schermata. L'IBAN viene chiesto solo quando il file RLI ha qualcosa da pagare; il REA serve solo se l'agenzia presenta la registrazione come mediatore.
+
+### 2.23.1
+- **File RLI verificato con il modulo di controllo dell'Agenzia** (RLI 3.2.6 del 12/11/2026, lo stesso di Desktop Telematico): prima registrazione, anche con cedolare secca o in ritardo con sanzioni, annualità, proroga, cessione, risoluzione e subentro risultano corretti, con gli stessi importi calcolati dall'Agenzia.
+- **Uffici soppressi**: in Impostazioni › Locazioni › Invio telematico RLI si scelgono solo gli uffici territoriali attivi. Bra (TSM) è soppresso dal 2014 e il controllo dell'Agenzia scartava il file: se è ancora impostato, la finestra File RLI lo segnala e propone gli uffici attivi della provincia (Alba, Cuneo, Mondovì, Saluzzo).
+- La finestra ricorda di controllare e inviare il file entro la data di invio indicata: dal giorno dopo l'Agenzia lo scarta e va generato di nuovo.
+
+### 2.23.0
+- **File RLI per l'Agenzia delle Entrate**: nella scheda del contratto il pulsante **File RLI** crea il file telematico del modello RLI nel formato XML ufficiale (specifiche RLI12 aggiornate a novembre 2026), da aprire in Desktop Telematico: Controlla con il modulo RLI, Autentica e Invia. Vale per prima registrazione, annualità successive, proroga, cessione, risoluzione e subentro.
+- Il file si compila con i dati già nel gestionale: locatori con le quote, conduttori, immobile e pertinenze con i dati catastali, canone, durata, cedolare secca, codice identificativo del contratto registrato. Sesso, data e comune di nascita si ricavano dal codice fiscale; cognome e nome si separano in modo coerente con il codice fiscale.
+- Imposta di registro, bollo (16 € per foglio e per copia), intera durata con lo sconto, minimo di 67 €, e in caso di ritardo sanzioni e interessi del ravvedimento sono calcolati con le regole delle specifiche dell'Agenzia; l'importo è addebitato sull'IBAN indicato.
+- Prima di creare il file la finestra elenca cosa manca (codici fiscali, rendita, foglio e particella, comune, email del richiedente…). Per gli abitativi semplici il testo del contratto non va allegato; negli altri casi si allega il PDF/A.
+- Nuove impostazioni in Impostazioni › Locazioni › **Invio telematico RLI**: codice fiscale dell'intermediario, ufficio territoriale, conto di addebito, recapiti e REA dell'agenzia, copie firmate.
+- Da compilare ancora nel software dell'Agenzia: canoni diversi per annualità, sublocazioni, garanzie di terzi, cedolare solo per alcuni locatori, contratti con IVA, fondi rustici, rinegoziazioni.
+
 ### 2.22.0
 - **Importazione di molti contratti da una cartella**: in Contratti › **Importa cartella** (o Nuovo › «Importa contratti da una cartella») si sceglie una cartella, anche con sottocartelle per palazzina e alloggio. Il gestionale legge contratti PDF e Word (.doc e .docx, anche scansioni con OCR), ricevute di registrazione, proroghe e risoluzioni, e i file dei recapiti, poi mostra un elenco da controllare prima di salvare: per ogni contratto immobile, inquilini, periodo, canone e stato, con gli avvisi e i campi da correggere. Si importano solo le righe spuntate; i file si possono allegare ai contratti.
 - **Controlli prima dell'importazione**: stessa persona riconosciuta dal codice fiscale (una sola scheda anche se compare in più contratti), codice fiscale che non corrisponde al nome o usato per nomi diversi, codici fiscali mancanti, contratto Word diverso da quello registrato, contratti già presenti in archivio, date e IBAN non validi, scadenza calcolata dalla durata (es. 4+4). Un contratto seguito da un altro nello stesso alloggio senza risoluzione viene segnato «cessato (presunto)».

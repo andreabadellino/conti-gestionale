@@ -82,7 +82,7 @@ export function Rinnovo({ ctx, c }: { ctx: Ctx; c: Contratto }) {
 }
 
 /** Finestra modale semplice dei pannelli della scheda contratto (Esc o clic fuori per chiudere). */
-function Finestra({ titolo, nota, onChiudi, children, piede, largo }: { titolo: string; nota?: ReactNode; onChiudi: () => void; children: ReactNode; piede: ReactNode; largo?: boolean }) {
+export function Finestra({ titolo, nota, onChiudi, children, piede, largo }: { titolo: string; nota?: ReactNode; onChiudi: () => void; children: ReactNode; piede: ReactNode; largo?: boolean }) {
   useEffect(() => {
     const h = (e: KeyboardEvent) => { if (e.key === 'Escape') onChiudi(); };
     window.addEventListener('keydown', h);
