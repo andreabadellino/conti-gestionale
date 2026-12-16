@@ -6,7 +6,7 @@ import type { Contratto, Soggetto } from '../types';
 import { fmtD, fmtE2 } from '../logic';
 import { registroContratto } from '../locazioni';
 import { api } from '../api';
-import { TIPI_RLI, TIPOLOGIE_RLI, generaRli, tipologiaProposta } from '../rli/rli';
+import { TIPI_RLI, TIPOLOGIE_RLI, generaRli, pulisciNomeFile, tipologiaProposta } from '../rli/rli';
 import type { OpzioniRli, TipoRli, TipologiaRli } from '../rli/rli';
 import { Finestra } from './LocGestione';
 import { Num } from './ProgettoEditor';
@@ -62,6 +62,7 @@ export function FileRli({ ctx, c }: { ctx: Ctx; c: Contratto }) {
   };
   const [o, setO] = useState<OpzioniRli>(iniziali);
   const set = (p: Partial<OpzioniRli>) => setO(x => ({ ...x, ...p }));
+  const [nome, setNome] = useState<string | null>(null); // null = nome proposto
   const esito = useMemo(() => (aperto ? generaRli({ loc, c, imm, cfg, o, oggi: ctx.today, P: fisco }) : null), [aperto, loc, c, imm, cfg, o, ctx.today, fisco]);
 
   // chi può presentare: le parti attuali e, per cessioni e subentri, anche chi esce ed entra
@@ -75,14 +76,14 @@ export function FileRli({ ctx, c }: { ctx: Ctx; c: Contratto }) {
     variazione.uscenti.forEach(id => aggiungi(el.find(p => p.id === id), `${variazione.parte} uscente`));
   }
 
-  const apri = () => { setO(iniziali()); setAperto(true); };
+  const apri = () => { setO(iniziali()); setNome(null); setAperto(true); };
   const allega = async () => {
     const f = (await api.scegliPdf())[0];
     if (f) set({ allegato: { nome: f.nome, dati: f.dati } });
   };
   const salva = async () => {
     if (!esito?.xml) return;
-    const percorso = await api.salvaFile(esito.nomeFile, 'Salva il file RLI', new TextEncoder().encode(esito.xml), { name: 'File RLI (XML)', extensions: ['xml'] });
+    const percorso = await api.salvaFile(pulisciNomeFile(nome ?? esito.nomeFile), 'Salva il file RLI', new TextEncoder().encode(esito.xml), { name: 'File RLI (XML)', extensions: ['xml'] });
     if (!percorso) return;
     const etichetta = TIPI_RLI.find(t => t.key === o.tipo)!.label.toLowerCase();
     ctx.mutate(d => ({
@@ -187,6 +188,11 @@ export function FileRli({ ctx, c }: { ctx: Ctx; c: Contratto }) {
               <label className="field">CF del titolare del conto<input className="input mono" value={o.cfTitolareIban} onChange={e => set({ cfTitolareIban: e.target.value.toUpperCase().trim() })} /></label>
             </div>
           )}
+
+          <label className="field">Nome del file
+            <input className="input" value={nome ?? (esito?.nomeFile || '').replace(/\.xml$/, '')} onChange={e => setNome(e.target.value)} />
+            <span className="note">Scrivilo come preferisci: «.xml» si aggiunge da solo. Puoi cambiarlo anche nella finestra di salvataggio.</span>
+          </label>
 
           {prima && (
             <div className="field">Contratto allegato (PDF/A o TIFF)

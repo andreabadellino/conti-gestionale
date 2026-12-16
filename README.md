@@ -38,6 +38,9 @@ I file recuperati e il bundle decompilato restano in `recuperato/` come riferime
 - Gli stessi campi (Tipo, Cognome/Nome/Codice fiscale oppure Nominativo/P. IVA, più telefoni e più email, residenza o sede) sono nei moduli di proprietari, inquilini e parti delle compravendite. I suggerimenti della rubrica compaiono scrivendo il cognome (o il nominativo della società) e scegliendo una persona si copiano cognome, nome, codice fiscale, tutti i telefoni e le email e la residenza.
 - Dati esistenti: i numeri o gli indirizzi scritti nella stessa casella («335 1111111 / 0172 412345», «a@x.it; b@y.it») diventano recapiti separati all'apertura dell'archivio; per i nominativi già in archivio cognome e nome vengono proposti dividendo il nominativo (l'ultima parola è il nome) e salvati alla prima modifica della scheda.
 
+### 2.23.3
+- **File RLI: nome del file a scelta**. Nella finestra File RLI c'è il campo «Nome del file», da scrivere come si preferisce (l'estensione .xml si aggiunge da sola). Il nome proposto non usa più il riferimento interno («Rif. n.») ma l'adempimento, l'inquilino e l'indirizzo, per esempio «RLI prima registrazione - Neri Paola - Via Roma 12».
+
 ### 2.23.2
 - Impostazioni › Locazioni › Invio telematico RLI: **conto di addebito e numero REA sono facoltativi** e lo dice la schermata. L'IBAN viene chiesto solo quando il file RLI ha qualcosa da pagare; il REA serve solo se l'agenzia presenta la registrazione come mediatore.
 

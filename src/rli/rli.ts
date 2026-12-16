@@ -70,6 +70,19 @@ export const ufficiTerritoriali = () => UFFICI.map(([codice, citta, prov]) => ({
 /** L'ufficio accetta registrazioni alla data indicata (aaaa-mm-gg)? */
 export const ufficioAttivo = (codice: string, data: string) => UFFICI.some(u => u[0] === codice) && !(UFFICI_CHIUSI[codice] && UFFICI_CHIUSI[codice] < data);
 
+/** Nome proposto per il file (modificabile nella finestra): adempimento, primo conduttore e indirizzo, senza caratteri vietati da Windows. */
+export function nomeFileRli(tipo: TipoRli, c: Contratto, imm: Immobile | null | undefined, loc: Locazioni): string {
+  const inq = loc.inquilini.find(t => t.id === c.inquilini[0])?.nome.trim();
+  const via = imm ? `${imm.indirizzo} ${imm.civico}`.trim() : '';
+  const parti = [`RLI ${TIPI_RLI.find(t => t.key === tipo)!.label.toLowerCase()}`, inq, via].filter(Boolean);
+  return pulisciNomeFile(parti.join(' - '));
+}
+/** Toglie i caratteri non ammessi nei nomi di file e aggiunge .xml. */
+export function pulisciNomeFile(nome: string): string {
+  const base = nome.replace(/\.xml$/i, '').replace(/[\\/:*?"<>|\u0000-\u001f]+/g, ' ').replace(/\s+/g, ' ').trim().replace(/[. ]+$/, '');
+  return `${(base || 'RLI').slice(0, 120)}.xml`;
+}
+
 /** Scelte fatte nella finestra del file RLI. */
 export interface OpzioniRli {
   tipo: TipoRli;
@@ -307,7 +320,7 @@ export function generaRli(p: {
   const prima = o.tipo === 'registrazione';
   const codiceAd = TIPI_RLI.find(t => t.key === o.tipo)?.codice || '';
   const idContratto = (an(c.rif || 'CONTRATTO', 20).replace(/[^0-9A-Z]+/g, '_').replace(/^_+|_+$/g, '') || 'CONTRATTO').slice(0, 20);
-  const nomeFile = `RLI_${idContratto}_${o.tipo}_${o.dataInvio.replace(/-/g, '')}.xml`;
+  const nomeFile = nomeFileRli(o.tipo, c, imm, loc);
   const esito = (xml: string | null): EsitoRli => ({ xml: errori.length ? null : xml, errori, avvisi, importi, nomeFile });
 
   // impostazioni dell'invio

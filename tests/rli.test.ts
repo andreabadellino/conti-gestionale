@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { normalizza, normalizzaLoc } from '../src/locazioni';
 import { cfValido, cognomeNome, comunePerNome, datiDaCf } from '../src/rli/cf';
-import { RLI_DEFAULT, categoriaRli, dividiIndirizzo, generaRli, impostaCanone, ufficioAttivo } from '../src/rli/rli';
+import { RLI_DEFAULT, categoriaRli, dividiIndirizzo, generaRli, impostaCanone, pulisciNomeFile, ufficioAttivo } from '../src/rli/rli';
 import type { OpzioniRli } from '../src/rli/rli';
 import type { Locazioni } from '../src/types';
 
@@ -123,7 +123,9 @@ describe('file RLI', () => {
     expect(x).toContain('<loc:CategoriaCatastale>C6</loc:CategoriaCatastale>');
     expect(x).toContain('<loc:ImpegnoATrasmettere><reg:CFintermediario>' + CF.verdi);
     expect((x.match(/<loc:LocazioneUsoAbitativo>/g) || []).length).toBe(4);
-    expect(e.nomeFile).toBe(`RLI_RIF_7_registrazione_${OGGI.replace(/-/g, '')}.xml`);
+    expect(e.nomeFile).toBe('RLI prima registrazione - Neri Paola - Via Vittorio Emanuele II 12.xml');
+    expect(pulisciNomeFile(' Rossi: contratto/2026? ')).toBe('Rossi contratto 2026.xml');
+    expect(pulisciNomeFile('mio file.XML')).toBe('mio file.xml');
   });
   it('cedolare secca: nessuna imposta, relazioni con S e dichiarazioni dei locatori', () => {
     const L = loc();
