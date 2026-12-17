@@ -38,6 +38,12 @@ I file recuperati e il bundle decompilato restano in `recuperato/` come riferime
 - Gli stessi campi (Tipo, Cognome/Nome/Codice fiscale oppure Nominativo/P. IVA, più telefoni e più email, residenza o sede) sono nei moduli di proprietari, inquilini e parti delle compravendite. I suggerimenti della rubrica compaiono scrivendo il cognome (o il nominativo della società) e scegliendo una persona si copiano cognome, nome, codice fiscale, tutti i telefoni e le email e la residenza.
 - Dati esistenti: i numeri o gli indirizzi scritti nella stessa casella («335 1111111 / 0172 412345», «a@x.it; b@y.it») diventano recapiti separati all'apertura dell'archivio; per i nominativi già in archivio cognome e nome vengono proposti dividendo il nominativo (l'ultima parola è il nome) e salvati alla prima modifica della scheda.
 
+### 2.24.0
+- **Compravendite e archivio Immobili insieme**: ogni trattativa è collegata a un immobile dell'archivio, lo stesso delle locazioni. Nel modulo della trattativa si sceglie l'immobile dall'archivio (i proprietari vengono proposti come venditori, con le quote) oppure se ne scrive uno nuovo, che si aggiunge all'archivio salvando. Le modifiche ai dati dell'immobile valgono in entrambe le sezioni.
+- **Trattative già inserite collegate da sole** all'apertura: per dati catastali o per indirizzo e civico. Se l'immobile non c'era viene aggiunto all'archivio; se ci sono più immobili possibili (per esempio più subalterni allo stesso civico) la trattativa resta da collegare e il modulo propone quelli trovati.
+- Scheda immobile: pulsante **Metti in vendita**, etichetta «In vendita» e elenco delle compravendite. In Locazioni › Immobili c'è il filtro **In vendita**. Dalla scheda della trattativa si apre la scheda dell'immobile.
+- Rubrica: chi ha **visitato un immobile** compare in Rubrica (con il telefono) e nella visita il nome si cerca in Rubrica. Dalla scheda di una persona, pulsante **Nuova vendita** con la persona già come venditore.
+
 ### 2.23.3
 - **File RLI: nome del file a scelta**. Nella finestra File RLI c'è il campo «Nome del file», da scrivere come si preferisce (l'estensione .xml si aggiunge da sola). Il nome proposto non usa più il riferimento interno («Rif. n.») ma l'adempimento, l'inquilino e l'indirizzo, per esempio «RLI prima registrazione - Neri Paola - Via Roma 12».
 

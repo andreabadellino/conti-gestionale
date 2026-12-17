@@ -1,3 +1,4 @@
+import { collegaImmobiliCv, salvaCvConImmobile, sincronizzaImmobiliCv } from './cvImmobili';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { BookUser, Briefcase, Calculator, Search, CalendarDays, Handshake, Sparkles, ChevronDown, ChevronRight, FileText, FileUp, FolderOpen, KeyRound, LayoutGrid, Folder, Plus, Settings, SquareCheckBig, Zap } from 'lucide-react';
 import { api, isDesktop } from './api';
@@ -120,11 +121,15 @@ export default function App() {
     api.load().then(({ dbPath, ...rest }) => {
       // dati salvati con versioni precedenti: scadenze dell'imposta annuale e promemoria della disdetta
       const { loc, modifiche } = allineaLocazioni(rest.loc, rest.locCfg, todayISO());
-      const d = modifiche ? { ...rest, loc } : rest;
+      // trattative delle versioni precedenti alla 2.24: collegamento all'archivio Immobili
+      const coll = collegaImmobiliCv(modifiche ? { ...rest, loc } : rest, todayISO());
+      const d = sincronizzaImmobiliCv(coll.data);
       dataRef.current = d;
       setData(d);
       setDbPath(dbPath);
-      if (modifiche) api.save(d);
+      if (d !== rest) api.save(d);
+      if (coll.collegate + coll.create)
+        setTimeout(() => toast(`Compravendite collegate all'archivio Immobili: ${coll.collegate + coll.create}${coll.create ? ` (${coll.create} ${coll.create === 1 ? 'immobile aggiunto' : 'immobili aggiunti'})` : ''}`), 800);
       setAvvisoAvvio(avvisoDaMostrare({ data: d, today: todayISO() }));
       // To-do Conti nei Documenti: proposta di importazione finché non viene fatta o rifiutata
       if (d.scad.todo === 'proponi') {
@@ -149,7 +154,8 @@ export default function App() {
   }, [toast]);
 
   /** Sostituisce l'archivio e lo salva subito. */
-  const commit = useCallback((d: AppData, msg?: string) => {
+  const commit = useCallback((d0: AppData, msg?: string) => {
+    const d = sincronizzaImmobiliCv(d0);
     dataRef.current = d;
     setData(d);
     setModal(null);
@@ -159,7 +165,7 @@ export default function App() {
   /** Modifica l'archivio; con `differito` il salvataggio aspetta la fine della digitazione. */
   const mutate = useCallback((fn: (d: AppData) => AppData, opts: { toast?: string; differito?: boolean } = {}) => {
     if (!dataRef.current) return;
-    const d = fn(dataRef.current);
+    const d = sincronizzaImmobiliCv(fn(dataRef.current));
     dataRef.current = d;
     setData(d);
     if (opts.differito) {
@@ -355,7 +361,7 @@ export default function App() {
         const c = data.cv.find(x => x.id === id);
         if (c) setCvEdit({ c, nuovo: false });
       },
-      salva: (c, msg) => mutate(d => ({ ...d, cv: d.cv.some(x => x.id === c.id) ? d.cv.map(x => (x.id === c.id ? c : x)) : [...d.cv, c] }), { toast: msg }),
+      salva: (c, msg) => mutate(d => salvaCvConImmobile(d, c), { toast: msg }),
       aggiorna: (id, fn, opts) => mutate(d => ({ ...d, cv: d.cv.map(x => (x.id === id ? fn(x) : x)) }), opts),
       fase: (id, key) => {
         const c = data.cv.find(x => x.id === id);
@@ -428,7 +434,7 @@ export default function App() {
           const contratti = new Set(L.contratti.filter(c => c.immobileId === id).map(c => c.id));
           titolo = 'Elimina immobile';
           vista = 'loc-immobili';
-          testo = `L'immobile ${[m.indirizzo, m.civico].filter(Boolean).join(' ')}${m.comune ? `, ${m.comune}` : ''}${contratti.size ? ` e ${conta(contratti.size, 'contratto collegato', 'contratti collegati')}` : ''} verranno eliminati definitivamente.`;
+          testo = `L'immobile ${[m.indirizzo, m.civico].filter(Boolean).join(' ')}${m.comune ? `, ${m.comune}` : ''}${contratti.size ? ` e ${conta(contratti.size, 'contratto collegato', 'contratti collegati')}` : ''} verranno eliminati definitivamente.${data.cv.some(c => c.immobileId === id) ? ` Le compravendite di questo immobile restano, con i dati che hanno ora, ma non saranno più collegate all'archivio.` : ''}`;
           fn = d => {
             const x = senzaContratti(d, contratti);
             return { ...x, loc: { ...x.loc, immobili: x.loc.immobili.filter(m2 => m2.id !== id) } };

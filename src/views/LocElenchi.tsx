@@ -1,4 +1,5 @@
 // Locazioni · archivio: elenchi di contratti, immobili e anagrafiche (proprietari e inquilini).
+import { inVendita } from '../cvImmobili';
 import { useState } from 'react';
 import type { ReactNode } from 'react';
 import { FileUp, FolderOpen, Plus, Printer, Search } from 'lucide-react';
@@ -163,7 +164,7 @@ export function LocContratti({ ctx }: { ctx: Ctx }) {
 
 // ---------- Immobili ----------
 
-interface FiltriImmobili { tipo: string; comune: string; loc: '' | 'locato' | 'sfitto'; incompleti: boolean }
+interface FiltriImmobili { tipo: string; comune: string; loc: '' | 'locato' | 'sfitto' | 'vendita'; incompleti: boolean }
 
 export function LocImmobili({ ctx }: { ctx: Ctx }) {
   const loc = ctx.data.loc;
@@ -173,10 +174,10 @@ export function LocImmobili({ ctx }: { ctx: Ctx }) {
   const righe = loc.immobili
     .map(m => {
       const att = loc.contratti.find(c => c.immobileId === m.id && c.stato === 'attivo');
-      return { m, att, prop: elencoNomi(proprietariDi(loc, m).map(x => x.s), ''), inq: att ? elencoNomi(inquiliniDi(loc, att), '') : '', manca: mancanzeImmobile(m) };
+      return { m, att, vend: inVendita(ctx.data, m.id), prop: elencoNomi(proprietariDi(loc, m).map(x => x.s), ''), inq: att ? elencoNomi(inquiliniDi(loc, att), '') : '', manca: mancanzeImmobile(m) };
     })
     .filter(x => !filtri.incompleti || x.manca.length)
-    .filter(x => (!filtri.tipo || x.m.tipologia === filtri.tipo) && (!filtri.comune || x.m.comune === filtri.comune) && (!filtri.loc || (filtri.loc === 'locato') === !!x.att))
+    .filter(x => (!filtri.tipo || x.m.tipologia === filtri.tipo) && (!filtri.comune || x.m.comune === filtri.comune) && (!filtri.loc || (filtri.loc === 'vendita' ? x.vend : (filtri.loc === 'locato') === !!x.att)))
     .filter(x => !q || corrisponde(q, x.m.nome, x.m.indirizzo, x.m.civico, x.m.comune, x.prop, x.inq, x.m.tipologia, `fg ${x.m.foglio} part ${x.m.particella} sub ${x.m.sub}`, ...x.m.pertinenze.map(p => `${p.descrizione} sub ${p.sub}`), ...x.m.utenze.map(u => u.codice)));
   type Riga = (typeof righe)[number];
   const valore = (x: Riga): string | number => ({
@@ -199,9 +200,9 @@ export function LocImmobili({ ctx }: { ctx: Ctx }) {
       <Intestazione eyebrow="Locazioni · archivio" titolo="Immobili" sotto={`${righe.length} di ${loc.immobili.length} immobili · ${sfitti} sfitti`} azione={
         <div style={{ display: 'flex', gap: 8 }}>
           <button className="btn btn-secondary pg-btn" onClick={() => ctx.stampaElenco({
-            titolo: filtri.incompleti ? 'Immobili da completare' : 'Immobili', intestazione: [`${righe.length} immobili${filtri.tipo ? ` · ${filtri.tipo}` : ''}${filtri.comune ? ` · ${filtri.comune}` : ''}${filtri.loc ? ` · ${filtri.loc === 'locato' ? 'locati' : 'sfitti'}` : ''}${q ? ` · ricerca "${q}"` : ''}`],
+            titolo: filtri.incompleti ? 'Immobili da completare' : 'Immobili', intestazione: [`${righe.length} immobili${filtri.tipo ? ` · ${filtri.tipo}` : ''}${filtri.comune ? ` · ${filtri.comune}` : ''}${filtri.loc ? ` · ${filtri.loc === 'locato' ? 'locati' : filtri.loc === 'vendita' ? 'in vendita' : 'sfitti'}` : ''}${q ? ` · ricerca "${q}"` : ''}`],
             cols: ['Immobile', 'Tipologia', 'm²', 'Dati catastali', 'Proprietari', 'Inquilino', 'Canone', ...(filtri.incompleti ? ['Da completare'] : [])], numeriche: [2, 6],
-            righe: righe.map(x => [`${indirizzoConNome(x.m)}${x.m.comune ? `, ${x.m.comune}` : ''}`, x.m.tipologia, x.m.mq == null ? '' : String(x.m.mq), [x.m.foglio && `Fg ${x.m.foglio}`, x.m.particella && `Part. ${x.m.particella}`, x.m.sub && `Sub ${x.m.sub}`, x.m.categoria, ...x.m.pertinenze.map(p => `+ ${p.descrizione || 'pertinenza'}${p.sub ? ` sub ${p.sub}` : ''}`)].filter(Boolean).join(' · '), x.prop, x.inq || 'sfitto', x.att ? fmtE(x.att.canone) : '', ...(filtri.incompleti ? [x.manca.join(', ')] : [])]),
+            righe: righe.map(x => [`${indirizzoConNome(x.m)}${x.m.comune ? `, ${x.m.comune}` : ''}`, x.m.tipologia, x.m.mq == null ? '' : String(x.m.mq), [x.m.foglio && `Fg ${x.m.foglio}`, x.m.particella && `Part. ${x.m.particella}`, x.m.sub && `Sub ${x.m.sub}`, x.m.categoria, ...x.m.pertinenze.map(p => `+ ${p.descrizione || 'pertinenza'}${p.sub ? ` sub ${p.sub}` : ''}`)].filter(Boolean).join(' · '), x.prop, (x.inq || 'sfitto') + (x.vend ? ' · in vendita' : ''), x.att ? fmtE(x.att.canone) : '', ...(filtri.incompleti ? [x.manca.join(', ')] : [])]),
           })}><Printer size={16} strokeWidth={1.5} />Stampa</button>
           <button className="btn btn-primary" onClick={() => ctx.loc.nuovo('immobile')}><Plus size={16} strokeWidth={1.5} />Nuovo immobile</button>
         </div>
@@ -217,7 +218,7 @@ export function LocImmobili({ ctx }: { ctx: Ctx }) {
           {comuni.map(c => <option key={c}>{c}</option>)}
         </select>
         <div className="seg">
-          {([['', 'Tutti'], ['locato', 'Locati'], ['sfitto', 'Sfitti']] as [FiltriImmobili['loc'], string][]).map(([k, label]) => (
+          {([['', 'Tutti'], ['locato', 'Locati'], ['sfitto', 'Sfitti'], ['vendita', 'In vendita']] as [FiltriImmobili['loc'], string][]).map(([k, label]) => (
             <button key={k} className={filtri.loc === k ? 'on' : ''} onClick={() => setFiltri({ ...filtri, loc: k })}>{label}</button>
           ))}
         </div>
@@ -233,7 +234,7 @@ export function LocImmobili({ ctx }: { ctx: Ctx }) {
             {th('loc', 'Locazione')}
             {th('canone', 'Canone', true)}
           </div>
-          {righe.map(({ m, att, prop, inq, manca }) => (
+          {righe.map(({ m, att, vend, prop, inq, manca }) => (
             <div key={m.id} className="trow click" style={griglia} onClick={() => ctx.loc.apri('immobile', m.id)}>
               <div className="stack">
                 <span className="ellipsis" style={{ fontWeight: 500 }}>{indirizzoImmobile(m)}{m.nome && <NomeImmobile nome={m.nome} />}</span>
@@ -253,6 +254,7 @@ export function LocImmobili({ ctx }: { ctx: Ctx }) {
                 ) : (
                   <span className="pill" style={{ color: 'var(--warning)', background: 'var(--warning-bg)' }}>Sfitto</span>
                 )}
+                {vend && <span className="pill" style={{ color: 'var(--info)', background: 'var(--info-bg)', marginLeft: att ? 0 : 6, marginTop: att ? 4 : 0, display: 'inline-block' }}>In vendita</span>}
               </span>
               <span className="r">{att ? fmtE(att.canone) : '—'}</span>
               {filtri.incompleti && <RigaMancanze xs={manca} />}

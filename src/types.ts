@@ -528,6 +528,12 @@ export interface Compravendita {
   /** Pratica di Pagamenti collegata (provvigioni e rimborsi); '' = nessuna. */
   praticaId: string;
   agente: string;
+  /**
+   * Immobile dell'archivio (lo stesso delle locazioni) da cui vengono i dati di `immobile`, che ne è
+   * una copia aggiornata a ogni modifica. '' = non collegato; assente = trattativa delle versioni
+   * precedenti alla 2.24, da collegare all'apertura.
+   */
+  immobileId?: string;
   immobile: ImmobileCv;
   parti: ParteCv[];
   prezzoRichiesto: number | null;

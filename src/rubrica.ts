@@ -9,6 +9,7 @@ export type Fonte =
   | { k: 'inquilino'; id: string }
   | { k: 'contatto'; id: string }
   | { k: 'cv'; cvId: string; parteId: string; ruolo: string }
+  | { k: 'visita'; cvId: string; visitaId: string }
   | { k: 'pratica'; praticaId: string; idx: number; ruolo: string };
 
 /** Campi che si possono modificare dalla rubrica. */
@@ -157,6 +158,11 @@ function occorrenze(d: AppData): Grezza[] {
     for (const p of c.parti) {
       if (p.nome.trim())
         out.push(grezza(p, '', { k: 'cv', cvId: c.id, parteId: p.id, ruolo: p.ruolo }, 2));
+    }
+    // chi ha visitato l'immobile (nome e telefono)
+    for (const v of c.visite) {
+      if (v.cliente.trim())
+        out.push(grezza({ nome: v.cliente, tipo: 'Persona fisica', doc: '', tel: v.tel, email: '', residenza: '' }, '', { k: 'visita', cvId: c.id, visitaId: v.id }, 1));
     }
   }
   for (const p of d.pratiche) {
@@ -325,7 +331,7 @@ const stessa = (a: Fonte, b: Fonte) => JSON.stringify(a) === JSON.stringify(b);
 
 /**
  * Scrive i dati della persona in tutte le schede in cui compare. Le pratiche ricevono solo il nome
- * (non hanno altri campi).
+ * (non hanno altri campi), le visite nome e telefono.
  */
 export function aggiornaPersona(d: AppData, fonti: Fonte[], x: DatiPersona): AppData {
   const ha = (f: Fonte) => fonti.some(g => stessa(f, g));
@@ -339,9 +345,17 @@ export function aggiornaPersona(d: AppData, fonti: Fonte[], x: DatiPersona): App
       inquilini: d.loc.inquilini.map(s => sogg(s, 'inquilino')),
     },
     contatti: (d.contatti || []).map(s => sogg(s, 'contatto')),
-    cv: d.cv.map(c => c.parti.some(p => ha({ k: 'cv', cvId: c.id, parteId: p.id, ruolo: p.ruolo }))
-      ? { ...c, parti: c.parti.map(p => ha({ k: 'cv', cvId: c.id, parteId: p.id, ruolo: p.ruolo }) ? pulito({ ...p, ...campi }) : p) }
-      : c),
+    cv: d.cv.map(c => {
+      const parte = (p: { id: string; ruolo: string }) => ha({ k: 'cv', cvId: c.id, parteId: p.id, ruolo: p.ruolo });
+      const visita = (v: { id: string }) => ha({ k: 'visita', cvId: c.id, visitaId: v.id });
+      if (!c.parti.some(parte) && !c.visite.some(visita))
+        return c;
+      return {
+        ...c,
+        parti: c.parti.map(p => parte(p) ? pulito({ ...p, ...campi }) : p),
+        visite: c.visite.map(v => visita(v) ? { ...v, cliente: campi.nome, tel: campi.tel || v.tel } : v),
+      };
+    }),
     pratiche: d.pratiche.map(p => p.parti.some((pt, idx) => ha({ k: 'pratica', praticaId: p.id, idx, ruolo: pt.ruolo }))
       ? { ...p, parti: p.parti.map((pt, idx) => ha({ k: 'pratica', praticaId: p.id, idx, ruolo: pt.ruolo }) ? { ...pt, nome: campi.nome } : pt) }
       : p),
@@ -371,6 +385,8 @@ export function ruoliPersona(p: Persona): string[] {
       (p.categorie.length ? p.categorie : ['Altro']).forEach(c => r.add(c));
     else if (f.k === 'cv')
       r.add(f.ruolo === 'venditore' ? 'Venditore' : 'Acquirente');
+    else if (f.k === 'visita')
+      r.add('Cliente (visite)');
     else
       r.add(f.ruolo.charAt(0).toUpperCase() + f.ruolo.slice(1));
   }
@@ -434,11 +450,11 @@ export function partitaIvaValida(pi: string): boolean {
 }
 
 /**
- * Dati mancanti o da controllare. Le persone che compaiono solo nelle pratiche dei pagamenti non si
- * controllano: lì si salva soltanto il nominativo. Le società possono avere P. IVA o codice fiscale numerico.
+ * Dati mancanti o da controllare. Le persone che compaiono solo nelle pratiche dei pagamenti o tra
+ * le visite non si controllano: lì si salvano soltanto nominativo (e telefono). Le società possono avere P. IVA o codice fiscale numerico.
  */
 export function mancanze(p: Persona): Mancanza[] {
-  if (!p.fonti.some(f => f.k !== 'pratica'))
+  if (!p.fonti.some(f => f.k !== 'pratica' && f.k !== 'visita'))
     return [];
   const out: Mancanza[] = [];
   const doc = chiaveDoc(p.doc) || p.doc.trim().toUpperCase().replace(/\s+/g, '');

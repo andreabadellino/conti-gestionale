@@ -107,7 +107,7 @@ export function nextRifCv(cv: Compravendita[]) {
 export function nuovaCompravendita(cfg: CompravenditeCfg, all: Compravendita[], today: string, extra: Partial<Compravendita> = {}): Compravendita {
   const f0 = cfg.fasi[0]?.key || 'incarico';
   return {
-    id: uid(), rif: nextRifCv(all), praticaId: '', agente: '', immobile: { ...immobileVuoto(), tipologia: cfg.tipologie[0] || '' },
+    id: uid(), rif: nextRifCv(all), praticaId: '', agente: '', immobileId: '', immobile: { ...immobileVuoto(), tipologia: cfg.tipologie[0] || '' },
     parti: [nuovaParte('venditore')], prezzoRichiesto: null, prezzoTrattato: null, provvigioneVenditore: null, provvigioneAcquirente: null,
     fase: f0, date: { [f0]: today }, stato: 'attiva', motivo: '',
     incarico: { scadenza: addDays(today, 180), esclusiva: true }, compromesso: { data: '', caparra: null, acconti: null, rogitoEntro: '', registratoIl: '' }, rogito: { data: '', ora: '', notaio: '' },
@@ -124,6 +124,7 @@ export function normalizzaCv(x: Grezzo): Compravendita {
   const v = immobileVuoto();
   return {
     id: str(x.id) || uid(), rif: str(x.rif), praticaId: str(x.praticaId), agente: str(x.agente),
+    ...(typeof x.immobileId === 'string' ? { immobileId: x.immobileId } : {}),
     immobile: { ...v, ...Object.fromEntries(Object.entries(im).filter(([k, val]) => k in v && typeof val === 'string')), mq: numN(im.mq), rc: numN(im.rc) },
     parti: arr(x.parti, p => ({ id: str(p.id) || uid(), ruolo: p.ruolo === 'acquirente' ? 'acquirente' : 'venditore', nome: str(p.nome), tipo: p.tipo === 'Società' ? 'Società' : 'Persona fisica', doc: str(p.doc), residenza: str(p.residenza), quota: numN(p.quota), ...normalizzaContatti(p) })),
     prezzoRichiesto: numN(x.prezzoRichiesto), prezzoTrattato: numN(x.prezzoTrattato),
