@@ -1,6 +1,7 @@
 // Locazioni · moduli di inserimento e modifica (contratto, immobile, proprietario, inquilino, adempimento).
 // I moduli formano una pila: da un modulo se ne può aprire un altro ("Nuovo proprietario" dal modulo dell'immobile…);
 // salvando quello in cima, il nuovo elemento viene selezionato nel campo del modulo sottostante.
+import { bloccoDestinazione, destinazioneDi } from '../cvImmobili';
 import { useEffect, useState } from 'react';
 import type { InputHTMLAttributes, ReactNode } from 'react';
 import { Plus, Trash, X } from 'lucide-react';
@@ -164,7 +165,9 @@ export function LocForms({ ctx, pila, setPila }: { ctx: Ctx; pila: FormLoc[]; se
       toast = s.nuovo ? `${s.kind === 'proprietario' ? 'Proprietario' : 'Inquilino'} aggiunto` : 'Anagrafica aggiornata';
     } else if (s.kind === 'immobile') {
       const imm: Immobile = normalizza.immobile({ ...s.bozza, indirizzo: val('indirizzo').trim(), comune: val('comune').trim() });
-      if (!imm.proprietari.length) return errore('Selezionare il proprietario.');
+      const dest = destinazioneDi(imm);
+      if (!dest.locazione && !dest.vendita) return errore('Scegliere se l\'immobile è per la locazione, per la vendita o per entrambe.');
+      if (!imm.proprietari.length && dest.locazione) return errore('Selezionare il proprietario.');
       const ids = imm.proprietari.map(q => q.id);
       if (new Set(ids).size !== ids.length) return errore('Lo stesso proprietario è indicato più volte.');
       if (imm.proprietari.length === 1) {
@@ -318,7 +321,7 @@ export function LocForms({ ctx, pila, setPila }: { ctx: Ctx; pila: FormLoc[]; se
     const totale = sommaQuote(righe);
     return (
       <div className="field">
-        {prop ? (righe.length > 1 ? 'Proprietari e quote *' : 'Proprietario *') : righe.length > 1 ? 'Inquilini (conduttori) *' : 'Inquilino *'}
+        {prop ? `${righe.length > 1 ? 'Proprietari e quote' : 'Proprietario'}${destinazioneDi(bozza as unknown as Immobile).locazione ? ' *' : ' (facoltativo: per la vendita bastano i venditori della trattativa)'}` : righe.length > 1 ? 'Inquilini (conduttori) *' : 'Inquilino *'}
         {righe.map((x, i) => (
           <div key={i} className="lf-intest">
             <div style={{ flex: 1, minWidth: 0 }}>
@@ -380,7 +383,23 @@ export function LocForms({ ctx, pila, setPila }: { ctx: Ctx; pila: FormLoc[]; se
     const cambiaPert = (i: number, patch: Partial<Pertinenza>) => aggiorna({ pertinenze: pertinenze.map((p, j) => (j === i ? { ...p, ...patch } : p)) });
     const utenze: Utenza[] = b.utenze || [];
     const cambiaUt = (i: number, patch: Partial<Utenza>) => aggiorna({ utenze: utenze.map((u, j) => (j === i ? { ...u, ...patch } : u)) });
+    const dest = destinazioneDi(b);
     corpo = <>
+      <div className="field">
+        Sezioni
+        <div style={{ display: 'flex', gap: 20, flexWrap: 'wrap' }}>
+          {([['locazione', 'Locazione'], ['vendita', 'Vendita']] as const).map(([k, label]) => {
+            const blocco = dest[k] ? bloccoDestinazione(data, b, k) : '';
+            return (
+              <label key={k} className="pe-check" style={{ margin: 0 }} title={blocco || undefined}>
+                <input type="checkbox" checked={dest[k]} disabled={!!blocco} onChange={e => aggiorna({ destinazione: { ...dest, [k]: e.target.checked } })} />
+                {label}
+              </label>
+            );
+          })}
+        </div>
+        <span className="note">{[dest.locazione && !dest.vendita ? 'Compare solo in Locazioni.' : !dest.locazione && dest.vendita ? 'Compare solo in Compravendite.' : dest.locazione ? 'Compare in Locazioni e in Compravendite.' : '', bloccoDestinazione(data, b, 'locazione') && dest.locazione ? 'Locazione resta finché c\'è un contratto attivo.' : '', bloccoDestinazione(data, b, 'vendita') && dest.vendita ? 'Vendita resta finché c\'è una trattativa in corso.' : ''].filter(Boolean).join(' ')} Tutti gli immobili sono nella sezione Immobili.</span>
+      </div>
       {intestatari('proprietari')}
       <label className="field">
         Nome dell'immobile

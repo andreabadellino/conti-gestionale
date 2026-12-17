@@ -2,12 +2,13 @@
 // con la scheda di ciascuna e la modifica dei contatti propagata a tutte le schede collegate.
 import { useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
-import { ArrowLeft, Pencil, Plus, Printer, Search } from 'lucide-react';
+import { ArrowLeft, Handshake, Pencil, Plus, Printer, Search } from 'lucide-react';
 import type { Ctx } from '../App';
 import type { TipoSoggetto } from '../types';
 import { fmtD } from '../logic';
 import { etichettaImmobile, haInquilino, haProprietario } from '../locazioni';
-import { MANCANZE, aggiornaPersona, chiavePersona, dividiNome, etichettaMancanza, mancanze, nominativo, rubrica, ruoliPersona } from '../rubrica';
+import { MANCANZE, aggiornaPersona, chiavePersona, daRubrica, dividiNome, etichettaMancanza, mancanze, nominativo, rubrica, ruoliPersona } from '../rubrica';
+import { nuovaParte } from '../compravendite';
 import { DatiScheda } from './LocScheda';
 import { Recapiti } from './Anagrafica';
 import { PostaPersona } from './Posta';
@@ -53,7 +54,7 @@ export function Rubrica({ ctx, sel, setSel }: { ctx: Ctx; sel: string | null; se
       return false;
     if (filtro === 'altro' && (!p.fonti.some(f => f.k === 'contatto') || (cat && !p.categorie.includes(cat))))
       return false;
-    if (filtro === 'cv' && !p.fonti.some(f => f.k === 'cv'))
+    if (filtro === 'cv' && !p.fonti.some(f => f.k === 'cv' || f.k === 'visita'))
       return false;
     if (filtro === 'pratiche' && !p.fonti.some(f => f.k === 'pratica'))
       return false;
@@ -157,7 +158,7 @@ function collegamenti(ctx: Ctx, p: Persona) {
       for (const c of L.contratti.filter(c => haInquilino(c, f.id)))
         contratti.add(c.id);
     }
-    else if (f.k === 'cv')
+    else if (f.k === 'cv' || f.k === 'visita')
       cvIds.add(f.cvId);
     else if (f.k === 'pratica')
       pratiche.add(f.praticaId);
@@ -168,7 +169,10 @@ function collegamenti(ctx: Ctx, p: Persona) {
     out.push({ id: 'c' + c.id, gruppo: 'Contratti di locazione', titolo: `${c.rif} · ${etichettaImmobile(m)}`, sotto: `${ruolo} · ${c.stato === 'attivo' ? `in corso fino al ${fmtD(c.scadenza)}` : 'cessato'}`, apri: () => ctx.loc.apri('contratto', c.id) });
   }
   for (const c of data.cv.filter(c => cvIds.has(c.id))) {
-    const ruoli = [...new Set(c.parti.filter(x => p.fonti.some(f => f.k === 'cv' && f.parteId === x.id)).map(x => x.ruolo === 'venditore' ? 'Venditore' : 'Acquirente'))];
+    const ruoli: string[] = [...new Set(c.parti.filter(x => p.fonti.some(f => f.k === 'cv' && f.parteId === x.id)).map(x => x.ruolo === 'venditore' ? 'Venditore' : 'Acquirente'))];
+    const visite = c.visite.filter(v => p.fonti.some(f => f.k === 'visita' && f.visitaId === v.id));
+    if (visite.length)
+      ruoli.push(visite.length === 1 ? `visita del ${fmtD(visite[0].data)}` : `${visite.length} visite`);
     out.push({ id: 'v' + c.id, gruppo: 'Compravendite', titolo: `${c.rif} · ${[c.immobile.indirizzo, c.immobile.civico].filter(Boolean).join(' ') || 'Immobile da indicare'}`, sotto: `${ruoli.join(', ')} · ${c.stato === 'attiva' ? 'in corso' : c.stato}`, apri: () => ctx.cv.apri(c.id) });
   }
   for (const pr of data.pratiche.filter(x => pratiche.has(x.id))) {
@@ -234,6 +238,12 @@ function SchedaPersona({ ctx, p, indietro, setSel }: { ctx: Ctx; p: Persona; ind
     <div className="view g24">
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
         <button className="link" onClick={indietro} style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}><ArrowLeft size={15} strokeWidth={1.5} />Rubrica</button>
+        {p.nome.trim() && (
+          <button className="btn btn-secondary sm pg-btn" title="Nuova compravendita con questa persona come venditore"
+            onClick={() => ctx.cv.nuova({ parti: [nuovaParte('venditore', daRubrica(p, nuovaParte('venditore')))] })}>
+            <Handshake size={15} strokeWidth={1.5} />Nuova vendita
+          </button>
+        )}
       </div>
       <div className="stack" style={{ gap: 0 }}>
         <span className="eyebrow">{ruoliPersona(p).join(' · ')}</span>
@@ -276,7 +286,7 @@ function SchedaPersona({ ctx, p, indietro, setSel }: { ctx: Ctx; p: Persona; ind
           <CampiPersona f={f} setF={setF} conNote={conNote} />
           <div style={{ display: 'flex', gap: 12, alignItems: 'center', justifyContent: 'flex-end' }}>
             <span className="small muted" style={{ marginRight: 'auto' }}>
-              {schede > 1 ? `Le modifiche vengono scritte in tutte le ${schede} schede in cui compare${p.fonti.some(x => x.k === 'pratica') ? ' (nelle pratiche solo il nominativo)' : ''}.` : 'Le modifiche vengono scritte nella scheda di origine.'}
+              {schede > 1 ? `Le modifiche vengono scritte in tutte le ${schede} schede in cui compare${p.fonti.some(x => x.k === 'pratica') ? ' (nelle pratiche solo il nominativo)' : p.fonti.some(x => x.k === 'visita') ? ' (nelle visite solo nominativo e telefono)' : ''}.` : 'Le modifiche vengono scritte nella scheda di origine.'}
             </span>
             <button className="btn btn-secondary" onClick={() => setF(null)}>Annulla</button>
             <button className="btn btn-primary" onClick={salva}>Salva</button>

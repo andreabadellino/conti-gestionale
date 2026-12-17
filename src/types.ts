@@ -297,8 +297,14 @@ export interface Immobile {
   amministratoreId: string;
   /** Utenze dell'immobile (luce, gas, acqua…) con i codici per volture e letture. */
   utenze: Utenza[];
+  /**
+   * Sezioni in cui compare: Locazioni, Compravendite o entrambe (archivio unico in Immobili).
+   * Assente = immobile delle versioni precedenti alla 2.25, da ricavare da contratti e trattative.
+   */
+  destinazione?: Destinazione;
   note: string;
 }
+export interface Destinazione { locazione: boolean; vendita: boolean }
 export type StatoAdempimento = 'da_fare' | 'in_corso' | 'completato';
 export interface Adempimento {
   id: string;
@@ -528,6 +534,12 @@ export interface Compravendita {
   /** Pratica di Pagamenti collegata (provvigioni e rimborsi); '' = nessuna. */
   praticaId: string;
   agente: string;
+  /**
+   * Immobile dell'archivio (lo stesso delle locazioni) da cui vengono i dati di `immobile`, che ne è
+   * una copia aggiornata a ogni modifica. '' = non collegato; assente = trattativa delle versioni
+   * precedenti alla 2.24, da collegare all'apertura.
+   */
+  immobileId?: string;
   immobile: ImmobileCv;
   parti: ParteCv[];
   prezzoRichiesto: number | null;

@@ -2,8 +2,9 @@
 import { useState, type ReactNode } from 'react';
 import { Plus, Trash, X } from 'lucide-react';
 import type { Ctx } from '../App';
-import type { Compravendita, ImmobileCv, ParteCv } from '../types';
-import { CATEGORIE_CATASTALI } from '../locazioni';
+import type { Compravendita, Immobile, ImmobileCv, ParteCv } from '../types';
+import { CATEGORIE_CATASTALI, elencoNomi, indirizzoConNome, proprietariDi } from '../locazioni';
+import { immobileCvDa, immobiliCandidati, venditoriDa } from '../cvImmobili';
 import { nuovaParte, provvigioneProposta } from '../compravendite';
 import { Num } from './ProgettoEditor';
 import { Cerca } from './Cerca';
@@ -49,6 +50,27 @@ export function CvEditor({ ctx, iniziale, nuovo, chiudi }: { ctx: Ctx; iniziale:
   const pratiche = [...data.pratiche].sort((a, b) => (a.tipo === 'Compravendita' ? 0 : 1) - (b.tipo === 'Compravendita' ? 0 : 1) || b.rif.localeCompare(a.rif));
   const comuni = [...new Set([...data.cv.map(x => x.immobile.comune), ...data.loc.immobili.map(i => i.comune)].filter(Boolean))].sort().map(v => ({ value: v, label: v }));
   const provvigione: number | null = provvigioneProposta(c, cfg);
+  const immobili = data.loc.immobili;
+  const collegato = immobili.find(m => m.id === c.immobileId);
+  // immobili dell'archivio con gli stessi dati, finché la trattativa non è collegata
+  const simili = collegato ? [] : immobiliCandidati(immobili, c.immobile);
+  const opzImmobili = [...immobili]
+    .sort((a, b) => a.comune.localeCompare(b.comune, 'it') || a.indirizzo.localeCompare(b.indirizzo, 'it') || a.civico.localeCompare(b.civico, 'it', { numeric: true }))
+    .map(m => ({
+      value: m.id, label: indirizzoConNome(m),
+      sub: [m.comune, m.tipologia, m.sub ? `sub. ${m.sub}` : '', elencoNomi(proprietariDi(data.loc, m).map(x => x.s), '')].filter(Boolean).join(' · '),
+    }));
+  /** Collega la trattativa a un immobile dell'archivio: ne copia i dati e, se mancano, propone i proprietari come venditori. */
+  const scegliImmobile = (m: Immobile | undefined) => setC(x => {
+    if (!m)
+      return { ...x, immobileId: '' };
+    const haVenditori = x.parti.some(p => p.ruolo === 'venditore' && p.nome.trim());
+    const venditori = haVenditori ? [] : venditoriDa(data, m);
+    return {
+      ...x, immobileId: m.id, immobile: immobileCvDa(m),
+      parti: venditori.length ? [...venditori, ...x.parti.filter(p => p.ruolo !== 'venditore')] : x.parti,
+    };
+  });
 
   const salva = () => {
     if (!c.immobile.indirizzo.trim()) {
@@ -109,6 +131,26 @@ export function CvEditor({ ctx, iniziale, nuovo, chiudi }: { ctx: Ctx; iniziale:
         <div className="pe-body">
           {errore && <span className="err">{errore}</span>}
           <Sezione titolo="Immobile">
+            <div className="field">
+              {'Immobile dell\'archivio'}
+              <Cerca
+                ariaLabel="Immobile dell'archivio" value={collegato ? collegato.id : ''} options={opzImmobili}
+                vuoto="Nuovo immobile: si aggiunge all'archivio salvando" placeholder="Cerca per via, comune o proprietario"
+                onChange={(id: string) => scegliImmobile(immobili.find(m => m.id === id))}
+              />
+              {collegato
+                ? <span className="note">{'Gli stessi dati della scheda immobile (anche per le locazioni): le modifiche fatte qui valgono anche lì.'}</span>
+                : simili.length > 0
+                  ? (
+                    <span className="note" style={{ color: 'var(--warning)' }}>
+                      {simili.length === 1 ? 'Nell\'archivio c\'è già un immobile con questi dati: ' : 'Nell\'archivio ci sono già immobili con questi dati: '}
+                      {simili.map((m, i) => (
+                        <span key={m.id}>{i > 0 && ', '}<button className="link" onClick={() => scegliImmobile(m)}>{`usa ${indirizzoConNome(m)}${m.sub ? ` (sub. ${m.sub})` : ''}`}</button></span>
+                      ))}
+                    </span>
+                  )
+                  : <span className="note">{'Salvando, l\'immobile viene aggiunto all\'archivio Immobili, dove lo ritrovi anche per le locazioni.'}</span>}
+            </div>
             <div className="pe-g4">
               <Campo label="Via / indirizzo *" span={2}>{testo(c.immobile.indirizzo, indirizzo => setImmobile({ indirizzo }), 'es. Via Vittorio Emanuele')}</Campo>
               <Campo label="Civico">{testo(c.immobile.civico, civico => setImmobile({ civico }))}</Campo>
