@@ -345,7 +345,11 @@ function immobile(x: Grezzo): Immobile {
       descrizione: str(u.descrizione), codice: str(u.codice), fornitore: str(u.fornitore), note: str(u.note),
     }))
     : [];
-  return { ...base, id: str(x.id) || uid(), proprietari: quote(x), mq: numN(x.mq), rc: numN(x.rc), pertinenze, utenze };
+  const d = x.destinazione && typeof x.destinazione === 'object' ? x.destinazione : null;
+  return {
+    ...base, id: str(x.id) || uid(), proprietari: quote(x), mq: numN(x.mq), rc: numN(x.rc), pertinenze, utenze,
+    ...(d ? { destinazione: { locazione: d.locazione === true, vendita: d.vendita === true } } : {}),
+  };
 }
 const STATI_AD: StatoAdempimento[] = ['da_fare', 'in_corso', 'completato'];
 function adempimento(x: Grezzo): Adempimento {

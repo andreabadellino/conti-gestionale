@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { normalizzaDati } from '../src/api';
 import { normalizza, normalizzaLoc } from '../src/locazioni';
 import { cvCfgDefault, normalizzaCv, nuovaCompravendita } from '../src/compravendite';
-import { collegaImmobiliCv, immobiliCandidati, inVendita, salvaCvConImmobile, sincronizzaImmobiliCv, venditoriDa } from '../src/cvImmobili';
+import { allineaDestinazioni, allineaImmobili, bloccoDestinazione, collegaImmobiliCv, destinazioneDi, immobiliCandidati, inVendita, salvaCvConImmobile, sincronizzaImmobiliCv, venditoriDa } from '../src/cvImmobili';
+import { mancanzeImmobile } from '../src/completezza';
 import { aggiornaPersona, mancanze, rubrica, ruoliPersona } from '../src/rubrica';
 import type { AppData, Compravendita } from '../src/types';
 
@@ -105,6 +106,32 @@ describe('visite nella rubrica', () => {
     expect(mancanze(p)).toEqual([]);
     const y = aggiornaPersona(x, p.fonti, { tipo: 'Persona fisica', nome: 'Ferrero Davide', cognome: 'Ferrero', nomeProprio: 'Davide', doc: '', telefoni: ['347 7654321'], emails: [''], residenza: '', note: '' });
     expect(y.cv[0].visite[0]).toMatchObject({ cliente: 'Ferrero Davide', tel: '347 7654321' });
+  });
+});
+
+describe('destinazione degli immobili', () => {
+  it('si ricava da contratti e trattative per gli immobili già in archivio', () => {
+    const d0 = archivio([cvVecchia('1', { indirizzo: 'Via Roma', civico: '3', comune: 'Bra' })]);
+    const d = allineaImmobili(collegaImmobiliCv(d0, OGGI).data);
+    expect(destinazioneDi(d.loc.immobili.find(m => m.id === 'm1')!)).toEqual({ locazione: false, vendita: true });
+    expect(destinazioneDi(d.loc.immobili.find(m => m.id === 'm2')!)).toEqual({ locazione: true, vendita: false });
+    // un immobile solo in vendita senza proprietari non è «da completare»
+    expect(mancanzeImmobile({ ...d.loc.immobili.find(m => m.id === 'm1')!, proprietari: [] })).not.toContain('manca proprietario');
+    expect(allineaDestinazioni(d)).toBe(d);
+  });
+
+  it('un contratto attivo aggiunge «Locazione», una trattativa in corso «Vendita», e non si possono togliere', () => {
+    const d0 = archivio();
+    const conDest = { ...d0, loc: { ...d0.loc, immobili: d0.loc.immobili.map(m => ({ ...m, destinazione: { locazione: false, vendita: false } })) } };
+    const c = { ...nuovaCompravendita(conDest.cvCfg, [], OGGI), immobileId: 'm2' };
+    const contratto = normalizza.contratto({ id: 'k1', immobileId: 'm3', inquilini: ['i1'], inizio: '2026-01-01', scadenza: '2030-01-01', stato: 'attivo' });
+    const d = allineaDestinazioni({ ...conDest, cv: [c], loc: { ...conDest.loc, contratti: [contratto] } });
+    expect(d.loc.immobili.find(m => m.id === 'm2')!.destinazione).toEqual({ locazione: false, vendita: true });
+    expect(d.loc.immobili.find(m => m.id === 'm3')!.destinazione).toEqual({ locazione: true, vendita: false });
+    expect(d.loc.immobili.find(m => m.id === 'm1')!.destinazione).toEqual({ locazione: false, vendita: false });
+    expect(bloccoDestinazione(d, { id: 'm2' }, 'vendita')).toMatch(/trattativa/);
+    expect(bloccoDestinazione(d, { id: 'm3' }, 'locazione')).toMatch(/contratto/);
+    expect(bloccoDestinazione(d, { id: 'm1' }, 'locazione')).toBe('');
   });
 });
 

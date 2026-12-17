@@ -1,6 +1,7 @@
-import { collegaImmobiliCv, salvaCvConImmobile, sincronizzaImmobiliCv } from './cvImmobili';
+import { CvImmobili } from './views/CvImmobili';
+import { allineaImmobili, collegaImmobiliCv, inLocazione, perVendita, salvaCvConImmobile } from './cvImmobili';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { BookUser, Briefcase, Calculator, Search, CalendarDays, Handshake, Sparkles, ChevronDown, ChevronRight, FileText, FileUp, FolderOpen, KeyRound, LayoutGrid, Folder, Plus, Settings, SquareCheckBig, Zap } from 'lucide-react';
+import { BookUser, Briefcase, Building2, Calculator, Search, CalendarDays, Handshake, Sparkles, ChevronDown, ChevronRight, FileText, FileUp, FolderOpen, KeyRound, LayoutGrid, Folder, Plus, Settings, SquareCheckBig, Zap } from 'lucide-react';
 import { api, isDesktop } from './api';
 import { days, fmtD, fmtE, praticheAnno, statoVoce, todayISO } from './logic';
 import { addDays, dd, nuovaAttivita as creaAttivitaScad } from './scad';
@@ -13,7 +14,7 @@ import { morosita } from './incassi';
 import { LocIncassi } from './views/LocIncassi';
 import { LocReport } from './views/LocReport';
 import { AvvisoAvvio, avvisoDaMostrare } from './views/AvvisoAvvio';
-import { aggiungiProvvigioni, etichettaCv, impostaFase, indiceFase, labelFase, nuovaCompravendita, seedCompravendite, vociProvvigione } from './compravendite';
+import { aggiungiProvvigioni, etichettaCv, impostaFase, indiceFase, labelFase, nuovaCompravendita, scadenzeCv, seedCompravendite, vociProvvigione } from './compravendite';
 import type { AppData, Attivita, Compravendita, Contratto, Progetto, Soggetto } from './types';
 import type { Ctx, View } from './ctx';
 import { Dashboard } from './views/Dashboard';
@@ -33,7 +34,7 @@ import { MenuNuovo } from './views/MenuNuovo';
 import { calcoloVuoto, precompila, type StatoCalcolo } from './views/LocCalcolatrice';
 import { acqDaCv, Calcolatrice, prelDaCv, ravDaAdempimento, statoCalcVuoto, type StatoCalc } from './views/Calcolatrice';
 import { LocIstat } from './views/LocIstat';
-import { CvScheda, CvTrattative } from './views/Compravendite';
+import { CvScadenze, CvScheda, CvTrattative } from './views/Compravendite';
 import { CvEditor } from './views/CvEditor';
 import { CvDocumento } from './views/CvDocumento';
 import { AssistenteView, useAssistente } from './views/Assistente';
@@ -103,6 +104,7 @@ export default function App() {
   const [calcolo, setCalcolo] = useState<StatoCalc>(() => statoCalcVuoto(todayISO()));
   const [importaN, setImportaN] = useState(0);
   const [locSel, setLocSel] = useState<{ kind: KindLoc; id: string } | null>(null);
+  const [listaImm, setListaImm] = useState<View>('loc-immobili');
   const [cvSel, setCvSel] = useState<string | null>(null);
   const [personaSel, setPersonaSel] = useState<string | null>(null);
   const [cercaAperta, setCercaAperta] = useState(false);
@@ -123,7 +125,7 @@ export default function App() {
       const { loc, modifiche } = allineaLocazioni(rest.loc, rest.locCfg, todayISO());
       // trattative delle versioni precedenti alla 2.24: collegamento all'archivio Immobili
       const coll = collegaImmobiliCv(modifiche ? { ...rest, loc } : rest, todayISO());
-      const d = sincronizzaImmobiliCv(coll.data);
+      const d = allineaImmobili(coll.data);
       dataRef.current = d;
       setData(d);
       setDbPath(dbPath);
@@ -155,7 +157,7 @@ export default function App() {
 
   /** Sostituisce l'archivio e lo salva subito. */
   const commit = useCallback((d0: AppData, msg?: string) => {
-    const d = sincronizzaImmobiliCv(d0);
+    const d = allineaImmobili(d0);
     dataRef.current = d;
     setData(d);
     setModal(null);
@@ -165,7 +167,7 @@ export default function App() {
   /** Modifica l'archivio; con `differito` il salvataggio aspetta la fine della digitazione. */
   const mutate = useCallback((fn: (d: AppData) => AppData, opts: { toast?: string; differito?: boolean } = {}) => {
     if (!dataRef.current) return;
-    const d = sincronizzaImmobiliCv(fn(dataRef.current));
+    const d = allineaImmobili(fn(dataRef.current));
     dataRef.current = d;
     setData(d);
     if (opts.differito) {
@@ -321,6 +323,7 @@ export default function App() {
     },
     cerca: () => setCercaAperta(true),
     mostraAggiornamento: setAggiornamento,
+    listaImmobili: listaImm,
     vaiA: v => {
       if (v === 'rubrica') setPersonaSel(null);
       go(v);
@@ -400,7 +403,16 @@ export default function App() {
       compromesso: id => { setCalcolo(s => ({ ...s, tab: 'compromesso', prel: prelDaCv(ctx, s.prel, id) })); go('calcolatrice'); },
     },
     loc: {
-      apri: (kind, id) => { setLocSel({ kind, id }); go('loc-scheda'); },
+      apri: (kind, id, da) => {
+        if (kind === 'immobile')
+          {
+          const m = data.loc.immobili.find(x => x.id === id);
+          const solo = m && !inLocazione(m) ? 'cv-immobili' : 'loc-immobili';
+          setListaImm(da || (['immobili', 'loc-immobili', 'cv-immobili'].includes(view) ? view : view === 'loc-scheda' && locSel?.kind === 'immobile' ? listaImm : view.startsWith('cv-') && m && perVendita(m) ? 'cv-immobili' : solo));
+        }
+        setLocSel({ kind, id });
+        go('loc-scheda');
+      },
       nuovo: (kind, extra = {}) => {
         const f = apriForm(data, kind, undefined, extra, today);
         if (f) setFormLoc([f]);
@@ -528,6 +540,7 @@ export default function App() {
   const nIstat = proposteIstat(L, data.locCfg, today).length;
   const nMorosi = morosita(L, today).length;
   const cvAttive = data.cv.filter(c => c.stato === 'attiva').length;
+  const cvScadute = scadenzeCv(data.cv, data.cvCfg, today).filter(s => s.data < today).length;
   const cvCorrente = data.cv.find(c => c.id === cvSel);
   const schedaLoc = effView === 'loc-scheda' ? locSel?.kind : undefined;
   const attivitaAperta = data.attivita.find(a => a.id === attSel);
@@ -583,6 +596,7 @@ export default function App() {
           {navBtn('home', <LayoutGrid {...ic} />, 'Dashboard', effView === 'home')}
           {navBtn('calendario', <CalendarDays {...ic} />, 'Calendario', effView === 'calendario')}
           {navBtn('rubrica', <BookUser {...ic} />, 'Rubrica', effView === 'rubrica')}
+          {navBtn('immobili', <Building2 {...ic} />, 'Immobili', effView === 'immobili' || (schedaLoc === 'immobile' && listaImm === 'immobili'))}
           {navBtn('calcolatrice', <Calculator {...ic} />, 'Calcolatrice', effView === 'calcolatrice')}
           {isDesktop && navBtn('assistente', <Sparkles {...ic} />, 'Assistente AI', effView === 'assistente', chat.inCorso && effView !== 'assistente' ? <span className="nav-count">…</span> : null)}
         </div>
@@ -595,15 +609,17 @@ export default function App() {
               {navBtn('att-lista', null, 'Liste', effView === 'att-lista', aperte.length ? <span className="nav-count">{aperte.length}</span> : null, true)}
               {navBtn('att-kanban', null, 'Board', effView === 'att-kanban', null, true)}
             </>)}
-          {gruppo('cv', <Handshake {...ic} />, 'Compravendite', 'cv-trattative', ['cv-trattative', 'cv-scheda', 'cv-documento'],
+          {gruppo('cv', <Handshake {...ic} />, 'Compravendite', 'cv-trattative', ['cv-trattative', 'cv-scheda', 'cv-documento', 'cv-immobili', 'cv-scadenze'],
             cvAttive ? <span className="nav-count">{cvAttive}</span> : null, () => ctx.cv.nuova(), 'Nuova compravendita', <>
               {navBtn('cv-trattative', null, 'Trattative', effView === 'cv-trattative' || effView === 'cv-scheda' || effView === 'cv-documento', cvAttive ? <span className="nav-count">{cvAttive}</span> : null, true)}
+              {navBtn('cv-immobili', null, 'Immobili in vendita', effView === 'cv-immobili' || (schedaLoc === 'immobile' && listaImm === 'cv-immobili'), null, true)}
+              {navBtn('cv-scadenze', null, 'Scadenze', effView === 'cv-scadenze', cvScadute ? <span className="nav-badge">{cvScadute}</span> : null, true)}
             </>)}
           {gruppo('loc', <KeyRound {...ic} />, 'Locazioni', 'loc-adempimenti', ['loc-adempimenti', 'loc-contratti', 'loc-immobili', 'loc-anagrafiche', 'loc-scheda', 'loc-documento', 'loc-importa', 'loc-importa-cartella', 'loc-istat', 'loc-incassi', 'loc-report'],
             adScaduti > 0 ? <span className="nav-badge">{adScaduti}</span> : null, () => ctx.loc.nuovo('contratto'), 'Nuovo contratto', <>
               {navBtn('loc-adempimenti', null, 'Adempimenti', effView === 'loc-adempimenti', adScaduti > 0 ? <span className="nav-badge">{adScaduti}</span> : null, true)}
               {navBtn('loc-contratti', null, 'Contratti', effView === 'loc-contratti' || effView === 'loc-documento' || effView === 'loc-importa' || effView === 'loc-importa-cartella' || schedaLoc === 'contratto', L.contratti.length ? <span className="nav-count">{L.contratti.filter(c => c.stato === 'attivo').length}</span> : null, true)}
-              {navBtn('loc-immobili', null, 'Immobili', effView === 'loc-immobili' || schedaLoc === 'immobile', null, true)}
+              {navBtn('loc-immobili', null, 'Immobili', effView === 'loc-immobili' || (schedaLoc === 'immobile' && listaImm === 'loc-immobili'), null, true)}
               {navBtn('loc-anagrafiche', null, 'Anagrafiche', effView === 'loc-anagrafiche' || schedaLoc === 'proprietario' || schedaLoc === 'inquilino', null, true)}
               {navBtn('loc-incassi', null, 'Incassi canoni', effView === 'loc-incassi', nMorosi ? <span className="nav-badge">{nMorosi}</span> : null, true)}
               {navBtn('loc-istat', null, 'Adeguamento ISTAT', effView === 'loc-istat', nIstat ? <span className="nav-count">{nIstat}</span> : null, true)}
@@ -649,6 +665,9 @@ export default function App() {
           {effView === 'cv-documento' && cvCorrente && <CvDocumento key={cvCorrente.id + (cvDoc || '')} ctx={ctx} c={cvCorrente} modelloId={cvDoc} />}
           {effView === 'loc-contratti' && <LocContratti ctx={ctx} />}
           {effView === 'loc-immobili' && <LocImmobili ctx={ctx} />}
+          {effView === 'immobili' && <LocImmobili ctx={ctx} ambito="tutti" />}
+          {effView === 'cv-immobili' && <CvImmobili ctx={ctx} />}
+          {effView === 'cv-scadenze' && <CvScadenze ctx={ctx} />}
           {effView === 'loc-anagrafiche' && <LocAnagrafiche ctx={ctx} />}
           {effView === 'rubrica' && <Rubrica ctx={ctx} sel={personaSel} setSel={setPersonaSel} />}
           {effView === 'loc-importa' && <LocImporta key={importaN} ctx={ctx} />}

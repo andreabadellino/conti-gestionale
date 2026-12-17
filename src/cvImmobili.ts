@@ -3,7 +3,7 @@
 import { nuovoImmobile } from './locazioni';
 import { nuovaParte } from './compravendite';
 import { chiaveNome } from './rubrica';
-import type { AppData, Compravendita, Immobile, ImmobileCv, ParteCv } from './types';
+import type { AppData, Compravendita, Destinazione, Immobile, ImmobileCv, ParteCv } from './types';
 
 const CAMPI = ['indirizzo', 'civico', 'comune', 'tipologia', 'piano', 'mq', 'vani', 'classe', 'categoria', 'rc', 'foglio', 'particella', 'sub'] as const;
 
@@ -141,3 +141,44 @@ export function venditoriDa(d: AppData, m: Immobile): ParteCv[] {
     return nuovaParte('venditore', { ...dati, quota: m.proprietari.length > 1 ? q.quota : null });
   }).filter((p): p is ParteCv => !!p);
 }
+
+// ---------- Destinazione: locazione, vendita o entrambe ----------
+
+/** Sezioni dell'immobile (per quelli delle versioni precedenti: solo locazione, finché non si allineano). */
+export const destinazioneDi = (m: Immobile): Destinazione => m.destinazione || { locazione: true, vendita: false };
+export const inLocazione = (m: Immobile) => destinazioneDi(m).locazione;
+export const perVendita = (m: Immobile) => destinazioneDi(m).vendita;
+
+/** Perché una destinazione non si può togliere ('' = si può). */
+export function bloccoDestinazione(d: AppData, m: Pick<Immobile, 'id'>, k: keyof Destinazione): string {
+  if (k === 'locazione' && d.loc.contratti.some(c => c.immobileId === m.id && c.stato === 'attivo'))
+    return 'C\'è un contratto di locazione attivo.';
+  if (k === 'vendita' && d.cv.some(c => c.immobileId === m.id && c.stato === 'attiva'))
+    return 'C\'è una trattativa di vendita in corso.';
+  return '';
+}
+
+/**
+ * Destinazioni coerenti con contratti e trattative: un contratto attivo vuole «Locazione», una
+ * trattativa in corso «Vendita». Gli immobili delle versioni precedenti (senza destinazione) la
+ * ricavano dalla loro storia: vendita se hanno trattative, locazione se hanno contratti o nessuna trattativa.
+ */
+export function allineaDestinazioni(d: AppData): AppData {
+  let cambiato = false;
+  const immobili = d.loc.immobili.map(m => {
+    const contratti = d.loc.contratti.filter(c => c.immobileId === m.id);
+    const trattative = d.cv.filter(c => c.immobileId === m.id);
+    const prima = m.destinazione;
+    const dest: Destinazione = prima
+      ? { locazione: prima.locazione || contratti.some(c => c.stato === 'attivo'), vendita: prima.vendita || trattative.some(c => c.stato === 'attiva') }
+      : { locazione: contratti.length > 0 || !trattative.length, vendita: trattative.length > 0 };
+    if (prima && prima.locazione === dest.locazione && prima.vendita === dest.vendita)
+      return m;
+    cambiato = true;
+    return { ...m, destinazione: dest };
+  });
+  return cambiato ? { ...d, loc: { ...d.loc, immobili } } : d;
+}
+
+/** Allineamenti da fare a ogni modifica dell'archivio. */
+export const allineaImmobili = (d: AppData) => allineaDestinazioni(sincronizzaImmobiliCv(d));

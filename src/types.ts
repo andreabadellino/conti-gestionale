@@ -297,8 +297,14 @@ export interface Immobile {
   amministratoreId: string;
   /** Utenze dell'immobile (luce, gas, acqua…) con i codici per volture e letture. */
   utenze: Utenza[];
+  /**
+   * Sezioni in cui compare: Locazioni, Compravendite o entrambe (archivio unico in Immobili).
+   * Assente = immobile delle versioni precedenti alla 2.25, da ricavare da contratti e trattative.
+   */
+  destinazione?: Destinazione;
   note: string;
 }
+export interface Destinazione { locazione: boolean; vendita: boolean }
 export type StatoAdempimento = 'da_fare' | 'in_corso' | 'completato';
 export interface Adempimento {
   id: string;

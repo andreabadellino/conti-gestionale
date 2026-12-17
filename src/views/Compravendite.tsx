@@ -825,3 +825,54 @@ function Proposte({ ctx, c }: { ctx: Ctx; c: Compravendita }) {
     </div>
   );
 }
+
+// ---------- Scadenze ----------
+
+/** Compravendite · Scadenze: tutte le scadenze delle trattative in corso, dalla più vicina. */
+export function CvScadenze({ ctx }: { ctx: Ctx }) {
+  const { data, today } = ctx;
+  const [tipo, setTipo] = usePersistente<string>('filtro-cv-scadenze', '');
+  const tutte = scadenzeCv(data.cv, data.cvCfg, today);
+  const scadenze = tutte.filter(s => !tipo || s.tipo === tipo);
+  const gruppi: [string, ScadenzaCv[]][] = [
+    ['Scadute', scadenze.filter(s => days(today, s.data) < 0)],
+    ['Entro 30 giorni', scadenze.filter(s => days(today, s.data) >= 0 && days(today, s.data) <= 30)],
+    ['Più avanti', scadenze.filter(s => days(today, s.data) > 30)],
+  ];
+  const tipi = [...new Set(tutte.map(s => s.tipo))];
+  const griglia = { gridTemplateColumns: '110px 130px minmax(0,1.6fr) minmax(0,1.4fr)' };
+  return (
+    <div className="view g24">
+      <header className="page-head">
+        <div className="page-title">
+          <span className="eyebrow">{'Compravendite · scadenze'}</span>
+          <h1 className="h1">{'Scadenze'}</h1>
+          <span style={{ fontSize: 15, color: 'var(--ink-500)' }}>{`${tutte.length} scadenze delle trattative in corso · ${gruppi[0][1].length} scadute`}</span>
+        </div>
+      </header>
+      <div className="seg" style={{ alignSelf: 'flex-start', flexWrap: 'wrap' }}>
+        <button className={!tipo ? 'on' : ''} onClick={() => setTipo('')}>{'Tutte'}</button>
+        {tipi.map(t => <button key={t} className={tipo === t ? 'on' : ''} onClick={() => setTipo(t)}>{TIPO_SCADENZA[t] || t}</button>)}
+      </div>
+      {gruppi.filter(([, xs]) => xs.length).map(([titolo, xs]) => (
+        <section key={titolo} className="section">
+          <div className="section-head"><h2 className="h2">{titolo}</h2></div>
+          <div className="card">
+            {xs.map((s, i) => {
+              const gg = days(today, s.data);
+              return (
+                <div key={`${s.c.id}-${s.tipo}-${i}`} className="trow click" style={griglia} onClick={() => ctx.cv.apri(s.c.id)}>
+                  <span className="mono" style={{ fontSize: 12 }}>{fmtD(s.data)}</span>
+                  <span className="small" style={{ color: coloreGiorni(gg), fontWeight: 500 }}>{traGiorni(gg)}</span>
+                  <span>{s.titolo}</span>
+                  <span className="small ellipsis"><span className="mono">{s.c.rif}</span>{' · '}{etichettaCv(s.c)}</span>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      ))}
+      {!scadenze.length && <div className="card"><div className="empty">{'Nessuna scadenza per le trattative in corso.'}</div></div>}
+    </div>
+  );
+}
