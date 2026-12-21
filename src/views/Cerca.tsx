@@ -10,6 +10,8 @@ export interface OpzioneCerca {
   sub?: string;
   /** Intestazione del gruppo: le opzioni consecutive dello stesso gruppo stanno sotto un'unica intestazione. */
   gruppo?: string;
+  /** Mostrata solo quando si scrive qualcosa nella ricerca (elenchi lunghi di proposte). */
+  soloCercando?: boolean;
 }
 
 /** Testo senza accenti e in minuscolo, per la ricerca. */
@@ -56,7 +58,7 @@ export function Cerca({ value, options, onChange, placeholder = 'Seleziona…', 
     return (parole.length ? options.filter(o => {
       const t = normale(`${o.label} ${o.sub || ''} ${o.gruppo || ''}`);
       return parole.every(p => t.includes(p));
-    }) : options).slice(0, MAX);
+    }) : options.filter(o => !o.soloCercando)).slice(0, MAX);
   }, [q, options]);
   const esiste = options.some(o => normale(o.label) === normale(q.trim()));
   const voci: Voce[] = [

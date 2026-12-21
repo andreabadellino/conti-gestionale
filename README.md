@@ -38,6 +38,21 @@ I file recuperati e il bundle decompilato restano in `recuperato/` come riferime
 - Gli stessi campi (Tipo, Cognome/Nome/Codice fiscale oppure Nominativo/P. IVA, più telefoni e più email, residenza o sede) sono nei moduli di proprietari, inquilini e parti delle compravendite. I suggerimenti della rubrica compaiono scrivendo il cognome (o il nominativo della società) e scegliendo una persona si copiano cognome, nome, codice fiscale, tutti i telefoni e le email e la residenza.
 - Dati esistenti: i numeri o gli indirizzi scritti nella stessa casella («335 1111111 / 0172 412345», «a@x.it; b@y.it») diventano recapiti separati all'apertura dell'archivio; per i nominativi già in archivio cognome e nome vengono proposti dividendo il nominativo (l'ultima parola è il nome) e salvati alla prima modifica della scheda.
 
+### 2.17.2
+- Rubrica: se lo stesso codice fiscale (o P. IVA) compare in schede con nomi diversi, di solito un codice copiato per errore, la scheda della persona lo segnala in rosso con i nomi coinvolti. Finché non si corregge il codice nella scheda sbagliata, la modifica unica dalla Rubrica e le spunte dei ruoli sono bloccate, così i dati di una persona non finiscono nella scheda dell'altra. Il caso compare anche in «Da completare» («codice fiscale usato per nomi diversi»).
+- Quando la spunta Inquilino non si può togliere, il messaggio indica anche con quale nome la persona compare nel contratto, se è diverso.
+
+### 2.17.1
+- Rubrica: quando una spunta Proprietario o Inquilino non si può togliere, il motivo resta scritto sotto le spunte e indica gli immobili o i contratti (compresi quelli cessati) in cui la persona compare ancora; la conferma «verrà tolta dalla rubrica» compare solo se il ruolo si può davvero togliere.
+
+### 2.17.0
+- **Ruoli nella scheda della Rubrica**: nella scheda di ogni persona ci sono le spunte **Proprietario**, **Inquilino** e **Altro**. Spuntare Proprietario o Inquilino crea la scheda nelle anagrafiche delle locazioni con gli stessi dati (così chi era stato inserito come inquilino diventa proprietario con un clic); togliere la spunta toglie la scheda, ma solo se non è usata in un immobile o in un contratto.
+- **Contatti «Altro» con sottocategorie**: tecnici, notai, fornitori, potenziali acquirenti e qualsiasi altro contatto si inseriscono dalla Rubrica con **Nuovo contatto**, scegliendo una o più sottocategorie. Le sottocategorie si modificano in **Impostazioni › Rubrica**.
+- Rubrica: filtri **Proprietari**, **Inquilini** e **Altro** (con i conteggi per sottocategoria); la ricerca della Rubrica e la ricerca globale (Ctrl+K) trovano anche per sottocategoria (es. «notaio»).
+
+### 2.16.1
+- **Proprietari e inquilini dalla Rubrica**: nei campi Proprietario (immobile) e Inquilino (contratto), scrivendo un nome compaiono anche le persone già presenti in Rubrica con un altro ruolo, sotto «Dalla rubrica: crea la scheda» (per esempio chi era stato inserito come inquilino e invece è proprietario). Sceglierle apre la scheda del nuovo proprietario o inquilino già compilata con cognome, nome, codice fiscale, recapiti e residenza: basta «Crea e seleziona».
+
 ### 2.16.0
 - **Posta nella Rubrica**: collegando Gmail e la PEC (Impostazioni › Posta), nella scheda di ogni persona compaiono le mail scambiate con i suoi indirizzi, ricevute e inviate, le più recenti in alto. Si apre la mail con il testo e gli allegati (Apri / Salva) e, per Gmail, «Apri in Gmail». Per la PEC si mostra il messaggio originale contenuto nella busta e il mittente vero; le ricevute di accettazione e consegna non compaiono.
 - Sola lettura: il programma non invia, non cancella, non sposta e non segna come lette le mail, e non ne conserva copia. Le password restano sul computer, cifrate con la protezione di Windows, e non finiscono nei backup. Gmail richiede una «password per le app». Per sicurezza i file eseguibili allegati non si aprono dal programma (si possono solo salvare).

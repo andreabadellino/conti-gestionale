@@ -9,7 +9,8 @@ import { normalizzaProgCfg, normalizzaProgetto, progCfgDefault } from '../src/pr
 import { cvCfgDefault, normalizzaCv, normalizzaCvCfg } from '../src/compravendite';
 import { normalizzaParametri, parametriDefault } from '../src/calcoli/parametri';
 import { locCfgDefault, locVuote, normalizzaLoc, normalizzaLocCfg } from '../src/locazioni';
-import type { AppData, Attivita, Compravendita, Locazioni, Parte, Pratica, Prio, Progetto, SottoAttivita, StatoAttivita, TipoPratica, Voce } from '../src/types';
+import { normalizzaContatto, normalizzaRubricaCfg, rubricaCfgDefault } from '../src/contatti';
+import type { AppData, Attivita, Compravendita, Contatto, Locazioni, Parte, Pratica, Prio, Progetto, SottoAttivita, StatoAttivita, TipoPratica, Voce } from '../src/types';
 const SCHEMA_VERSION = '1';
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS meta (chiave TEXT PRIMARY KEY, valore TEXT NOT NULL);
@@ -50,6 +51,8 @@ CREATE TABLE IF NOT EXISTS progetti (id TEXT PRIMARY KEY, ordine INTEGER NOT NUL
 -- Locazioni: proprietari, inquilini, immobili, contratti (con adempimenti e storico)
 CREATE TABLE IF NOT EXISTS compravendite (id TEXT PRIMARY KEY, ordine INTEGER NOT NULL, dati TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS locazioni (tipo TEXT NOT NULL, id TEXT NOT NULL, ordine INTEGER NOT NULL, dati TEXT NOT NULL, PRIMARY KEY (tipo, id));
+-- Rubrica: contatti con ruolo «Altro» (tecnici, notai, fornitori…)
+CREATE TABLE IF NOT EXISTS contatti (id TEXT PRIMARY KEY, ordine INTEGER NOT NULL, dati TEXT NOT NULL);
 `;
 let SQL: SqlJsStatic | null = null;
 export async function loadSqlJs(): Promise<SqlJsStatic> {
@@ -201,12 +204,24 @@ export function readAll(db: Database): AppData {
       fisco = normalizzaParametri(JSON.parse(String(fc.valore)));
   }
   catch { /* valori predefiniti */ }
-  return { fisco, cv, cvCfg, pratiche, progetti, config, preferenze, attivita, scad, progCfg, loc, locCfg };
+  // Contatti della rubrica (tabella assente negli archivi precedenti alla 2.17)
+  let contatti: Contatto[] = [];
+  let rubricaCfg = rubricaCfgDefault();
+  try {
+    contatti = rows(db, 'SELECT dati FROM contatti ORDER BY ordine').map(r => normalizzaContatto(JSON.parse(String(r.dati))));
+    const rc = rows(db, "SELECT valore FROM preferenze WHERE chiave = 'rubrica'")[0];
+    if (rc)
+      rubricaCfg = normalizzaRubricaCfg(JSON.parse(String(rc.valore)));
+  }
+  catch { /* archivio senza contatti */ }
+  return { fisco, cv, cvCfg, pratiche, progetti, config, preferenze, attivita, scad, progCfg, loc, locCfg, contatti, rubricaCfg };
 }
 export function writeAll(db: Database, data: AppData) {
   db.run('BEGIN');
   try {
-    ['voci', 'parti', 'pratiche', 'agenti', 'modalita', 'voci_config', 'preferenze', 'sottoattivita', 'attivita', 'progetti', 'locazioni', 'compravendite'].forEach(t => db.run(`DELETE FROM ${t}`));
+    ['voci', 'parti', 'pratiche', 'agenti', 'modalita', 'voci_config', 'preferenze', 'sottoattivita', 'attivita', 'progetti', 'locazioni', 'compravendite', 'contatti'].forEach(t => db.run(`DELETE FROM ${t}`));
+    (data.contatti || []).forEach((c, i) => db.run('INSERT INTO contatti VALUES (?,?,?)', [c.id, i, JSON.stringify(c)]));
+    db.run('INSERT INTO preferenze VALUES (?,?)', ['rubrica', JSON.stringify(normalizzaRubricaCfg(data.rubricaCfg))]);
     (data.cv || []).forEach((c, i) => db.run('INSERT INTO compravendite VALUES (?,?,?)', [c.id, i, JSON.stringify(c)]));
     db.run('INSERT INTO preferenze VALUES (?,?)', ['compravendite', JSON.stringify(normalizzaCvCfg(data.cvCfg))]);
     (data.progetti || []).forEach((p, i) => db.run('INSERT INTO progetti VALUES (?,?,?)', [p.id, i, JSON.stringify(p)]));
@@ -323,7 +338,7 @@ export class Store {
       this.persist();
     this.db.run('INSERT OR REPLACE INTO meta VALUES (?,?)', ['schema_version', SCHEMA_VERSION]);
     if (!exists) {
-      writeAll(this.db, { fisco: parametriDefault(), cv: [], cvCfg: cvCfgDefault(), pratiche: [], progetti: [], config: defConfig(), preferenze: { ...PREF_DEFAULT }, attivita: [], scad: scadDefault(), progCfg: progCfgDefault(), loc: locVuote(), locCfg: locCfgDefault() });
+      writeAll(this.db, { fisco: parametriDefault(), cv: [], cvCfg: cvCfgDefault(), pratiche: [], progetti: [], config: defConfig(), preferenze: { ...PREF_DEFAULT }, attivita: [], scad: scadDefault(), progCfg: progCfgDefault(), loc: locVuote(), locCfg: locCfgDefault(), contatti: [], rubricaCfg: rubricaCfgDefault() });
       this.persist();
     }
   }

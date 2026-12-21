@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { normalizzaContatto } from '../src/contatti';
 import { createRequire } from 'node:module';
 import { days, fmtD, fmtE, fmtE2, numIt, parseImporto, statoVoce, todayISO, defConfig, PREF_DEFAULT } from '../src/logic';
 import { nuovaAttivita, scadDefault, seedAttivita } from '../src/scad';
@@ -23,6 +24,7 @@ const dati = (): AppData => {
   return {
     cv: seedCompravendite(TODAY), cvCfg: cvCfgDefault(), pratiche, progetti: seedProgetti(), config: defConfig(), preferenze: PREF_DEFAULT,
     attivita: seedAttivita(pratiche, TODAY), scad: scadDefault(), progCfg: progCfgDefault(), loc: seedLocazioni(TODAY), locCfg: locCfgDefault(), fisco: parametriDefault(),
+    contatti: [normalizzaContatto({ id: 'k1', nome: 'Gallo Piero', tel: '333 9999999', categorie: ['Notaio'] })], rubricaCfg: { categorie: ['Notaio', 'Geometra'] },
   };
 };
 const contratto = (x: Partial<Contratto> = {}): Contratto => normalizza.contratto({
