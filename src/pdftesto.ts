@@ -22,6 +22,8 @@ export interface DocumentoLetto {
 }
 
 const RE_IMMAGINE = /\.(png|jpe?g|tiff?|bmp|webp)$/i;
+/** Documenti Word, letti nel processo principale. */
+export const RE_WORD = /\.docx?$/i;
 
 /** PNG della pagina; una scansione orizzontale (due pagine affiancate) viene divisa a metà. */
 async function immaginiPng(canvas: HTMLCanvasElement): Promise<Uint8Array[]> {
@@ -61,12 +63,15 @@ function grigi(canvas: HTMLCanvasElement): void {
 }
 
 /**
- * Legge un PDF o un'immagine: il testo digitale delle pagine quando c'è, altrimenti la pagina
+ * Legge un PDF, un documento Word o un'immagine: il testo digitale delle pagine quando c'è, altrimenti la pagina
  * renderizzata a 300 dpi passa all'OCR. `avanzamento` riceve il messaggio di stato.
  */
 export async function leggiDocumento(nome: string, dati: Uint8Array, avanzamento: (msg: string) => void): Promise<DocumentoLetto> {
   const pagine: PaginaLetta[] = [];
-  if (RE_IMMAGINE.test(nome)) {
+  if (RE_WORD.test(nome)) {
+    avanzamento(`${nome}: lettura del documento Word…`);
+    pagine.push({ testo: await api.testoWord(dati), ocr: false, confidenza: null });
+  } else if (RE_IMMAGINE.test(nome)) {
     const bmp = await createImageBitmap(new Blob([dati as BlobPart]));
     const canvas = document.createElement('canvas');
     canvas.width = bmp.width;

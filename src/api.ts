@@ -27,6 +27,10 @@ export interface EsitoControllo { versione: string; nuovo: Aggiornamento | null;
 export type EsitoJson = null | { error: string } | { json: unknown };
 /** PDF scelto dall'utente. */
 export interface PdfScelto { nome: string; percorso: string; dati: Uint8Array }
+/** File di una cartella scelta per l'importazione in massa (`rel` con «/» come separatore). */
+export interface FileCartella { percorso: string; rel: string; nome: string; dimensione: number }
+/** Cartella scelta con i suoi file (anche nelle sottocartelle). */
+export interface CartellaScelta { radice: string; nome: string; files: FileCartella[] }
 /** File da copiare tra gli allegati: dal percorso sul disco oppure dai dati. */
 export interface FileAllegato { nome: string; percorso?: string; dati?: Uint8Array }
 /** Allegato salvato nella cartella dati (percorso relativo). */
@@ -83,6 +87,12 @@ export interface Api {
   apriFile: (percorso: string) => Promise<string>;
   scegliPdf: () => Promise<PdfScelto[]>;
   ocr: (img: Uint8Array) => Promise<{ testo: string; confidenza: number }>;
+  /** Testo di un documento Word (.docx o .doc). */
+  testoWord: (dati: Uint8Array) => Promise<string>;
+  /** Sceglie una cartella e ne elenca i file (null se annullato). */
+  scegliCartella: () => Promise<CartellaScelta | null>;
+  /** Contenuto di un file della cartella scelta. */
+  leggiFileCartella: (percorso: string) => Promise<Uint8Array>;
   salvaAllegati: (contrattoId: string, files: FileAllegato[]) => Promise<AllegatoSalvato[]>;
   apriAllegato: (file: string) => Promise<string>;
   eliminaAllegato: (file: string) => Promise<boolean>;
@@ -221,6 +231,15 @@ const browserApi: Api = {
   },
   async ocr() {
     return { testo: '', confidenza: 0 };
+  },
+  async testoWord() {
+    return '';
+  },
+  async scegliCartella() {
+    return null;
+  },
+  async leggiFileCartella() {
+    return new Uint8Array();
   },
   async salvaAllegati() {
     return [];
