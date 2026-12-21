@@ -1,4 +1,4 @@
-// Impostazioni: schede per Pagamenti, Scadenziario, Compravendite, Locazioni, Progetti, Parametri fiscali, Assistente AI e Dati.
+// Impostazioni: schede per Pagamenti, Scadenziario, Compravendite, Locazioni, Progetti, Parametri fiscali, Posta, Assistente AI e Dati.
 import { useEffect, useState } from 'react';
 import type { KeyboardEvent } from 'react';
 import { Plus, UserRound, Wallet } from 'lucide-react';
@@ -15,6 +15,7 @@ import { seedAttivita } from '../scad';
 import { seed } from '../seed';
 import type { AppData, Preferenze, TipoPratica } from '../types';
 import { ImpostazioniAssistente } from './Assistente';
+import { ImpostazioniPosta } from './Posta';
 import { ImpostazioniCompravendite } from './ImpostazioniCompravendite';
 import { ImpostazioniFisco } from './ImpostazioniFisco';
 import { ImpostazioniLocazioni } from './ImpostazioniLocazioni';
@@ -22,7 +23,7 @@ import { ImpostazioniProgetti, Riga } from './ImpostazioniProgetti';
 import { ImpostazioniScadenziario } from './ImpostazioniScadenziario';
 import { Num } from './ProgettoEditor';
 
-type TabImpostazioni = 'pratiche' | 'scadenziario' | 'compravendite' | 'locazioni' | 'progetti' | 'fisco' | 'ai' | 'dati';
+type TabImpostazioni = 'pratiche' | 'scadenziario' | 'compravendite' | 'locazioni' | 'progetti' | 'fisco' | 'posta' | 'ai' | 'dati';
 
 /** Voce in corso di rinomina (agente, modalità di pagamento o voce di addebito di un tipo di pratica). */
 type Rinomina =
@@ -146,6 +147,7 @@ export function Impostazioni({ ctx, dbPath, replaceData }: { ctx: Ctx; dbPath: s
     ['locazioni', 'Locazioni'],
     ['progetti', 'Progetti'],
     ['fisco', 'Parametri fiscali'],
+    ...(isDesktop ? [['posta', 'Posta'] as [TabImpostazioni, string]] : []),
     ...(isDesktop ? [['ai', 'Assistente AI'] as [TabImpostazioni, string]] : []),
     ['dati', 'Dati e backup'],
   ];
@@ -302,6 +304,7 @@ export function Impostazioni({ ctx, dbPath, replaceData }: { ctx: Ctx; dbPath: s
       {tab === 'locazioni' && <ImpostazioniLocazioni ctx={ctx} />}
       {tab === 'compravendite' && <ImpostazioniCompravendite ctx={ctx} />}
       {tab === 'fisco' && <ImpostazioniFisco ctx={ctx} />}
+      {tab === 'posta' && <ImpostazioniPosta ctx={ctx} />}
       {tab === 'ai' && <ImpostazioniAssistente ctx={ctx} />}
       {tab === 'dati' && (
         <section className="section">

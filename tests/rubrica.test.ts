@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { normalizzaDati } from '../src/api';
 import { normalizza, normalizzaLoc } from '../src/locazioni';
 import { normalizzaCv } from '../src/compravendite';
-import { aggiornaPersona, cambiaTipo, chiaveDoc, chiaveNome, chiavePersona, cognomeNome, daRubrica, dividiNome, pulisciAnagrafica, rubrica, separaEmail, separaTelefoni, suggerisci, unisciTelefoni } from '../src/rubrica';
+import { aggiornaPersona, cambiaTipo, codiceFiscaleValido, mancanze, partitaIvaValida, chiaveDoc, chiaveNome, chiavePersona, cognomeNome, daRubrica, dividiNome, pulisciAnagrafica, rubrica, separaEmail, separaTelefoni, suggerisci, unisciTelefoni } from '../src/rubrica';
 import { cercaTutto, punteggio } from '../src/ricerca';
 import type { AppData, Pratica } from '../src/types';
 
@@ -196,5 +196,28 @@ describe('anagrafiche nei moduli (2.15)', () => {
     const scheda = { nome: 'Ross', tipo: 'Persona fisica' as const, doc: '', tel: '', email: '', residenza: 'Alba' };
     const patch = daRubrica(rossi, scheda);
     expect(patch).toMatchObject({ nome: 'Rossi Mario', cognome: 'Rossi', nomeProprio: 'Mario', doc: CF_ROSSI, tel: '333 1111111', altriTel: ['0172 999999'], email: 'mario@example.com', altreEmail: ['m.rossi@lavoro.it'], residenza: 'Bra' });
+  });
+});
+
+describe('schede da completare', () => {
+  it('controlla codice fiscale e partita IVA', () => {
+    expect(codiceFiscaleValido('RSSMRA80A01H501U')).toBe(true);
+    expect(codiceFiscaleValido('rssmra80a01h501u')).toBe(true);
+    expect(codiceFiscaleValido('RSSMRA80A01H501X')).toBe(false);
+    expect(codiceFiscaleValido('RSSMRA80A01H50')).toBe(false);
+    expect(partitaIvaValida('12345678903')).toBe(true);
+    expect(partitaIvaValida('12345678901')).toBe(false);
+  });
+  it('elenca i dati mancanti, escluse le persone solo nelle pratiche', () => {
+    const d = archivio();
+    d.loc.proprietari[0].doc = 'RSSMRA80A01H501U';
+    d.loc.proprietari[0].residenza = 'Bra';
+    d.loc.proprietari[0].email = 'mario@example.com';
+    d.pratiche.push(pratica('2', ['Solo Pratica']));
+    const per = (nome: string) => mancanze(rubrica(d).find(p => p.nome === nome)!);
+    expect(per('Rossi Mario')).toEqual([]);
+    expect(per('Verdi Laura')).toEqual(['doc', 'tel', 'residenza']);
+    expect(per('Neri Paolo')).toEqual(['docErrato', 'tel', 'email']);
+    expect(per('Solo Pratica')).toEqual([]);
   });
 });

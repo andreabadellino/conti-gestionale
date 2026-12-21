@@ -51,6 +51,15 @@ contextBridge.exposeInMainWorld('api', {
       return () => ipcRenderer.removeListener('agg:progresso', h);
     },
   },
+  posta: {
+    stato: () => ipcRenderer.invoke('posta:stato'),
+    salva: (id: string, patch: Record<string, unknown>, password?: string | null) => ipcRenderer.invoke('posta:salva', id, patch, password),
+    prova: (id: string) => ipcRenderer.invoke('posta:prova', id),
+    cerca: (indirizzi: string[]) => ipcRenderer.invoke('posta:cerca', indirizzi),
+    apri: (id: string, cartella: string, uid: number) => ipcRenderer.invoke('posta:apri', id, cartella, uid),
+    allegato: (id: string, cartella: string, uid: number, idx: number, azione: 'apri' | 'salva') => ipcRenderer.invoke('posta:allegato', id, cartella, uid, idx, azione),
+    gmail: (messageId: string) => ipcRenderer.invoke('posta:gmail', messageId),
+  },
   backupAuto: {
     get: () => ipcRenderer.invoke('backupAuto:get'),
     set: (patch: Partial<BackupAuto>) => ipcRenderer.invoke('backupAuto:set', patch),
