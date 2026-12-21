@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import { rubrica, ruoliPersona } from '../rubrica';
 import type { ReactNode } from 'react';
-import { ArrowLeft, Calculator, CalendarPlus, FilePenLine, FilePlusCorner, FileText, Paperclip, Pencil, Plus, Printer, Receipt, Trash } from 'lucide-react';
+import { ArrowLeft, Calculator, CalendarPlus, FilePenLine, FilePlusCorner, FileText, Handshake, Paperclip, Pencil, Plus, Printer, Receipt, Trash } from 'lucide-react';
 import type { Ctx, View } from '../App';
 import type { Contratto, Soggetto } from '../types';
 import { days, fmtD, fmtE, fmtE2, numInput } from '../logic';
@@ -20,6 +20,8 @@ import { NomeImmobile } from './LocElenchi';
 import { FileRli } from './LocRli';
 import { amministratoreDi } from '../contatti';
 import type { Contatto } from '../types';
+import { immobileCvDa, inLocazione, perVendita, trattativeImmobile, venditoriDa } from '../cvImmobili';
+import { STATO_CV, labelFase, nomiParti, nuovaParte, prezzoCv } from '../compravendite';
 
 /** Amministratore di condominio con i recapiti e il collegamento alla rubrica. */
 function Amministratore({ ctx, c }: { ctx: Ctx; c: Contatto }) {
@@ -323,14 +325,22 @@ export function SchedaImmobile({ ctx, id }: { ctx: Ctx; id: string }) {
   const attivo = contratti.find(c => c.stato === 'attivo');
   const imu = imuImmobile(m, data.locCfg, attivo);
   const amm = amministratoreDi(data, m);
+  const vendite = trattativeImmobile(data, m.id);
+  const inVendita = vendite.find(c => c.stato === 'attiva');
 
   return (
     <div className="view g24">
       <div style={testataScheda}>
-        <TornaA ctx={ctx} label="Immobili" vista="loc-immobili" />
+        <TornaA ctx={ctx} label={ctx.listaImmobili === 'cv-immobili' ? 'Immobili in vendita' : 'Immobili'} vista={ctx.listaImmobili} />
         <AzioniScheda ctx={ctx} kind="immobile" id={m.id} extra={<>
           <button className="btn btn-secondary sm pg-btn" onClick={() => ctx.loc.calcola(m.id)}><Calculator size={15} strokeWidth={1.5} />Calcola imposte</button>
           {!attivo && <button className="btn btn-secondary sm pg-btn" onClick={() => ctx.loc.nuovo('contratto', { immobileId: m.id })}><FilePlusCorner size={15} strokeWidth={1.5} />Nuovo contratto</button>}
+          {!inVendita && (
+            <button className="btn btn-secondary sm pg-btn" onClick={() => {
+              const venditori = venditoriDa(data, m);
+              ctx.cv.nuova({ immobileId: m.id, immobile: immobileCvDa(m), parti: venditori.length ? venditori : [nuovaParte('venditore')] });
+            }}><Handshake size={15} strokeWidth={1.5} />Metti in vendita</button>
+          )}
         </>} />
       </div>
 
@@ -339,7 +349,10 @@ export function SchedaImmobile({ ctx, id }: { ctx: Ctx; id: string }) {
           <span className="eyebrow">{m.tipologia || 'Immobile'}{m.mq ? ` · mq ${m.mq}` : ''}</span>
           {attivo
             ? <span className="pill lg" style={{ color: 'var(--success)', background: 'var(--success-bg)' }}>Locato</span>
-            : <span className="pill lg" style={{ color: 'var(--warning)', background: 'var(--warning-bg)' }}>Sfitto</span>}
+            : inLocazione(m) && <span className="pill lg" style={{ color: 'var(--warning)', background: 'var(--warning-bg)' }}>Sfitto</span>}
+          {inVendita
+            ? <span className="pill lg" style={{ color: 'var(--info)', background: 'var(--info-bg)' }}>In vendita</span>
+            : perVendita(m) && <span className="pill lg" style={{ color: 'var(--ink-500)', background: 'var(--paper-100)' }}>Per la vendita</span>}
           {m.nome && <NomeImmobile nome={m.nome} />}
         </div>
         <h1 className="h1" style={{ margin: '8px 0 2px' }}>{indirizzoImmobile(m)}</h1>
@@ -380,7 +393,13 @@ export function SchedaImmobile({ ctx, id }: { ctx: Ctx; id: string }) {
                 <span className="small muted">{[s.doc, s.tel, s.email].filter(Boolean).join(' · ')}</span>
               </div>
             ))}
-            {!proprietari.length && '—'}
+            {!proprietari.length && (
+              <div className="stack" style={{ marginTop: 8 }}>
+                {vendite[0] && nomiParti(vendite[0], 'venditore', '')
+                  ? <><span>{nomiParti(vendite[0], 'venditore')}</span><span className="small muted">venditori della trattativa {vendite[0].rif}</span></>
+                  : <span>—</span>}
+              </div>
+            )}
           </section>
           <section className="card" style={{ padding: '18px 22px' }}>
             <span className="parte-ruolo">Utenze</span>
@@ -399,7 +418,7 @@ export function SchedaImmobile({ ctx, id }: { ctx: Ctx; id: string }) {
               {amm ? <Amministratore ctx={ctx} c={amm} /> : <button className="link" onClick={() => ctx.loc.modifica('immobile', m.id)}>Indica l'amministratore</button>}
             </div>
           </section>
-          <section className="card" style={{ padding: '18px 22px' }}>
+          {(inLocazione(m) || attivo) && <section className="card" style={{ padding: '18px 22px' }}>
             <span className="parte-ruolo">Contratto in essere</span>
             {attivo ? (
               <div className="stack" style={{ marginTop: 8, gap: 4 }}>
@@ -410,11 +429,28 @@ export function SchedaImmobile({ ctx, id }: { ctx: Ctx; id: string }) {
             ) : (
               <span className="note" style={{ display: 'block', marginTop: 8 }}>Immobile attualmente sfitto — nessun contratto attivo.</span>
             )}
-          </section>
+          </section>}
         </div>
       </div>
 
-      <section className="section">
+      {vendite.length > 0 && (
+        <section className="section">
+          <div className="section-head"><h2 className="h2">Compravendite</h2></div>
+          <div className="card">
+            {vendite.map(c => (
+              <div key={c.id} className="trow click" style={{ gridTemplateColumns: '90px minmax(0,1fr) minmax(0,1fr) 120px 160px' }} onClick={() => ctx.cv.apri(c.id)}>
+                <span className="mono" style={{ fontSize: 12 }}>{c.rif}</span>
+                <span style={{ fontWeight: 500 }}>{'Venditore '}{nomiParti(c, 'venditore')}</span>
+                <span className="small">{'Acquirente '}{nomiParti(c, 'acquirente')}</span>
+                <span className="r">{prezzoCv(c) != null ? fmtE(prezzoCv(c) as number) : '—'}</span>
+                <span className="small" style={{ color: STATO_CV[c.stato].color, fontWeight: 500 }}>{c.stato === 'attiva' ? labelFase(data.cvCfg, c.fase) : STATO_CV[c.stato].label}</span>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {(inLocazione(m) || contratti.length > 0) && <section className="section">
         <div className="section-head"><h2 className="h2">Storico contratti</h2></div>
         <div className="card">
           {contratti.map(c => (
@@ -428,7 +464,7 @@ export function SchedaImmobile({ ctx, id }: { ctx: Ctx; id: string }) {
           ))}
           {!contratti.length && <div className="empty">Nessun contratto per questo immobile.</div>}
         </div>
-      </section>
+      </section>}
     </div>
   );
 }

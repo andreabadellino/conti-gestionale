@@ -25,7 +25,8 @@ function datiImmobile(m: Pick<Immobile, 'indirizzo' | 'comune' | 'foglio' | 'par
 
 export function mancanzeImmobile(m: Immobile): string[] {
   const out = datiImmobile(m);
-  if (!m.proprietari.length)
+  // per gli immobili solo in vendita i proprietari sono i venditori della trattativa
+  if (!m.proprietari.length && (m.destinazione?.locazione ?? true))
     out.push('manca proprietario');
   return out;
 }

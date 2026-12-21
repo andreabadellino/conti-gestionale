@@ -12,7 +12,7 @@ export type View =
   | 'att-oggi' | 'att-prossimi' | 'att-riepilogo' | 'att-lista' | 'att-kanban' | 'prog-portafoglio' | 'prog-scheda'
   | 'calendario' | 'loc-adempimenti' | 'loc-contratti' | 'loc-immobili' | 'loc-anagrafiche' | 'loc-scheda'
   | 'calcolatrice' | 'loc-documento' | 'loc-importa' | 'loc-importa-cartella' | 'loc-istat' | 'loc-incassi' | 'loc-report' | 'assistente'
-  | 'cv-trattative' | 'cv-scheda' | 'cv-documento' | 'rubrica';
+  | 'cv-trattative' | 'cv-scheda' | 'cv-documento' | 'cv-immobili' | 'cv-scadenze' | 'immobili' | 'rubrica';
 
 export interface MutateOpts {
   /** Messaggio mostrato dopo il salvataggio. */
@@ -46,6 +46,8 @@ export interface Ctx {
   /** Apre la ricerca globale (Ctrl+K). */
   cerca: () => void;
   vaiA: (v: View) => void;
+  /** Elenco da cui è stata aperta la scheda dell'immobile (Immobili, Locazioni o Compravendite). */
+  listaImmobili: View;
   /** Stampa un elenco o un prospetto già preparato. */
   stampaElenco: (e: ElencoStampa) => void;
   progetti: {
@@ -73,7 +75,8 @@ export interface Ctx {
     compromesso: (id: string) => void;
   };
   loc: {
-    apri: (kind: KindLoc, id: string) => void;
+    /** `da`: elenco degli immobili da cui si apre la scheda (per tornarci). */
+    apri: (kind: KindLoc, id: string, da?: View) => void;
     nuovo: (kind: KindForm, extra?: Record<string, unknown>) => void;
     modifica: (kind: KindForm, id: string, contrattoId?: string) => void;
     elimina: (kind: KindLoc, id: string) => void;
