@@ -5,14 +5,14 @@ import { useEffect, useState } from 'react';
 import type { InputHTMLAttributes, ReactNode } from 'react';
 import { Plus, Trash, X } from 'lucide-react';
 import type { Ctx } from '../App';
-import type { Adempimento, AppData, Contratto, Immobile, QuotaProprieta, Soggetto } from '../types';
+import type { Adempimento, AppData, Contratto, Immobile, Pertinenza, QuotaProprieta, Soggetto } from '../types';
 import { TIPI_LOCAZIONE, aggiungiMesi as aggiungiMesiIso } from '../calcoli';
 import type { TipoLocazione } from '../calcoli';
 import { fmtD, fmtE2, todayISO, uid } from '../logic';
 import { addDays } from '../scad';
 import {
-  CATEGORIE_CATASTALI, STATO_AD, adempimentiIniziali, categoriaPerTipologia, contesto, elencoNomi, etichettaImmobile, fmtQuota,
-  impostaAdempimento, indirizzoImmobile, labelAdempimento, nextRifContratto, normalizza, nuovoAdempimento, nuovoImmobile, nuovoSoggetto,
+  CATEGORIE_CATASTALI, STATO_AD, adempimentiIniziali, categoriaPerTipologia, contesto, descrizionePerCategoria, elencoNomi, etichettaImmobile, fmtQuota,
+  impostaAdempimento, indirizzoImmobile, labelAdempimento, nextRifContratto, normalizza, nuovaPertinenza, nuovoAdempimento, nuovoImmobile, nuovoSoggetto,
   proprietariDi, quoteUguali, registroContratto, sommaQuote,
 } from '../locazioni';
 import { Cerca } from './Cerca';
@@ -355,6 +355,8 @@ export function LocForms({ ctx, pila, setPila }: { ctx: Ctx; pila: FormLoc[]; se
     largo = true;
     const b = s.bozza;
     const tipologie = conAttuale(locCfg.tipologieImmobile, val('tipologia'));
+    const pertinenze: Pertinenza[] = b.pertinenze || [];
+    const cambiaPert = (i: number, patch: Partial<Pertinenza>) => aggiorna({ pertinenze: pertinenze.map((p, j) => (j === i ? { ...p, ...patch } : p)) });
     corpo = <>
       {intestatari('proprietari')}
       <div className="lf-g3">
@@ -406,6 +408,38 @@ export function LocForms({ ctx, pila, setPila }: { ctx: Ctx; pila: FormLoc[]; se
         <label className="field">Particella{campo('particella')}</label>
         <label className="field">Subalterno{campo('sub')}</label>
       </div>
+      <div className="lf-sez">Pertinenze e altri subalterni</div>
+      {pertinenze.length > 0 && (
+        <div className="lf-pert">
+          <span className="lf-pert-h">Descrizione</span><span className="lf-pert-h">Categoria</span><span className="lf-pert-h">Rendita (€)</span>
+          <span className="lf-pert-h">Foglio</span><span className="lf-pert-h">Particella</span><span className="lf-pert-h">Sub</span><span />
+          {pertinenze.map((p, i) => (
+            <div key={p.id} style={{ display: 'contents' }}>
+              <input className="input" aria-label={`Descrizione pertinenza ${i + 1}`} value={p.descrizione} placeholder="es. Box auto" onChange={e => cambiaPert(i, { descrizione: e.target.value })} />
+              <select className="select" aria-label={`Categoria pertinenza ${i + 1}`} value={p.categoria} onChange={e => {
+                const categoria = e.target.value;
+                // la descrizione segue la categoria finché è quella proposta
+                const proposta = !p.descrizione || p.descrizione === descrizionePerCategoria(p.categoria);
+                cambiaPert(i, { categoria, ...(proposta ? { descrizione: descrizionePerCategoria(categoria) } : {}) });
+              }}>
+                <option value="">—</option>
+                {conAttuale(CATEGORIE_CATASTALI, p.categoria).map(x => <option key={x}>{x}</option>)}
+              </select>
+              <Num value={p.rc} opzionale onChange={rc => cambiaPert(i, { rc })} />
+              <input className="input" aria-label={`Foglio pertinenza ${i + 1}`} value={p.foglio} placeholder={val('foglio') || 'come immobile'} onChange={e => cambiaPert(i, { foglio: e.target.value })} />
+              <input className="input" aria-label={`Particella pertinenza ${i + 1}`} value={p.particella} placeholder={val('particella') || 'come immobile'} onChange={e => cambiaPert(i, { particella: e.target.value })} />
+              <input className="input" aria-label={`Subalterno pertinenza ${i + 1}`} value={p.sub} onChange={e => cambiaPert(i, { sub: e.target.value })} />
+              <button className="icon-btn" aria-label={`Togli pertinenza ${i + 1}`} title="Togli" onClick={() => aggiorna({ pertinenze: pertinenze.filter((_, j) => j !== i) })}><Trash size={15} strokeWidth={1.5} /></button>
+            </div>
+          ))}
+        </div>
+      )}
+      <div style={{ display: 'flex', gap: 14, alignItems: 'center', flexWrap: 'wrap' }}>
+        <button className="link" onClick={() => aggiorna({ pertinenze: [...pertinenze, nuovaPertinenza('C/6')] })}>{'+ box / posto auto'}</button>
+        <button className="link" onClick={() => aggiorna({ pertinenze: [...pertinenze, nuovaPertinenza('C/2')] })}>{'+ cantina'}</button>
+        <button className="link" onClick={() => aggiorna({ pertinenze: [...pertinenze, nuovaPertinenza('')] })}>{'+ altro subalterno'}</button>
+      </div>
+      <span className="note">{'Box, cantine e altri subalterni locati insieme all\'immobile: compaiono nei contratti e nel calcolo dell\'IMU. Foglio e particella vuoti = gli stessi dell\'immobile.'}</span>
       <label className="field">Note{campo('note')}</label>
     </>;
   } else if (s.kind === 'contratto') {

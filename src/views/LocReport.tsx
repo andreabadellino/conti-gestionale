@@ -9,7 +9,7 @@ import type { KindLoc } from './LocForm';
 import { Cerca } from './Cerca';
 
 const regime = (r: RigaAnnuale) => `${r.cedolare ? 'Cedolare secca' : 'Ordinario'}${r.concordato ? ' · concordato' : ''}`;
-const catasto = (r: RigaAnnuale) => [r.imm?.categoria, r.imm?.rc != null ? `rendita ${fmtE2(r.imm.rc)}` : '', [r.imm?.foglio && `Fg ${r.imm.foglio}`, r.imm?.particella && `Part. ${r.imm.particella}`, r.imm?.sub && `Sub ${r.imm.sub}`].filter(Boolean).join(' ')].filter(Boolean).join(' · ');
+const catasto = (r: RigaAnnuale) => [r.imm?.categoria, r.imm?.rc != null ? `rendita ${fmtE2(r.imm.rc)}` : '', [r.imm?.foglio && `Fg ${r.imm.foglio}`, r.imm?.particella && `Part. ${r.imm.particella}`, r.imm?.sub && `Sub ${r.imm.sub}`].filter(Boolean).join(' '), ...(r.imm?.pertinenze || []).map(p => `${p.descrizione || 'pertinenza'} ${[p.categoria, p.sub && `Sub ${p.sub}`, p.rc != null ? `rendita ${fmtE2(p.rc)}` : ''].filter(Boolean).join(' ')}`)].filter(Boolean).join(' · ');
 const NOTA_ANNUALE = 'Canoni di competenza calcolati dai contratti registrati nel programma (canone in vigore mese per mese, a giorni nei mesi parziali), in proporzione alla quota di proprietà. '
   + 'Per i contratti seguiti dall\'agenzia sono indicati anche i canoni incassati e non incassati. I canoni abitativi non percepiti si escludono dal reddito solo alle condizioni di legge '
   + '(ingiunzione di pagamento o convalida di sfratto). Documento di supporto per il commercialista: non è un calcolo delle imposte.';

@@ -3,8 +3,8 @@ import type { ReactNode } from 'react';
 import { Printer, RotateCcw } from 'lucide-react';
 import type { Ctx } from '../App';
 import { fmtE2 } from '../logic';
-import { aliquotaComune, registroContratto, categoriaPerTipologia, CATEGORIE_CATASTALI, contesto, elencoNomi, etichettaImmobile, fmtQuota, indirizzoImmobile, moltiplicatore, proprietariDi } from '../locazioni';
-import { calcolaImposte, DESCR_CATEGORIE, ripartisciImposte, type DatiCalcolo } from '../documenti';
+import { aliquotaComune, descrizionePerCategoria, registroContratto, categoriaPerTipologia, CATEGORIE_CATASTALI, contesto, elencoNomi, etichettaImmobile, fmtQuota, indirizzoImmobile, moltiplicatore, proprietariDi } from '../locazioni';
+import { calcolaImposte, DESCR_CATEGORIE, ripartisciImposte, type DatiCalcolo, type PertinenzaCalcolo } from '../documenti';
 import { Cerca } from './Cerca';
 import { Num } from './ProgettoEditor';
 
@@ -40,7 +40,10 @@ export function precompila(ctx: Ctx, stato: StatoCalcolo, immobileId: string, co
   const imm = loc.immobili.find(m => m.id === immobileId);
   let s: StatoCalcolo = { ...stato, immobileId, contrattoId: '' };
   if (imm) {
-    s = { ...s, rc: imm.rc ?? 0, comune: imm.comune, categoria: imm.categoria || categoriaPerTipologia(imm.tipologia) || s.categoria };
+    s = {
+      ...s, rc: imm.rc ?? 0, comune: imm.comune, categoria: imm.categoria || categoriaPerTipologia(imm.tipologia) || s.categoria,
+      pertinenze: imm.pertinenze.map(p => ({ descrizione: [p.descrizione || 'Pertinenza', p.sub && `sub ${p.sub}`].filter(Boolean).join(' '), categoria: p.categoria || 'C/6', rc: p.rc ?? 0 })),
+    };
     const c = loc.contratti.find(x => x.id === contrattoId) || loc.contratti.find(x => x.immobileId === imm.id && x.stato === 'attivo');
     const rg = c ? registroContratto(c, imm) : null;
     s.concordato = !!rg && rg.tipo === 'abitativo' && rg.concordato;
@@ -63,6 +66,8 @@ export function LocCalcolatrice({ ctx, stato, setStato }: { ctx: Ctx; stato: Sta
   const contratti = loc.contratti.filter(c => !s.immobileId || c.immobileId === s.immobileId);
   const molt = moltiplicatore(s.categoria) ?? 160;
   const proprietari = archivio ? proprietariDi(loc, imm) : [];
+  const pertinenze = s.pertinenze || [];
+  const cambiaPert = (i: number, patch: Partial<PertinenzaCalcolo>) => upd({ pertinenze: pertinenze.map((p, j) => (j === i ? { ...p, ...patch } : p)) });
   const ripartizione = proprietari.length > 1 ? ripartisciImposte(proprietari.map(p => ({ nome: p.s.nome, quota: p.quota })), s) : [];
 
   const seg = (on: boolean, label: string, onClick: () => void) => <button className={on ? 'on' : ''} onClick={onClick}>{label}</button>;
@@ -153,6 +158,19 @@ export function LocCalcolatrice({ ctx, stato, setStato }: { ctx: Ctx; stato: Sta
               </div>
               <label className="field">Aliquota IMU (‰)<Num value={s.aliquota} onChange={v => upd({ aliquota: v ?? 0 })} /></label>
             </div>
+            <div className="stack" style={{ gap: 8 }}>
+              {pertinenze.map((p, i) => (
+                <div key={i} className="calc-pert">
+                  <input className="input" aria-label={`Pertinenza ${i + 1}`} value={p.descrizione} placeholder="Pertinenza" onChange={e => cambiaPert(i, { descrizione: e.target.value })} />
+                  <select className="select" aria-label={`Categoria pertinenza ${i + 1}`} value={p.categoria} onChange={e => cambiaPert(i, { categoria: e.target.value })}>
+                    {CATEGORIE_CATASTALI.map(cat => <option key={cat} value={cat}>{cat} (×{moltiplicatore(cat)})</option>)}
+                  </select>
+                  <Num value={p.rc} onChange={v => cambiaPert(i, { rc: v ?? 0 })} />
+                  <button className="link muted" onClick={() => upd({ pertinenze: pertinenze.filter((_, j) => j !== i) })}>{'Togli'}</button>
+                </div>
+              ))}
+              <button className="link" style={{ alignSelf: 'flex-start' }} onClick={() => upd({ pertinenze: [...pertinenze, { descrizione: descrizionePerCategoria('C/6'), categoria: 'C/6', rc: 0 }] })}>{'+ pertinenza (box, cantina…)'}</button>
+            </div>
             <label className="check">
               <input type="checkbox" checked={!!s.concordato} onChange={e => {
                 const concordato = e.target.checked;
@@ -201,10 +219,15 @@ export function LocCalcolatrice({ ctx, stato, setStato }: { ctx: Ctx; stato: Sta
           </section>
           <section className="card calc-box">
             <h3 className="calc-h">Dettaglio IMU</h3>
-            {riga('Rendita catastale', euro(s.rc))}
-            {riga('Rivalutazione 5%', euro(s.rc * 1.05))}
-            {riga(`Moltiplicatore ${s.categoria}`, `× ${molt}`)}
-            {riga('Base imponibile', euro(r.base))}
+            {pertinenze.length ? <>
+              {r.unita.map((u, i) => riga(`${i ? u.descrizione || 'Pertinenza' : 'Immobile'} · ${u.categoria}: ${euro(u.rc)} × 1,05 × ${u.molt}`, euro(u.base)))}
+              {riga('Base imponibile totale', euro(r.base))}
+            </> : <>
+              {riga('Rendita catastale', euro(s.rc))}
+              {riga('Rivalutazione 5%', euro(s.rc * 1.05))}
+              {riga(`Moltiplicatore ${s.categoria}`, `× ${molt}`)}
+              {riga('Base imponibile', euro(r.base))}
+            </>}
             {s.concordato ? <>
               {riga(`Aliquota ${String(s.aliquota).replace('.', ',')}‰`, euro(r.imuPiena))}
               {riga('Riduzione canone concordato (−25%)', `− ${euro(r.riduzione)}`)}

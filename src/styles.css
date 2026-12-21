@@ -2906,6 +2906,33 @@ button {
   width: 100%;
 }
 
+.lf-pert {
+  grid-template-columns: minmax(0,1.6fr) 86px 104px minmax(0,.8fr) minmax(0,.8fr) minmax(0,.7fr) 32px;
+  align-items: center;
+  gap: 8px 10px;
+  display: grid;
+}
+
+.lf-pert .input,.lf-pert .select {
+  width: 100%;
+}
+
+.calc-pert {
+  grid-template-columns: minmax(0,1fr) 120px 110px auto;
+  align-items: center;
+  gap: 8px;
+  display: grid;
+}
+
+.calc-pert .input,.calc-pert .select {
+  width: 100%;
+}
+
+.lf-pert-h {
+  color: var(--ink-500);
+  font-size: 12px;
+}
+
 .lf-sez {
   letter-spacing: .14em;
   text-transform: uppercase;
