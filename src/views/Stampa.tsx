@@ -7,7 +7,7 @@ import { fmtD, fmtE, fmtE2 } from '../logic';
 import { cfgProgetti, daPagareSal, eur, eurC, imu, metriche, pct, portafoglio, statoMeta, testiRegime } from '../progetti';
 import {
   STATO_AD, catastoPertinenza, contesto, elencoNomi, etichettaImmobile, etichettaPertinenza, fmtQuota, haInquilino, haProprietario, imuImmobile, indirizzoImmobile, inquiliniDi,
-  labelAdempimento, proprietariDi, statoContratto,
+  etichettaCessato, labelAdempimento, proprietariDi, statoContratto,
 } from '../locazioni';
 import { DESCR_CATEGORIE, calcolaImposte, ripartisciImposte } from '../documenti';
 import { analisiProgetto, type Regime } from './ProgettoScheda';
@@ -66,7 +66,7 @@ function SchedaLocazione({ tipo, d, id, modo, today }: { tipo: TipoStampaLoc; d:
   const cfg = d.locCfg;
   const storico = modo === 'storico';
   const periodo = (inizio: string, scadenza: string) => `${fmtD(inizio)} – ${fmtD(scadenza)}`;
-  const statoLabel = (c: Contratto) => (c.stato === 'attivo' ? 'Attivo' : 'Cessato');
+  const statoLabel = (c: Contratto) => (c.stato === 'attivo' ? 'Attivo' : etichettaCessato(c));
   const adempimentiDi = (contratti: Contratto[], tutti: boolean) => contratti
     .flatMap(c => {
       const ctxC = contesto(loc, c);

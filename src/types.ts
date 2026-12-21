@@ -261,6 +261,8 @@ export interface Pertinenza {
 export interface QuotaProprieta { id: string; quota: number }
 export interface Immobile {
   id: string;
+  /** Nome libero per riconoscerlo a colpo d'occhio negli elenchi (es. «Scala A a destra»); non compare nei documenti. */
+  nome: string;
   proprietari: QuotaProprieta[];
   indirizzo: string; // via
   civico: string;
@@ -277,6 +279,8 @@ export interface Immobile {
   sub: string;
   /** Altri subalterni dello stesso immobile (box, cantine…), compresi in contratti e IMU. */
   pertinenze: Pertinenza[];
+  /** Amministratore di condominio: id di un contatto «Altro» della rubrica ('' = nessuno). */
+  amministratoreId: string;
   note: string;
 }
 export type StatoAdempimento = 'da_fare' | 'in_corso' | 'completato';
@@ -288,6 +292,26 @@ export interface Adempimento {
   stato: StatoAdempimento;
   completatoIl: string | null;
   note: string;
+  /** Imposta da versare fissata alla creazione (cessione, risoluzione, proroga); assente = calcolata dal contratto. */
+  importo?: number | null;
+}
+/** Chi cambia in una cessione o in un subentro. */
+export type ParteVariazione = 'conduttore' | 'locatore';
+/** Causa del subentro, con la tipologia del modello RLI (1 decesso, 2 trasferimento, 3-5 società, 6 altri casi). */
+export type CausaSubentro = 'decesso' | 'vendita' | 'separazione' | 'trasformazione' | 'fusione' | 'scissione' | 'altro';
+/** Cessione del contratto o subentro di una parte, comunicati con il modello RLI. */
+export interface VariazioneParti {
+  id: string;
+  /** Data dell'evento (cessione, decesso, rogito…): da qui decorrono i 30 giorni. */
+  data: string;
+  tipo: 'cessione' | 'subentro';
+  parte: ParteVariazione;
+  causa: CausaSubentro | null;
+  /** Id di chi esce e di chi entra (inquilini o proprietari, secondo la parte). */
+  uscenti: string[];
+  entranti: string[];
+  /** Corrispettivo della cessione (null o 0 = senza corrispettivo). */
+  corrispettivo: number | null;
 }
 export interface Contratto {
   id: string;
@@ -334,6 +358,12 @@ export interface Contratto {
   canoni?: { dal: string; canone: number }[];
   /** Rinnovi e proroghe registrati (la scadenza del contratto viene spostata). */
   rinnovi?: { data: string; dal: string; al: string; tipo: 'rinnovo' | 'proroga' }[];
+  /** Cessioni del contratto e subentri di locatori o conduttori. */
+  variazioni?: VariazioneParti[];
+  /** Data di fine effettiva per un contratto cessato (risoluzione anticipata o scadenza). */
+  cessatoIl?: string;
+  /** Il contratto è stato risolto prima della scadenza (comunicata con il modello RLI). */
+  risolto?: boolean;
   adempimenti: Adempimento[];
   storico: { data: string; testo: string }[];
 }

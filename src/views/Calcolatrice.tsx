@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 import { Copy, RotateCcw, TriangleAlert } from 'lucide-react';
 import type { Ctx } from '../App';
 import { fmtD, fmtE2 } from '../logic';
-import { CATEGORIE_CATASTALI, contesto, durataMesi, impostaAdempimento, indirizzoImmobile, labelAdempimento, registroContratto } from '../locazioni';
+import { CATEGORIE_CATASTALI, TIPI_CON_IMPOSTA, contesto, durataMesi, impostaAdempimento, indirizzoImmobile, labelAdempimento, registroContratto } from '../locazioni';
 import { indirizzoCv, prezzoCv } from '../compravendite';
 import {
   avvisoTassoLegale, capitaleDaRata, imposteCompravendita, imposteCompromesso, interessiLegali, pianoMutuo, ravvedimentoCompromesso,
@@ -170,20 +170,22 @@ export function regDaContratto(ctx: Ctx, s: StatoReg, contrattoId: string): Stat
   };
 }
 
-/** Ravvedimento precompilato da un adempimento (registrazione o annualità) scaduto. */
+/** Ravvedimento precompilato da un adempimento scaduto (registrazione, annualità, proroga, cessione, risoluzione). */
 export function ravDaAdempimento(ctx: Ctx, s: StatoRav, contrattoId: string, adempimentoId: string): StatoRav {
   const c = ctx.data.loc.contratti.find(x => x.id === contrattoId);
   const a = c?.adempimenti.find(x => x.id === adempimentoId);
   if (!c || !a) return s;
   const imm = ctx.data.loc.immobili.find(m => m.id === c.immobileId);
-  const imposta = impostaAdempimento({ ...c, cedolare: false }, a, imm, ctx.data.fisco) ?? 0;
+  const reg = a.tipo === 'registrazione';
+  const imposta = (reg ? impostaAdempimento({ ...c, cedolare: false }, a, imm, ctx.data.fisco) : impostaAdempimento(c, a, imm, ctx.data.fisco)) ?? 0;
+  const tipi: Record<string, StatoRav['adempimento']> = { proroga: 'proroga', cessione: 'cessione', risoluzione: 'risoluzione' };
   return {
     ...s,
     contrattoId,
     adempimentoId,
-    caso: a.tipo === 'registrazione' ? 'registrazione' : 'versamento',
-    adempimento: 'annualita',
-    imposta: c.cedolare ? 0 : imposta,
+    caso: reg ? 'registrazione' : 'versamento',
+    adempimento: tipi[a.tipo] || 'annualita',
+    imposta: reg && c.cedolare ? 0 : imposta,
     cedolare: c.cedolare,
     stipula: c.inizio || s.stipula,
     decorrenza: c.inizio || s.decorrenza,
@@ -439,9 +441,9 @@ function TabRavvedimento({ ctx, s, set }: { ctx: Ctx; s: StatoRav; set: (s: Stat
   const fisco = ctx.data.fisco;
   const loc = ctx.data.loc;
   const upd = (p: Partial<StatoRav>) => set({ ...s, ...p });
-  // registrazioni e annualità non completate e già scadute
+  // registrazioni e versamenti (annualità, proroghe, cessioni, risoluzioni) non completati e già scaduti
   const scaduti: { c: Contratto; a: Adempimento }[] = loc.contratti.flatMap(c => c.adempimenti
-    .filter(a => a.stato !== 'completato' && (a.tipo === 'registrazione' || a.tipo === 'imposta') && a.scadenza < ctx.today)
+    .filter(a => a.stato !== 'completato' && TIPI_CON_IMPOSTA.includes(a.tipo) && a.scadenza < ctx.today)
     .map(a => ({ c, a })));
   let r: ReturnType<typeof ravvedimentoRegistrazione> | ReturnType<typeof ravvedimentoVersamento> | null = null;
   let errore: Error | null = null;

@@ -28,7 +28,7 @@ export function LocReport({ ctx }: { ctx: Ctx }) {
   const opzioni = kind === 'contratto'
     ? loc.contratti.map(c => { const cx = contesto(loc, c); return { value: c.id, label: `${c.rif} · ${etichettaImmobile(cx.imm)}`, sub: `${cx.propNomi} → ${cx.inqNomi}${c.stato === 'cessato' ? ' · cessato' : ''}` }; })
     : kind === 'immobile'
-      ? loc.immobili.map(m => ({ value: m.id, label: etichettaImmobile(m), sub: elencoNomi(proprietariDi(loc, m).map(p => p.s)) }))
+      ? loc.immobili.map(m => ({ value: m.id, label: [etichettaImmobile(m), m.nome].filter(Boolean).join(' · '), sub: elencoNomi(proprietariDi(loc, m).map(p => p.s)) }))
       : (kind === 'proprietario' ? loc.proprietari : loc.inquilini).map(s => ({ value: s.id, label: s.nome || 'Senza nome', sub: s.doc }));
 
   const rend = prop ? rendiconto(loc, prop, dal, al, today) : null;
