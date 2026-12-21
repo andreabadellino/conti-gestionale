@@ -48,6 +48,7 @@ import { CercaGlobale } from './views/CercaGlobale';
 import { AvvisoAggiornamento, useAggiornamenti } from './views/Aggiornamento';
 import { SchedaContratto, SchedaImmobile, SchedaSoggetto } from './views/LocScheda';
 import { apriForm, LocForms, type FormLoc, type KindLoc } from './views/LocForm';
+import { Protezione } from './views/Protezione';
 
 export type { Ctx, View } from './ctx';
 
@@ -661,7 +662,11 @@ export default function App() {
       {todo && <ImportaTodoAvvio ctx={ctx} json={todo} chiudi={() => setTodo(null)} />}
       {rapida && <AggiuntaRapida ctx={ctx} base={rapida} chiudi={() => setRapida(null)} />}
       {stampa && <AreaStampa tipo={stampa.tipo} progetti={data.progetti} p={data.progetti.find(x => x.id === stampa.id)} today={today} data={data} id={stampa.id} modo={stampa.modo} calcolo={stampa.calcolo} doc={stampa.doc} elenco={stampa.elenco} />}
-      {formLoc.length > 0 && <LocForms ctx={ctx} pila={formLoc} setPila={setFormLoc} />}
+      {formLoc.length > 0 && (
+        <Protezione dove="modulo" onChiudi={() => setFormLoc([])}>
+          <LocForms ctx={ctx} pila={formLoc} setPila={setFormLoc} />
+        </Protezione>
+      )}
       {aggiornamento && <AvvisoAggiornamento a={aggiornamento} data={data} chiudi={() => setAggiornamento(null)} />}
       {cercaAperta && <CercaGlobale ctx={ctx} chiudi={() => setCercaAperta(false)} />}
       {modal && <ModalHost ctx={ctx} modal={modal} setModal={setModal} />}
