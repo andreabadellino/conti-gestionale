@@ -17,6 +17,7 @@ import { RigaAdempimento } from './LocAdempimenti';
 import { Cessazione, CessioneSubentro, DepositoContratto, IncassiContratto, Rinnovo, SpeseContratto, TestoDisdetta } from './LocGestione';
 import type { KindLoc } from './LocForm';
 import { NomeImmobile } from './LocElenchi';
+import { FileRli } from './LocRli';
 import { amministratoreDi } from '../contatti';
 import type { Contatto } from '../types';
 
@@ -234,6 +235,7 @@ export function SchedaContratto({ ctx, c }: { ctx: Ctx; c: Contratto }) {
           <Rinnovo ctx={ctx} c={c} />
           <CessioneSubentro ctx={ctx} c={c} />
           <Cessazione ctx={ctx} c={c} />
+          <FileRli ctx={ctx} c={c} />
         </>} />
       </div>
 

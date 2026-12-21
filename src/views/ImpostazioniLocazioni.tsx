@@ -9,6 +9,7 @@ import { Num } from './ProgettoEditor';
 import { Sposta, sposta } from './Sposta';
 import { Elenco, Riga } from './ImpostazioniProgetti';
 import { ImpostazioniModelli } from './ImpostazioniModelli';
+import { ufficiTerritoriali } from '../rli/rli';
 
 type AliquotaImu = LocazioniCfg['aliquoteImu'][number];
 
@@ -55,6 +56,7 @@ export function ImpostazioniLocazioni({ ctx }: { ctx: Ctx }) {
       setNuovoTipo('');
     }
   };
+  const salvaRli = (patch: Partial<LocazioniCfg['rli']>, differito = true) => salva({ rli: { ...cfg.rli, ...patch } }, differito);
   const aggiornaAliquota = (indice: number, patch: Partial<AliquotaImu>) =>
     salva({ aliquoteImu: cfg.aliquoteImu.map((a, i) => (i === indice ? { ...a, ...patch } : a)) });
 
@@ -161,6 +163,42 @@ export function ImpostazioniLocazioni({ ctx }: { ctx: Ctx }) {
           </Riga>
           <Riga titolo="Giorno di pagamento" descr="Il canone si considera scaduto dopo questo giorno del mese.">
             <Num value={cfg.gestioneDefault.giorno} w={80} onChange={n => salva({ gestioneDefault: { ...cfg.gestioneDefault, giorno: Math.max(1, Math.min(28, Math.round(n ?? 5))) } })} />
+          </Riga>
+        </div>
+      </section>
+
+      <section className="section">
+        <div className="stack" style={{ gap: 4 }}>
+          <h2 className="h2">{'Locazioni — Invio telematico RLI'}</h2>
+          <span className="note">Dati usati per creare il file del modello RLI dalla scheda del contratto. Il file si controlla, autentica e invia con Desktop Telematico.</span>
+        </div>
+        <div className="card">
+          <Riga titolo="Chi invia" descr="Codice fiscale dell'intermediario abilitato a Entratel (agenzia o titolare), oppure del contribuente se invia in proprio.">
+            <select className="select sm" value={cfg.rli.tipoFornitore} onChange={e => salvaRli({ tipoFornitore: e.target.value === '1' ? '1' : '10' }, false)}>
+              <option value="10">Intermediario (10)</option>
+              <option value="1">In proprio (1)</option>
+            </select>
+            <input className="input h36 mono" style={{ width: 190 }} placeholder="Codice fiscale" value={cfg.rli.cfFornitore} onChange={e => salvaRli({ cfFornitore: e.target.value.toUpperCase().trim() })} />
+          </Riga>
+          <Riga titolo="Ufficio territoriale" descr="Ufficio dell'Agenzia delle Entrate indicato nelle prime registrazioni (di solito quello della zona dell'agenzia). Sono elencati solo gli uffici attivi.">
+            <select className="select sm" value={cfg.rli.ufficio} onChange={e => salvaRli({ ufficio: e.target.value }, false)}>
+              <option value="">Scegli…</option>
+              {ufficiTerritoriali().filter(u => !u.chiuso || u.codice === cfg.rli.ufficio).map(u => <option key={u.codice} value={u.codice}>{u.citta} ({u.prov}) · {u.codice}{u.chiuso ? ` · soppresso dal ${u.chiuso.split('-').reverse().join('/')}` : ''}</option>)}
+            </select>
+          </Riga>
+          <Riga titolo="Conto di addebito (facoltativo)" descr="Proposto quando il file RLI ha qualcosa da pagare (imposta, bollo, sanzioni): solo in quel caso la finestra File RLI chiede l'IBAN, e lì si può cambiare. Con la cedolare secca o per il subentro non serve.">
+            <input className="input h36 mono" style={{ width: 250 }} placeholder="IBAN" value={cfg.rli.iban} onChange={e => salvaRli({ iban: e.target.value.toUpperCase().replace(/\s/g, '') })} />
+            <input className="input h36 mono" style={{ width: 190 }} placeholder="CF del titolare" value={cfg.rli.cfTitolareIban} onChange={e => salvaRli({ cfTitolareIban: e.target.value.toUpperCase().trim() })} />
+          </Riga>
+          <Riga titolo="Recapiti dell'agenzia" descr="Email e telefono usati quando nella scheda di chi presenta la richiesta mancano.">
+            <input className="input h36" style={{ width: 220 }} placeholder="Email" value={cfg.rli.email} onChange={e => salvaRli({ email: e.target.value.trim() })} />
+            <input className="input h36" style={{ width: 140 }} placeholder="Telefono" value={cfg.rli.telefono} onChange={e => salvaRli({ telefono: e.target.value })} />
+          </Riga>
+          <Riga titolo="Numero REA (facoltativo)" descr="Di solito resta vuoto. Serve solo se l'agenzia vuole presentare la registrazione come mediatore del contratto: con il numero compilato, nella finestra File RLI compare anche questa scelta.">
+            <input className="input h36" style={{ width: 140 }} value={cfg.rli.rea} onChange={e => salvaRli({ rea: e.target.value.trim() })} />
+          </Riga>
+          <Riga titolo="Copie firmate" descr="Esemplari originali del contratto proposti per il calcolo del bollo (16 € per foglio e per copia).">
+            <Num value={cfg.rli.copie} w={80} onChange={n => salvaRli({ copie: Math.max(1, Math.min(99, Math.round(n ?? 2))) })} />
           </Riga>
         </div>
       </section>

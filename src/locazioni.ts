@@ -4,6 +4,7 @@ import { addDays } from './scad';
 import { normalizzaContatti } from './rubrica';
 import { RIDUZIONE_IMU_CONCORDATO, modelliDefault, normalizzaModelliLoc } from './documenti';
 import { PARAMETRI_DEFAULT, TIPI_LOCAZIONE, aggiungiAnni, aggiungiGiorni, aggiungiMesi, mesiTra, registroCessione, registroLocazione, registroProroga, registroRisoluzione, scadenzaAnnualita, slittaAlLavorativo } from './calcoli';
+import { RLI_DEFAULT, normalizzaRli } from './rli/rli';
 import type { ParametriFiscali, TipoLocazione } from './calcoli';
 import type { Adempimento, CausaSubentro, Contratto, GestioneContratto, Immobile, Locazioni, LocazioniCfg, ParteVariazione, Pertinenza, QuotaProprieta, RegolaContratto, Soggetto, StatoAdempimento, TipoUtenza, Utenza, VariazioneParti } from './types';
 
@@ -117,6 +118,7 @@ export const locCfgDefault = (): LocazioniCfg => ({
   indiciIstat: [],
   regole: REGOLE_DEFAULT.map(r => ({ ...r })),
   gestioneDefault: { compensoTipo: 'percentuale', compenso: 8, giorno: 5 },
+  rli: { ...RLI_DEFAULT },
   avvisoAvvio: true,
   vociSpese: [...VOCI_SPESE_DEFAULT],
 });
@@ -166,6 +168,7 @@ export function normalizzaLocCfg(x: unknown): LocazioniCfg {
       compenso: Math.max(0, numN(gd.compenso) ?? d.gestioneDefault.compenso),
       giorno: Math.max(1, Math.min(28, Math.round(numN(gd.giorno) ?? d.gestioneDefault.giorno))),
     },
+    rli: normalizzaRli(o.rli),
     avvisoAvvio: typeof o.avvisoAvvio === 'boolean' ? o.avvisoAvvio : d.avvisoAvvio,
     vociSpese: Array.isArray(o.vociSpese) ? [...new Set((o.vociSpese as unknown[]).map(v => str(v).trim()).filter(Boolean))] : d.vociSpese,
   };
@@ -368,6 +371,10 @@ function contratto(x: Grezzo): Contratto {
     registro: x.registro && typeof x.registro === 'object' ? (r => ({
       tipo: TIPI_LOCAZIONE.some(t => t.key === r.tipo) ? r.tipo : 'abitativo', concordato: !!r.concordato, unica: !!r.unica,
     }))(x.registro) : undefined,
+    rli: x.rli && typeof x.rli === 'object' ? {
+      tipologia: str(x.rli.tipologia) || undefined, dataStipula: /^\d{4}-\d{2}-\d{2}$/.test(str(x.rli.dataStipula)) ? str(x.rli.dataStipula) : undefined,
+      fogli: numN(x.rli.fogli) ?? undefined, copie: numN(x.rli.copie) ?? undefined,
+    } : undefined,
     allegati: Array.isArray(x.allegati) ? (x.allegati as Grezzo[]).filter(a => a && a.file).map(a => ({ nome: str(a.nome), file: str(a.file) })) : undefined,
     // fino alla 2.12.1 l'acconto spese stava nella gestione degli incassi
     accontoSpese: numN(x.accontoSpese) != null ? Math.max(0, numN(x.accontoSpese)!) : x.gestione && +x.gestione.accontoSpese > 0 ? +x.gestione.accontoSpese : undefined,
