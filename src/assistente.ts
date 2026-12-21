@@ -1,7 +1,7 @@
 // Assistente AI: strumenti di lettura dell'archivio e proposte di modifica (confermate dall'utente).
 // Usato sia dal processo principale (esecuzione degli strumenti) sia dall'interfaccia (applicazione delle proposte).
 import { fmtD, numIt, uid } from './logic';
-import { cambiaStato, contesto, durataMesi, etichettaImmobile, fmtQuota, istatPct, labelAdempimento, proprietariDi, registroContratto, statoContratto } from './locazioni';
+import { cambiaStato, contesto, durataMesi, etichettaImmobile, etichettaUtenza, fmtQuota, istatPct, labelAdempimento, proprietariDi, registroContratto, statoContratto } from './locazioni';
 import { TIPI_LOCAZIONE, imposteCompravendita, imposteCompromesso, interessiLegali, pianoMutuo, ravvedimentoCompromesso, ravvedimentoRegistrazione, ravvedimentoVersamento, registroLocazione, registroProroga, registroRisoluzione, scadenzeRegistro, sostitutivaMutuo } from './calcoli';
 import { daPagareSal, metriche, statoMeta } from './progetti';
 import { ESITO_PROPOSTA, ESITO_VISITA, STATO_CV, STATO_DOC, costiAcquirente, docMancantiProssima, etichettaCv, labelFase, partiCv, scadenzeCv } from './compravendite';
@@ -189,7 +189,7 @@ export function leggi(nome: string, input: Record<string, unknown>, d: AppData, 
       const pr = d.pratiche.find(p => p.id === c.praticaId);
       return {
         rif: c.rif, stato: statoContratto(c, today).label, tipologia: c.tipo,
-        immobile: cx.imm ? { indirizzo: etichettaImmobile(cx.imm), nome: cx.imm.nome || undefined, tipologia: cx.imm.tipologia, piano: cx.imm.piano, catasto: `Fg ${cx.imm.foglio} Part. ${cx.imm.particella} Sub ${cx.imm.sub} Cat. ${cx.imm.categoria}`, rendita: e2(cx.imm.rc), pertinenze: cx.imm.pertinenze.map(p => ({ descrizione: p.descrizione, categoria: p.categoria, sub: p.sub, rendita: e2(p.rc) })) } : null,
+        immobile: cx.imm ? { indirizzo: etichettaImmobile(cx.imm), nome: cx.imm.nome || undefined, tipologia: cx.imm.tipologia, piano: cx.imm.piano, catasto: `Fg ${cx.imm.foglio} Part. ${cx.imm.particella} Sub ${cx.imm.sub} Cat. ${cx.imm.categoria}`, rendita: e2(cx.imm.rc), pertinenze: cx.imm.pertinenze.map(p => ({ descrizione: p.descrizione, categoria: p.categoria, sub: p.sub, rendita: e2(p.rc) })), utenze: cx.imm.utenze.map(u => etichettaUtenza(u)) } : null,
         proprietari: proprietariDi(L, cx.imm).map(q => ({ nome: q.s.nome, documento: q.s.doc, residenza: q.s.residenza, telefono: q.s.tel, email: q.s.email, quota: fmtQuota(q.quota) })),
         inquilini: cx.inqs.map(t => ({ nome: t.nome, documento: t.doc, residenza: t.residenza, telefono: t.tel, email: t.email })),
         canone_mensile: e2(c.canone), deposito: e2(c.deposito), cedolare_secca: c.cedolare,

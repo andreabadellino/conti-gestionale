@@ -2,7 +2,7 @@
 // rendiconto per proprietario con il compenso dell'agenzia, deposito cauzionale e conguaglio delle spese.
 import { interessiLegali, PARAMETRI_DEFAULT, type ParametriFiscali } from './calcoli';
 import { days, fmtD, numIt, uid } from './logic';
-import { canoneAl, contesto, etichettaImmobile, fineContratto, periodiConguaglio, primoConguaglio, promemoriaDi, proprietariDi, registroContratto, tuttiAdempimenti, type AdRef, type PeriodoConguaglio } from './locazioni';
+import { canoneAl, contesto, etichettaImmobile, fmtIban, intestatarioIban, fineContratto, periodiConguaglio, primoConguaglio, promemoriaDi, proprietariDi, registroContratto, tuttiAdempimenti, type AdRef, type PeriodoConguaglio } from './locazioni';
 import { aggiungiGiorni, aggiungiMesi } from './calcoli';
 export { fineContratto };
 import type { Contratto, GestioneContratto, Immobile, IncassoCanone, Locazioni, LocazioniCfg, Soggetto } from './types';
@@ -143,7 +143,9 @@ export function testoSollecito(loc: Locazioni, m: Morosita, today: string) {
     '',
     `per un totale di € ${numIt(m.totale, 2)}.`,
     '',
-    'La invitiamo a provvedere al pagamento quanto prima. Se ha già effettuato il versamento, la preghiamo di non considerare questa comunicazione e di inviarci la ricevuta.',
+    m.c.iban
+      ? `La invitiamo a provvedere al pagamento quanto prima con bonifico sul conto IBAN ${fmtIban(m.c.iban)}${intestatarioIban(loc, m.c) ? ` intestato a ${intestatarioIban(loc, m.c)}` : ''}. Se ha già effettuato il versamento, la preghiamo di non considerare questa comunicazione e di inviarci la ricevuta.`
+      : 'La invitiamo a provvedere al pagamento quanto prima. Se ha già effettuato il versamento, la preghiamo di non considerare questa comunicazione e di inviarci la ricevuta.',
     '',
     'Cordiali saluti',
     'Conti Immobiliare',

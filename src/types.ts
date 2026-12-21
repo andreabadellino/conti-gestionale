@@ -244,6 +244,19 @@ export interface RubricaCfg {
   /** Sottocategorie dei contatti «Altro», usate nei filtri e nelle ricerche. */
   categorie: string[];
 }
+export type TipoUtenza = 'luce' | 'gas' | 'acqua' | 'altro';
+/** Utenza dell'immobile: POD della luce, PDR del gas, matricola del contatore dell'acqua… */
+export interface Utenza {
+  id: string;
+  tipo: TipoUtenza;
+  /** Solo per «altro» (es. Teleriscaldamento, Internet). */
+  descrizione: string;
+  /** POD, PDR, matricola del contatore o codice cliente. */
+  codice: string;
+  fornitore: string;
+  /** Intestatario, ultima lettura… */
+  note: string;
+}
 /**
  * Pertinenza o altro subalterno locato insieme all'immobile principale (box, cantina, posto auto…).
  * Foglio e particella vuoti = gli stessi dell'immobile.
@@ -281,6 +294,8 @@ export interface Immobile {
   pertinenze: Pertinenza[];
   /** Amministratore di condominio: id di un contatto «Altro» della rubrica ('' = nessuno). */
   amministratoreId: string;
+  /** Utenze dell'immobile (luce, gas, acqua…) con i codici per volture e letture. */
+  utenze: Utenza[];
   note: string;
 }
 export type StatoAdempimento = 'da_fare' | 'in_corso' | 'completato';
@@ -322,6 +337,9 @@ export interface Contratto {
   tipo: string; // tipologia di contratto
   canone: number; // mensile
   deposito: number | null;
+  /** Conto su cui pagare il canone (senza spazi, maiuscolo) e chi ne è intestatario. */
+  iban?: string;
+  ibanIntestatario?: string;
   cedolare: boolean;
   inizio: string; // ISO
   scadenza: string; // ISO
